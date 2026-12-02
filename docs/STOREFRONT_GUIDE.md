@@ -1,77 +1,83 @@
 # OxidStore — Storefront Development Guide (Headless API)
 
-Este guia documenta todas as regras, contratos e boas práticas para construir uma Storefront customizada (Vue, React, Next.js, Nuxt, Astro, Mobile) consumindo a API Headless do **OxidStore**.
+This guide documents every rule, endpoint contract, and best practice for building a custom Storefront (Vue, React, Next.js, Nuxt, Astro, Mobile) powered by the **OxidStore** Headless API.
 
 ---
 
-## 1. Regras de Ouro (Obrigatórias)
-1. **Valores monetários sempre em centavos (`i64`):** todos os campos `*_cents` (`price_cents`, `compare_at_price_cents`, `subtotal_cents`, `shipping_cents`, `discount_cents`, `total_cents`) são inteiros em centavos. Nunca envie `float` para a API.
-   - Exemplo: `R$ 129,90` = `12990`.
-2. **Estoque disponível real:** use sempre `variant.available_stock` (`stock_quantity - reserved_quantity`) para habilitar/desabilitar o botão de compra.
-3. **Carrinho anônimo por UUID:** persista `cart.id` no `localStorage` (ou cookie). Quando o cliente fizer login ou cadastro, chame `POST /api/v1/storefront/carts/{id}/attach` com o JWT do cliente para migrar o carrinho anônimo para a conta dele.
-4. **CORS:** já vem habilitado no Core (`development.yaml` e `production.yaml`). Em desenvolvimento local a API responde em `http://localhost:5150`.
-5. **Mídia / Imagens:** as URLs retornadas em `product.images[].url` podem ser relativas (`/media/...` quando `local-storage` está ativo) ou absolutas (`https://cdn.../bucket/...` quando um plugin Wasm `s3-storage` está ativo). Trate ambos os casos na `<img :src>`.
+## 1. Golden Rules (Mandatory)
+
+1. **Monetary values are always integer cents (`i64`):** Every `*_cents` field (`price_cents`, `compare_at_price_cents`, `subtotal_cents`, `shipping_cents`, `discount_cents`, `total_cents`) is an integer in cents. Never send floats to the API.
+   - Example: `$129.90` = `12990`.
+2. **Fetch store settings on boot:** Call `GET /api/v1/storefront/settings` to read `store_name`, `default_locale`, `default_currency`, `accepted_currencies`, `country_code`, `weight_unit`, and `dimension_unit`. Use `default_locale` and `default_currency` to format prices dynamically.
+3. **Real available stock:** Always check `variant.available_stock` (`stock_quantity - reserved_quantity`) before enabling the Add-to-Cart button.
+4. **Per-variant images:** Each variant may define `variant.image_url`. When a shopper selects a variant with a non-null `image_url`, swap the main product photo to `variant.image_url` (falling back to `product.images[0].url`).
+5. **Anonymous cart by UUID:** Persist `cart.id` in `localStorage` or a cookie. When the shopper logs in or registers, call `POST /api/v1/storefront/carts/{id}/attach` with the customer JWT to attach the anonymous cart to their account.
+6. **Media URLs:** Image URLs in `product.images[].url` and `variant.image_url` may be relative (`/media/...` when `local-storage` is active) or absolute (`https://cdn.example.com/...` when an S3/R2/MinIO Wasm plugin is active). Support both in your `<img src>`.
 
 ---
 
-## 2. Endpoints Públicos da Storefront (`/api/v1/storefront`)
+## 2. Public Storefront Endpoints (`/api/v1/storefront`)
 
-### Catálogo & Coleções
+### Store Settings & Health
+- `GET /api/v1/storefront/status` — Returns API health/version status.
+- `GET /api/v1/storefront/settings` — Returns store name, description, support email, default locale, default currency, accepted currencies, country, timezone, and measurement units.
+
+### Catalog & Collections
 - `GET /api/v1/storefront/collections`
-  - Lista todas as coleções/categorias ordenadas por `position`.
+  - Lists all collections/categories ordered by `position`.
 - `GET /api/v1/storefront/products?search=&collection=&page=1&per_page=20`
-  - Retorna apenas produtos com `status = "active"`, já hidratados com `variants`, `images` e `collections`.
+  - Returns only `active` products, hydrated with `variants` (including `image_url` and `compare_at_price_cents`), `images`, and `collections`.
 - `GET /api/v1/storefront/products/{slug}`
-  - Retorna o detalhe completo do produto ativo pelo `slug`.
+  - Returns full details for an active product by `slug`.
 
-### Carrinho & Cupons
+### Cart & Coupons
 - `POST /api/v1/storefront/carts`
-  - Body opcional: `{ "currency": "BRL" }`. Aceita header `Authorization: Bearer <customer_jwt>` opcional.
+  - Optional body: `{ "currency": "USD" }`. Accepts optional `Authorization: Bearer <customer_jwt>`.
 - `GET /api/v1/storefront/carts/{id}`
-  - Retorna `items`, `items_count`, `subtotal_cents`, `discount_code`, `discount_cents` e `total_cents`.
+  - Returns `items`, `items_count`, `subtotal_cents`, `discount_code`, `discount_cents`, and `total_cents`.
 - `POST /api/v1/storefront/carts/{id}/items`
-  - Body: `{ "variant_id": "<uuid>", "quantity": 1 }`. Valida produto ativo e `available_stock`.
+  - Body: `{ "variant_id": "<uuid>", "quantity": 1 }`. Validates active product and `available_stock`.
 - `PATCH /api/v1/storefront/carts/{id}/items/{item_id}`
-  - Body: `{ "quantity": 2 }` (`quantity <= 0` remove o item).
+  - Body: `{ "quantity": 2 }` (`quantity <= 0` removes the item).
 - `DELETE /api/v1/storefront/carts/{id}/items/{item_id}`
 - `POST /api/v1/storefront/carts/{id}/coupon`
-  - Body: `{ "code": "BEMVINDO10" }`. Valida elegibilidade, validade, limite de usos e pedido mínimo.
+  - Body: `{ "code": "WELCOME10" }`. Validates eligibility, date window, usage limit, and minimum order value.
 - `DELETE /api/v1/storefront/carts/{id}/coupon`
-- `POST /api/v1/storefront/carts/{id}/attach` *(Requer JWT de cliente)*
+- `POST /api/v1/storefront/carts/{id}/attach` *(Requires Customer JWT)*
 
-### Autenticação de Clientes
-- `POST /api/v1/storefront/auth/register` — `{ "name", "email", "password" }` (mínimo 8 caracteres)
+### Customer Authentication
+- `POST /api/v1/storefront/auth/register` — `{ "name", "email", "password" }` (minimum 8 characters)
 - `POST /api/v1/storefront/auth/login` — `{ "email", "password" }`
-- `GET /api/v1/storefront/auth/me` *(Header `Authorization: Bearer <token>`)*
+- `GET /api/v1/storefront/auth/me` *(Requires `Authorization: Bearer <token>`)*
 
-### Pagamento, Frete, Checkout & Pedidos
+### Payment, Shipping, Checkout & Orders
 - `GET /api/v1/storefront/payment-methods`
-  - Lista gateways ativos (`pix-mock` nativo + plugins Wasm `payment` ativos).
+  - Lists active payment methods (native `pix-mock` + active `payment` Wasm plugins).
 - `POST /api/v1/storefront/shipping/rates`
-  - Body: `{ "origin_zip": "01310-100", "dest_zip": "20040-002", "items": [{ "sku": "...", "quantity": 1, "weight_grams": 300 }] }`.
+  - Body: `{ "origin_zip": "10001", "dest_zip": "94107", "items": [{ "sku": "...", "quantity": 1, "weight_grams": 300 }] }`.
 - `POST /api/v1/storefront/checkout`
   - Body:
     ```json
     {
       "cart_id": "<uuid>",
       "payment_plugin_id": "pix-mock",
-      "customer_email": "cliente@exemplo.com",
+      "customer_email": "customer@example.com",
       "shipping_cents": 1500,
       "shipping_address": {
-        "street": "Av. Paulista",
+        "street": "Main St",
         "number": "1000",
-        "city": "São Paulo",
-        "state": "SP",
-        "zip": "01310-100"
+        "city": "San Francisco",
+        "state": "CA",
+        "zip": "94107"
       }
     }
     ```
-  - Executa transação ACID com `SELECT ... FOR UPDATE` nos SKUs e no cupom, reserva estoque por 30 minutos e retorna `payment_payload` (ex.: `copy_paste` do Pix).
-- `GET /api/v1/storefront/orders` e `GET /api/v1/storefront/orders/{id}` *(Requer JWT de cliente)*
+  - Runs an ACID transaction locking SKUs and coupons with `SELECT ... FOR UPDATE`, reserves stock for 30 minutes, and returns `payment_payload`.
+- `GET /api/v1/storefront/orders` and `GET /api/v1/storefront/orders/{id}` *(Requires Customer JWT)*
 - `POST /api/v1/webhooks/plugins/{slug}`
-  - Para testes locais com `pix-mock`, envie `{ "external_id": "<order.payment_external_id>", "event": "payment.paid" }`.
+  - For local testing with `pix-mock`, send `{ "external_id": "<order.payment_external_id>", "event": "payment.paid" }`.
 
 ---
 
-## 3. Referência Viva no Repositório
-Consulte a implementação completa de referência em `storefront/` (Vue 3 + TypeScript + Tailwind CSS).
+## 3. Live Reference Implementation
+See the built-in reference Storefront in `storefront/` (Vue 3 + TypeScript + Tailwind CSS).

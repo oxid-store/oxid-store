@@ -222,6 +222,20 @@ export interface CreatedApiToken {
   meta: ApiTokenView
 }
 
+export interface StoreSettings {
+  store_name: string
+  store_description: string | null
+  support_email: string | null
+  default_locale: string
+  default_currency: string
+  accepted_currencies: string[]
+  country_code: string
+  timezone: string
+  weight_unit: string
+  dimension_unit: string
+  updated_at: string
+}
+
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY)
 }

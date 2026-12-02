@@ -22,6 +22,7 @@ use crate::{
         customers::{self, ListCustomersFilter},
         discounts::{self, CreateDiscountInput},
         media::{self, ListMediaFilter},
+        store_settings::{self, UpdateStoreSettingsInput},
     },
 };
 
@@ -88,19 +89,19 @@ fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "get_dashboard_stats",
             "orders",
-            "Retorna métricas atuais da loja: receita paga em centavos, total de pedidos, produtos ativos e SKUs com estoque baixo.",
+            "Returns current store metrics: paid revenue in integer cents, total orders, active products, and low-stock SKUs.",
             json!({ "type": "object", "properties": {} }),
         ),
         tool_def(
             "list_products",
             "catalog",
-            "Lista produtos da loja (incluindo rascunhos) com filtros opcionais de status, busca e coleção.",
+            "Lists store products (including drafts) with optional status, search query, and collection filters.",
             json!({
                 "type": "object",
                 "properties": {
                     "status": { "type": "string", "enum": ["draft", "active", "archived"] },
                     "search": { "type": "string" },
-                    "collection": { "type": "string", "description": "Slug da coleção" },
+                    "collection": { "type": "string", "description": "Collection slug" },
                     "page": { "type": "integer", "default": 1 },
                     "per_page": { "type": "integer", "default": 20 }
                 }
@@ -109,7 +110,7 @@ fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "get_product",
             "catalog",
-            "Retorna os detalhes completos de um produto pelo UUID (SKUs, imagens, coleções e SEO).",
+            "Returns full product details by UUID (SKUs/variants, images, collections, and SEO metadata).",
             json!({
                 "type": "object",
                 "required": ["id"],
@@ -119,7 +120,7 @@ fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "create_product",
             "catalog",
-            "Cria um novo produto no catálogo.",
+            "Creates a new product in the catalog.",
             json!({
                 "type": "object",
                 "required": ["title"],
@@ -138,7 +139,7 @@ fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "update_product",
             "catalog",
-            "Atualiza dados, status, SEO ou coleções de um produto existente.",
+            "Updates fields, status, SEO metadata, or collections of an existing product.",
             json!({
                 "type": "object",
                 "required": ["id"],
@@ -158,7 +159,7 @@ fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "add_variant",
             "catalog",
-            "Adiciona um novo SKU (variação) a um produto. Valores monetários sempre em centavos (ex.: 12990 = R$ 129,90).",
+            "Adds a new SKU (variant) to a product. Monetary values are always integer cents (e.g., 12990 = $129.90).",
             json!({
                 "type": "object",
                 "required": ["product_id", "sku", "title", "price_cents"],
@@ -166,18 +167,18 @@ fn all_tools() -> Vec<(String, Value)> {
                     "product_id": { "type": "string", "format": "uuid" },
                     "sku": { "type": "string" },
                     "title": { "type": "string" },
-                    "price_cents": { "type": "integer", "description": "Preço em centavos (i64)" },
+                    "price_cents": { "type": "integer", "description": "Price in integer cents (i64)" },
                     "compare_at_price_cents": { "type": "integer" },
                     "stock_quantity": { "type": "integer", "default": 0 },
                     "weight_grams": { "type": "integer", "default": 0 },
-                    "image_url": { "type": "string", "description": "URL da imagem específica desta variação" }
+                    "image_url": { "type": "string", "description": "Optional variant-specific image URL" }
                 }
             }),
         ),
         tool_def(
             "update_variant",
             "catalog",
-            "Atualiza preço (em centavos), estoque, imagem ou dimensões de um SKU.",
+            "Updates price (in integer cents), stock, image URL, or weight of an existing SKU.",
             json!({
                 "type": "object",
                 "required": ["product_id", "variant_id"],
@@ -190,20 +191,20 @@ fn all_tools() -> Vec<(String, Value)> {
                     "compare_at_price_cents": { "type": "integer" },
                     "stock_quantity": { "type": "integer" },
                     "weight_grams": { "type": "integer" },
-                    "image_url": { "type": "string" }
+                    "image_url": { "type": "string", "description": "Variant image URL (send empty string to clear)" }
                 }
             }),
         ),
         tool_def(
             "list_collections",
             "catalog",
-            "Lista todas as coleções/categorias cadastradas.",
+            "Lists all product collections/categories.",
             json!({ "type": "object", "properties": {} }),
         ),
         tool_def(
             "create_collection",
             "catalog",
-            "Cria uma nova coleção/categoria.",
+            "Creates a new collection/category.",
             json!({
                 "type": "object",
                 "required": ["name"],
@@ -218,7 +219,7 @@ fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "list_media",
             "catalog",
-            "Lista as imagens disponíveis na Galeria de Mídia (S3/R2/MinIO ou storage local) com seus IDs e URLs públicas.",
+            "Lists images available in the Media Library (S3/R2/MinIO or local storage) with their IDs and public URLs.",
             json!({
                 "type": "object",
                 "properties": {
@@ -230,21 +231,21 @@ fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "attach_product_image",
             "catalog",
-            "Vincula uma imagem já existente na Galeria de Mídia (via media_id retornado por list_media) a um produto.",
+            "Attaches an existing Media Library asset (using media_id from list_media) to a product.",
             json!({
                 "type": "object",
                 "required": ["product_id", "media_id"],
                 "properties": {
                     "product_id": { "type": "string", "format": "uuid" },
                     "media_id": { "type": "string", "format": "uuid" },
-                    "position": { "type": "integer", "default": 0, "description": "Ordem da foto na galeria do produto (0 = capa)" }
+                    "position": { "type": "integer", "default": 0, "description": "Display order in product gallery (0 = cover)" }
                 }
             }),
         ),
         tool_def(
             "list_orders",
             "orders",
-            "Lista pedidos da loja com filtro opcional por status.",
+            "Lists store orders with an optional status filter.",
             json!({
                 "type": "object",
                 "properties": {
@@ -257,7 +258,7 @@ fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "get_order",
             "orders",
-            "Retorna todos os detalhes de um pedido pelo UUID.",
+            "Returns full details for an order by UUID.",
             json!({
                 "type": "object",
                 "required": ["id"],
@@ -267,7 +268,7 @@ fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "update_order_status",
             "orders",
-            "Atualiza o status de um pedido (se cancelar um pending_payment, libera reserva de estoque automaticamente).",
+            "Updates an order status (canceling a pending_payment order automatically releases reserved stock).",
             json!({
                 "type": "object",
                 "required": ["id", "status"],
@@ -280,7 +281,7 @@ fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "list_customers",
             "customers",
-            "Lista clientes cadastrados com contagem de pedidos e total gasto.",
+            "Lists registered customers with order count and total spend.",
             json!({
                 "type": "object",
                 "properties": {
@@ -293,7 +294,7 @@ fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "get_customer",
             "customers",
-            "Retorna perfil completo e histórico de pedidos de um cliente pelo UUID.",
+            "Returns full customer profile and order history by UUID.",
             json!({
                 "type": "object",
                 "required": ["id"],
@@ -303,13 +304,13 @@ fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "list_discounts",
             "discounts",
-            "Lista todos os cupons de desconto e seus contadores de uso.",
+            "Lists all discount coupons and their usage counts.",
             json!({ "type": "object", "properties": {} }),
         ),
         tool_def(
             "create_discount",
             "discounts",
-            "Cria um cupom de desconto (percentage 1..100, fixed_amount em centavos ou free_shipping).",
+            "Creates a discount coupon (percentage 1..100, fixed_amount in integer cents, or free_shipping).",
             json!({
                 "type": "object",
                 "required": ["code", "name", "discount_type", "value"],
@@ -326,19 +327,45 @@ fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "list_plugins",
             "plugins",
-            "Lista os plugins Wasm (Extism) instalados, seus tipos, permissões e status.",
+            "Lists installed Extism WebAssembly plugins, their types, permissions, and active status.",
             json!({ "type": "object", "properties": {} }),
         ),
         tool_def(
             "toggle_plugin",
             "plugins",
-            "Ativa ou desativa um plugin Wasm em tempo de execução.",
+            "Enables or disables an installed WebAssembly plugin at runtime.",
             json!({
                 "type": "object",
                 "required": ["slug", "is_active"],
                 "properties": {
                     "slug": { "type": "string" },
                     "is_active": { "type": "boolean" }
+                }
+            }),
+        ),
+        tool_def(
+            "get_store_settings",
+            "catalog",
+            "Returns general store settings (store name, default currency, accepted currencies, default locale, country, timezone, and measurement units).",
+            json!({ "type": "object", "properties": {} }),
+        ),
+        tool_def(
+            "update_store_settings",
+            "catalog",
+            "Updates general store settings (store name, support email, default locale, default currency, accepted currencies, country, timezone, and measurement units).",
+            json!({
+                "type": "object",
+                "properties": {
+                    "store_name": { "type": "string" },
+                    "store_description": { "type": "string" },
+                    "support_email": { "type": "string" },
+                    "default_locale": { "type": "string", "description": "e.g. en-US, pt-BR, es-ES" },
+                    "default_currency": { "type": "string", "description": "ISO-4217 code (e.g. USD, BRL, EUR)" },
+                    "accepted_currencies": { "type": "array", "items": { "type": "string" } },
+                    "country_code": { "type": "string", "description": "ISO-3166 alpha-2 code (e.g. US, BR, PT)" },
+                    "timezone": { "type": "string", "description": "IANA timezone (e.g. UTC, America/Sao_Paulo)" },
+                    "weight_unit": { "type": "string", "enum": ["g", "kg", "lb", "oz"] },
+                    "dimension_unit": { "type": "string", "enum": ["cm", "mm", "in"] }
                 }
             }),
         ),
@@ -359,7 +386,9 @@ fn required_scope_for_tool(name: &str) -> Option<&'static str> {
         | "list_collections"
         | "create_collection"
         | "list_media"
-        | "attach_product_image" => Some("catalog"),
+        | "attach_product_image"
+        | "get_store_settings"
+        | "update_store_settings" => Some("catalog"),
         "list_customers" | "get_customer" => Some("customers"),
         "list_discounts" | "create_discount" => Some("discounts"),
         "list_plugins" | "toggle_plugin" => Some("plugins"),
@@ -458,6 +487,16 @@ async fn execute_tool(ctx: &AppContext, name: &str, args: Value) -> Result<Value
                 .unwrap_or(0) as i32;
             Ok(serde_json::to_value(
                 catalog::attach_media_to_product(ctx, product_id, media_id, position).await?,
+            )?)
+        }
+        "get_store_settings" => Ok(serde_json::to_value(
+            store_settings::get_settings(ctx).await?,
+        )?),
+        "update_store_settings" => {
+            let input: UpdateStoreSettingsInput = serde_json::from_value(args)
+                .map_err(|e| Error::BadRequest(format!("invalid args: {e}")))?;
+            Ok(serde_json::to_value(
+                store_settings::update_settings(ctx, input).await?,
             )?)
         }
         "list_orders" => {
@@ -612,13 +651,13 @@ async fn mcp_endpoint(
                     {
                         "uri": "oxidstore://docs/storefront-guide",
                         "name": "Storefront Development Guide",
-                        "description": "Guia completo da API Headless para construir storefronts customizadas no OxidStore.",
+                        "description": "Complete Headless API guide for building custom storefronts on OxidStore.",
                         "mimeType": "text/markdown"
                     },
                     {
                         "uri": "oxidstore://docs/ai-mcp-guide",
                         "name": "AI & MCP Administration Guide",
-                        "description": "Guia de conexão e operação do OxidStore via Antigravity, Claude Code e OpenCode.",
+                        "description": "Guide for connecting and administering OxidStore via Antigravity, Claude Code, and OpenCode.",
                         "mimeType": "text/markdown"
                     }
                 ]

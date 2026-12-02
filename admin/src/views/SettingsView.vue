@@ -1,11 +1,48 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { apiRequest, type PublicUser, type UpdateCheckResult } from '../lib/api'
+import { onMounted, reactive, ref } from 'vue'
+import {
+  apiRequest,
+  type PublicUser,
+  type StoreSettings,
+  type UpdateCheckResult,
+} from '../lib/api'
 import { ACCENT_PRESETS, applyPrimaryAccent, currentPrimaryHex, type AccentPreset } from '../lib/theme'
 import { AVAILABLE_LOCALES, currentLocale, setLocale, t } from '../lib/i18n'
 
+const CURRENCY_OPTIONS = [
+  { code: 'BRL', label: 'BRL · Real (R$)' },
+  { code: 'USD', label: 'USD · Dólar ($)' },
+  { code: 'EUR', label: 'EUR · Euro (€)' },
+  { code: 'GBP', label: 'GBP · Libra (£)' },
+  { code: 'JPY', label: 'JPY · Iene (¥)' },
+  { code: 'ARS', label: 'ARS · Peso AR' },
+  { code: 'MXN', label: 'MXN · Peso MX' },
+]
+
+const STORE_LOCALES = [
+  { code: 'pt-BR', label: 'Português (Brasil)' },
+  { code: 'en-US', label: 'English (US)' },
+  { code: 'es-ES', label: 'Español' },
+]
+
 const me = ref<PublicUser | null>(null)
 const activeHex = ref(currentPrimaryHex())
+
+const storeForm = reactive({
+  store_name: 'OxidStore',
+  store_description: '',
+  support_email: '',
+  default_locale: 'pt-BR',
+  default_currency: 'BRL',
+  accepted_currencies: ['BRL'] as string[],
+  country_code: 'BR',
+  timezone: 'America/Sao_Paulo',
+  weight_unit: 'g',
+  dimension_unit: 'cm',
+})
+const savingStore = ref(false)
+const storeFeedback = ref('')
+const storeError = ref('')
 
 const updateInfo = ref<UpdateCheckResult | null>(null)
 const checkingUpdate = ref(false)
@@ -16,6 +53,69 @@ const updateError = ref('')
 function pickAccent(preset: AccentPreset) {
   applyPrimaryAccent(preset.hex, preset.onHex)
   activeHex.value = preset.hex
+}
+
+function toggleAcceptedCurrency(code: string) {
+  if (code === storeForm.default_currency) return
+  const idx = storeForm.accepted_currencies.indexOf(code)
+  if (idx >= 0) {
+    storeForm.accepted_currencies.splice(idx, 1)
+  } else {
+    storeForm.accepted_currencies.push(code)
+  }
+}
+
+function onDefaultCurrencyChange() {
+  if (!storeForm.accepted_currencies.includes(storeForm.default_currency)) {
+    storeForm.accepted_currencies.unshift(storeForm.default_currency)
+  }
+}
+
+async function loadStoreSettings() {
+  try {
+    const s = await apiRequest<StoreSettings>('/api/v1/admin/settings')
+    storeForm.store_name = s.store_name
+    storeForm.store_description = s.store_description || ''
+    storeForm.support_email = s.support_email || ''
+    storeForm.default_locale = s.default_locale
+    storeForm.default_currency = s.default_currency
+    storeForm.accepted_currencies = [...s.accepted_currencies]
+    storeForm.country_code = s.country_code
+    storeForm.timezone = s.timezone
+    storeForm.weight_unit = s.weight_unit
+    storeForm.dimension_unit = s.dimension_unit
+  } catch (err) {
+    storeError.value = err instanceof Error ? err.message : 'Erro ao carregar dados da loja'
+  }
+}
+
+async function saveStoreSettings() {
+  savingStore.value = true
+  storeFeedback.value = ''
+  storeError.value = ''
+  try {
+    const saved = await apiRequest<StoreSettings>('/api/v1/admin/settings', {
+      method: 'PUT',
+      body: JSON.stringify({
+        store_name: storeForm.store_name,
+        store_description: storeForm.store_description,
+        support_email: storeForm.support_email,
+        default_locale: storeForm.default_locale,
+        default_currency: storeForm.default_currency,
+        accepted_currencies: storeForm.accepted_currencies,
+        country_code: storeForm.country_code,
+        timezone: storeForm.timezone,
+        weight_unit: storeForm.weight_unit,
+        dimension_unit: storeForm.dimension_unit,
+      }),
+    })
+    storeForm.accepted_currencies = [...saved.accepted_currencies]
+    storeFeedback.value = 'Dados da loja salvos com sucesso.'
+  } catch (err) {
+    storeError.value = err instanceof Error ? err.message : 'Erro ao salvar dados da loja'
+  } finally {
+    savingStore.value = false
+  }
 }
 
 async function checkUpdate() {
@@ -41,7 +141,6 @@ async function triggerUpdate() {
       { method: 'POST' },
     )
     updateMessage.value = res.message
-    // Aguarda o novo container responder em /_health e recarrega o Admin
     const poll = setInterval(async () => {
       try {
         const health = await fetch('/_health')
@@ -65,7 +164,7 @@ onMounted(async () => {
   } catch {
     // tratado pelo apiRequest
   }
-  await checkUpdate()
+  await Promise.all([loadStoreSettings(), checkUpdate()])
 })
 </script>
 
@@ -80,8 +179,124 @@ onMounted(async () => {
     </header>
 
     <div class="bento">
+      <!-- 01 · Dados Gerais da Loja (Moedas, Idioma, Região & Unidades) -->
+      <section class="card col-12" style="display: grid; gap: 18px">
+        <div class="card__head" style="margin-bottom: 0">
+          <span>DADOS DA LOJA · MOEDAS, IDIOMA &amp; REGIÃO</span>
+          <span>01</span>
+        </div>
+
+        <div v-if="storeError" class="toast">
+          <span class="toast__key">{{ t('common.error') }}</span>
+          <span>{{ storeError }}</span>
+        </div>
+        <div v-if="storeFeedback" class="toast">
+          <span class="toast__key">OK</span>
+          <span>{{ storeFeedback }}</span>
+        </div>
+
+        <form style="display: grid; gap: 18px" @submit.prevent="saveStoreSettings">
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px">
+            <div class="field">
+              <label>Nome da Loja</label>
+              <input v-model="storeForm.store_name" class="input" required />
+            </div>
+            <div class="field">
+              <label>E-mail de Suporte / Contato</label>
+              <input v-model="storeForm.support_email" type="email" class="input" placeholder="contato@sualoja.com" />
+            </div>
+            <div class="field">
+              <label>Idioma Principal da Loja</label>
+              <select v-model="storeForm.default_locale" class="input">
+                <option v-for="loc in STORE_LOCALES" :key="loc.code" :value="loc.code">
+                  {{ loc.code }} · {{ loc.label }}
+                </option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Descrição Curta da Loja (SEO / Vitrine)</label>
+            <input
+              v-model="storeForm.store_description"
+              class="input"
+              placeholder="Ex.: Loja oficial com envio para todo o Brasil."
+            />
+          </div>
+
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px">
+            <div class="field">
+              <label>Moeda Principal</label>
+              <select v-model="storeForm.default_currency" class="input" @change="onDefaultCurrencyChange">
+                <option v-for="cur in CURRENCY_OPTIONS" :key="cur.code" :value="cur.code">
+                  {{ cur.label }}
+                </option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label>País (ISO-2)</label>
+              <input v-model="storeForm.country_code" class="input mono" maxlength="2" placeholder="BR" />
+            </div>
+
+            <div class="field">
+              <label>Fuso Horário (IANA)</label>
+              <input v-model="storeForm.timezone" class="input mono" placeholder="America/Sao_Paulo" />
+            </div>
+
+            <div class="field">
+              <label>Unidade de Peso</label>
+              <select v-model="storeForm.weight_unit" class="input">
+                <option value="g">Gramas (g)</option>
+                <option value="kg">Quilogramas (kg)</option>
+                <option value="lb">Libras (lb)</option>
+                <option value="oz">Onças (oz)</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label>Unidade de Medida</label>
+              <select v-model="storeForm.dimension_unit" class="input">
+                <option value="cm">Centímetros (cm)</option>
+                <option value="mm">Milímetros (mm)</option>
+                <option value="in">Polegadas (in)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Moedas Aceitas na Loja (a moeda principal fica sempre ativa)</label>
+            <div class="ob-row" style="margin-top: 6px; flex-wrap: wrap">
+              <button
+                v-for="cur in CURRENCY_OPTIONS"
+                :key="cur.code"
+                type="button"
+                class="btn btn--sm"
+                :class="{
+                  'btn--primary': storeForm.accepted_currencies.includes(cur.code),
+                }"
+                :disabled="cur.code === storeForm.default_currency"
+                @click="toggleAcceptedCurrency(cur.code)"
+              >
+                {{ cur.code }}
+                <span v-if="cur.code === storeForm.default_currency" style="opacity: 0.75">· padrão</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="ob-row" style="justify-content: space-between; padding-top: 4px">
+            <span class="mono muted" style="font-size: 12px">
+              Exposto publicamente em GET /api/v1/storefront/settings
+            </span>
+            <button type="submit" class="btn btn--primary" :disabled="savingStore">
+              {{ savingStore ? 'Salvando...' : 'Salvar dados da loja' }}
+            </button>
+          </div>
+        </form>
+      </section>
+
       <section class="card col-6">
-        <div class="card__head"><span>{{ t('settings.sessionCard') }}</span><span>01</span></div>
+        <div class="card__head"><span>{{ t('settings.sessionCard') }}</span><span>02</span></div>
         <ul v-if="me" class="list">
           <li><span class="muted">{{ t('settings.name') }}</span><span>{{ me.name }}</span></li>
           <li><span class="muted">{{ t('settings.email') }}</span><span class="mono">{{ me.email }}</span></li>
@@ -90,7 +305,7 @@ onMounted(async () => {
       </section>
 
       <section class="card col-6">
-        <div class="card__head"><span>{{ t('settings.languageCard') }}</span><span>02</span></div>
+        <div class="card__head"><span>{{ t('settings.languageCard') }}</span><span>03</span></div>
         <p class="muted" style="margin: 0 0 18px; font-size: 14px">
           {{ t('settings.languageDesc') }}
         </p>
@@ -109,7 +324,7 @@ onMounted(async () => {
       </section>
 
       <section class="card col-6">
-        <div class="card__head"><span>{{ t('settings.accentCard') }}</span><span>03</span></div>
+        <div class="card__head"><span>{{ t('settings.accentCard') }}</span><span>04</span></div>
         <p class="muted" style="margin: 0 0 18px; font-size: 14px">
           {{ t('settings.accentDesc') }}
         </p>
@@ -133,7 +348,7 @@ onMounted(async () => {
       </section>
 
       <section class="card col-6">
-        <div class="card__head"><span>{{ t('settings.archCard') }}</span><span>04</span></div>
+        <div class="card__head"><span>{{ t('settings.archCard') }}</span><span>05</span></div>
         <ul class="list">
           <li><span class="muted">Core Engine</span><span class="mono">Rust · Loco.rs 1.4 · SeaORM 2.0</span></li>
           <li><span class="muted">Admin &amp; Store</span><span class="mono">Vue 3 · TypeScript · rust-embed</span></li>
@@ -145,7 +360,7 @@ onMounted(async () => {
       <section class="card col-12" style="display: grid; gap: 16px">
         <div class="card__head" style="margin-bottom: 0">
           <span>ATUALIZAÇÕES · GITHUB RELEASES</span>
-          <span>05</span>
+          <span>06</span>
         </div>
 
         <div v-if="updateError" class="toast">

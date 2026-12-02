@@ -1,41 +1,188 @@
-/* OxidStore — Oriental Brutalismo accent palette for VitePress */
+/* ==========================================================================
+   OxidStore Docs — Oriental Brutalismo Theme for VitePress
+   Sharp 0px geometry, Washi/Sumi surfaces, 1px hairline structure, Vermilion
+   ========================================================================== */
+
 :root {
+  --vp-font-family-base: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+  --vp-font-family-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Washi Paper Light Mode */
+  --vp-c-bg: #f6f4ef;
+  --vp-c-bg-alt: #efece4;
+  --vp-c-bg-elv: #fbfaf7;
+  --vp-c-bg-soft: #eae6dc;
+
+  --vp-c-text-1: #121415;
+  --vp-c-text-2: #3f4346;
+  --vp-c-text-3: #686d71;
+
+  --vp-c-border: #121415;
+  --vp-c-divider: #d4cfc3;
+  --vp-c-gutter: #121415;
+
+  /* Hanko Vermilion */
   --vp-c-brand-1: #dc2626;
   --vp-c-brand-2: #b91c1c;
   --vp-c-brand-3: #991b1b;
-  --vp-c-brand-soft: rgba(220, 38, 38, 0.12);
+  --vp-c-brand-soft: rgba(220, 38, 38, 0.1);
 
-  --vp-home-hero-name-color: transparent;
-  --vp-home-hero-name-background: linear-gradient(120deg, #121415 20%, #dc2626 100%);
-  --vp-home-hero-image-background-image: radial-gradient(
-    circle,
-    rgba(220, 38, 38, 0.16) 0%,
-    rgba(220, 38, 38, 0) 70%
-  );
-  --vp-home-hero-image-filter: blur(44px);
+  --vp-home-hero-name-color: #121415;
+  --vp-home-hero-name-background: none;
+  --vp-home-hero-image-background-image: none;
+  --vp-home-hero-image-filter: none;
 }
 
 .dark {
-  --vp-c-bg: #0f1112;
-  --vp-c-bg-alt: #141719;
-  --vp-c-bg-soft: #181b1d;
+  /* Sumi Ink Dark Mode */
+  --vp-c-bg: #0e1011;
+  --vp-c-bg-alt: #131618;
+  --vp-c-bg-elv: #16191b;
+  --vp-c-bg-soft: #1a1e21;
+
+  --vp-c-text-1: #f4f1ea;
+  --vp-c-text-2: #b8b5ad;
+  --vp-c-text-3: #7c7f82;
+
+  --vp-c-border: #2c3135;
+  --vp-c-divider: #262a2e;
+  --vp-c-gutter: #2c3135;
+
   --vp-c-brand-1: #ef4444;
   --vp-c-brand-2: #dc2626;
   --vp-c-brand-3: #b91c1c;
-  --vp-c-brand-soft: rgba(239, 68, 68, 0.16);
+  --vp-c-brand-soft: rgba(239, 68, 68, 0.14);
 
-  --vp-home-hero-name-background: linear-gradient(120deg, #f4f1ea 20%, #ef4444 100%);
+  --vp-home-hero-name-color: #f4f1ea;
 }
 
-.VPButton.brand {
-  border-radius: 4px;
-  font-weight: 600;
+/* Brutalist Typography */
+.VPHero .name,
+.vp-doc h1 {
+  font-family: 'Archivo Black', 'Space Grotesk', sans-serif !important;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
 }
 
-.VPButton.alt {
-  border-radius: 4px;
+.VPHero .name {
+  font-size: clamp(2.4rem, 5vw, 3.8rem) !important;
+  line-height: 1.02 !important;
+}
+
+.VPHero .text {
+  font-weight: 600 !important;
+  letter-spacing: -0.02em;
+}
+
+.VPHero .tagline {
+  font-family: 'Space Grotesk', sans-serif;
+  max-width: 560px;
+}
+
+/* Sharp 0px Oriental Brutalismo Geometry */
+.VPButton,
+.VPFeature,
+.custom-block,
+.vp-doc div[class*='language-'],
+.DocSearch-Button,
+.VPNavBarSearchButton,
+.VPLocalSearchBox .shell,
+.pager-link {
+  border-radius: 0px !important;
+}
+
+/* Structural 1px Hairline Borders */
+.VPNavBar {
+  border-bottom: 1px solid var(--vp-c-divider) !important;
+}
+
+.VPSidebar {
+  border-right: 1px solid var(--vp-c-divider) !important;
 }
 
 .VPFeature {
-  border-radius: 4px !important;
+  border: 1px solid var(--vp-c-border) !important;
+  background-color: var(--vp-c-bg-elv) !important;
+  transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease !important;
+}
+
+.VPFeature:hover {
+  border-color: var(--vp-c-brand-1) !important;
+  transform: translate(-2px, -2px);
+  box-shadow: 4px 4px 0px var(--vp-c-brand-1);
+}
+
+.VPFeature .title {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.9rem !important;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* Brutalist Buttons */
+.VPButton.brand {
+  border: 1px solid var(--vp-c-brand-1) !important;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.8rem !important;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  box-shadow: 3px 3px 0px var(--vp-c-text-1);
+  transition: transform 0.1s ease, box-shadow 0.1s ease !important;
+}
+
+.VPButton.brand:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0px var(--vp-c-text-1);
+}
+
+.VPButton.alt {
+  border: 1px solid var(--vp-c-border) !important;
+  background-color: transparent !important;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.8rem !important;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.VPButton.alt:hover {
+  border-color: var(--vp-c-brand-1) !important;
+  color: var(--vp-c-brand-1) !important;
+}
+
+/* Code blocks & Tables */
+.vp-doc div[class*='language-'] {
+  border: 1px solid var(--vp-c-divider);
+}
+
+.vp-doc table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.vp-doc th {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  background-color: var(--vp-c-bg-soft);
+}
+
+.vp-doc blockquote {
+  border-left: 3px solid var(--vp-c-brand-1);
+  background-color: var(--vp-c-bg-soft);
+  padding: 0.75rem 1rem;
+}
+
+/* Sidebar section headers */
+.VPSidebarItem.level-0 > .item > .text {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.75rem !important;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.VPFooter {
+  border-top: 1px solid var(--vp-c-divider) !important;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.78rem;
 }

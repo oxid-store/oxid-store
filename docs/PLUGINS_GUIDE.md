@@ -1,22 +1,22 @@
-# Guia de Plugins WebAssembly (`.oxid`)
+# WebAssembly Plugins Guide (`.oxid`)
 
-O **OxidStore** permite estender pagamentos, cálculo de frete e armazenamento de mídia sem alterar ou recompilar o core em Rust. Cada plugin roda isolado em sandbox **Extism (WebAssembly)** e pode ser escrito em qualquer linguagem que compile para Wasm com SDK Extism (Rust, Go, TypeScript, Zig, etc.).
+**OxidStore** lets you extend payments, shipping rate calculation, and media storage without modifying or recompiling the Rust core. Each plugin runs inside an isolated **Extism (WebAssembly)** sandbox and can be authored in any language that compiles to Wasm with an Extism PDK (Rust, Go, TypeScript, Zig, etc.).
 
-Veja um exemplo completo e funcional em [`examples/plugin-s3-storage/`](../examples/plugin-s3-storage/).
+See a complete, production-ready example in [`examples/plugin-s3-storage/`](https://github.com/satodu/oxid-store/tree/main/examples/plugin-s3-storage).
 
 ---
 
-## 1. Estrutura de um pacote `.oxid`
+## 1. Anatomy of an `.oxid` Package
 
-Um arquivo `.oxid` é um `.zip` padrão contendo dois arquivos na raiz:
+An `.oxid` file is a standard `.zip` archive containing two files at its root:
 
 ```text
-meu-plugin.oxid (ZIP)
+my-plugin.oxid (ZIP)
 ├── manifest.json
 └── plugin.wasm
 ```
 
-### Exemplo de `manifest.json`
+### Example `manifest.json`
 
 ```json
 {
@@ -24,49 +24,49 @@ meu-plugin.oxid (ZIP)
   "name": "S3 / R2 / MinIO Storage",
   "version": "0.1.0",
   "plugin_type": "storage",
-  "description": "Armazena mídias em qualquer bucket S3 compatível (AWS, Cloudflare R2, MinIO, RustFS).",
+  "description": "Stores media assets in any S3-compatible bucket (AWS S3, Cloudflare R2, MinIO, RustFS).",
   "allowed_hosts": ["s3.amazonaws.com"],
   "config_schema": [
-    { "key": "endpoint", "label": "Endpoint S3", "type": "text", "required": true },
+    { "key": "endpoint", "label": "S3 Endpoint", "type": "text", "required": true },
     { "key": "bucket", "label": "Bucket", "type": "text", "required": true },
-    { "key": "region", "label": "Região", "type": "text", "required": true },
+    { "key": "region", "label": "Region", "type": "text", "required": true },
     { "key": "access_key_id", "label": "Access Key ID", "type": "text", "required": true },
     { "key": "secret_access_key", "label": "Secret Access Key", "type": "secret", "required": true },
-    { "key": "public_base_url", "label": "URL Pública Base", "type": "text", "required": true }
+    { "key": "public_base_url", "label": "Public Base URL", "type": "text", "required": true }
   ]
 }
 ```
 
-> **Segurança:** Todos os valores salvos na configuração do plugin são criptografados em repouso no PostgreSQL com **AES-256-GCM**.
-> Para plugins do tipo `storage`, o host informado em `config.endpoint` é adicionado automaticamente à lista `allowed_hosts` do sandbox, facilitando uso com MinIO/RustFS self-hosted.
+> **Security:** Every saved plugin configuration is encrypted at rest in PostgreSQL using **AES-256-GCM**.
+> For `storage` plugins, the host extracted from `config.endpoint` is automatically added to the Extism sandbox `allowed_hosts` so self-hosted MinIO/RustFS endpoints work seamlessly.
 
 ---
 
-## 2. Tipos de Plugin (`plugin_type`)
+## 2. Plugin Types (`plugin_type`)
 
-### `storage` — Armazenamento de Mídia
-Funções Wasm exportadas:
+### `storage` — Media Storage
+Exported Wasm functions:
 - `upload(input_json) -> output_json`
   - **Input:** `{ "key": "products/...", "mime_type": "image/webp", "data_base64": "...", "config": { ... } }`
-  - **Output:** `{ "key": "...", "url": "https://cdn.exemplo.com/..." }`
+  - **Output:** `{ "key": "...", "url": "https://cdn.example.com/..." }`
 - `delete(input_json) -> output_json`
   - **Input:** `{ "key": "...", "config": { ... } }`
   - **Output:** `{ "deleted": true }`
 
-### `payment` — Gateways de Pagamento
-Funções Wasm exportadas:
-- `create_payment(input_json) -> output_json` — cria cobrança (ex.: Pix, cartão, boleto) e retorna `external_id`, `status` e `payload` exibido no checkout.
-- `handle_webhook(input_json) -> output_json` — valida e traduz notificações recebidas em `POST /api/v1/webhooks/plugins/{slug}` para eventos de status de pedido (`paid`, `canceled`, etc.).
+### `payment` — Payment Gateways
+Exported Wasm functions:
+- `create_payment(input_json) -> output_json` — creates a charge and returns `external_id`, `status`, and the `payload` rendered on the checkout screen.
+- `handle_webhook(input_json) -> output_json` — validates and translates incoming webhooks at `POST /api/v1/webhooks/plugins/{slug}` into order status events (`paid`, `canceled`, etc.).
 
-### `shipping` — Cálculo de Frete
-Funções Wasm exportadas:
-- `quote_shipping(input_json) -> output_json` — recebe CEP/endereço de destino, dimensões/peso dos itens e `config`, retornando lista de opções com preço em centavos (`price_cents`) e prazo estimado.
+### `shipping` — Shipping Rates
+Exported Wasm functions:
+- `quote_shipping(input_json) -> output_json` — receives origin/destination ZIP, item dimensions/weights, and `config`, returning available shipping options priced in integer cents (`price_cents`) with delivery estimates.
 
 ---
 
-## 3. Compilando o plugin de exemplo (Rust + Docker)
+## 3. Compiling the Example Plugin (Rust + Docker)
 
-Você pode compilar [`examples/plugin-s3-storage/`](../examples/plugin-s3-storage/) sem instalar Rust na máquina host:
+You can compile `examples/plugin-s3-storage/` without installing Rust on your host:
 
 ```bash
 docker run --rm \
@@ -82,9 +82,9 @@ cp target/wasm32-unknown-unknown/release/plugin_s3_storage.wasm plugin.wasm
 zip -j s3-storage.oxid manifest.json plugin.wasm
 ```
 
-## 4. Instalando no Admin
+## 4. Installing via Admin
 
-1. Acesse **Admin → Plugins** (`/admin/plugins`).
-2. Clique em **Enviar Plugin (`.oxid`)** e selecione o arquivo gerado.
-3. Preencha os campos de configuração gerados a partir do `config_schema`.
-4. Ative o plugin no toggle — ele passa a atuar em tempo real sem reiniciar o servidor.
+1. Open **Admin → Plugins** (`/admin/plugins`).
+2. Upload your `.oxid` package.
+3. Fill in the generated configuration form from `config_schema`.
+4. Toggle the plugin active — it takes effect immediately without restarting the server.

@@ -1,0 +1,212 @@
+use chrono::Utc;
+use loco_rs::prelude::*;
+use sea_orm::{ActiveModelTrait, EntityTrait, Set};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+use crate::models::store_settings;
+
+const DEFAULT_ID: &str = "default";
+
+#[derive(Clone, Debug, Serialize)]
+pub struct StoreSettingsDto {
+    pub store_name: String,
+    pub store_description: Option<String>,
+    pub support_email: Option<String>,
+    pub default_locale: String,
+    pub default_currency: String,
+    pub accepted_currencies: Vec<String>,
+    pub country_code: String,
+    pub timezone: String,
+    pub weight_unit: String,
+    pub dimension_unit: String,
+    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct UpdateStoreSettingsInput {
+    pub store_name: Option<String>,
+    pub store_description: Option<String>,
+    pub support_email: Option<String>,
+    pub default_locale: Option<String>,
+    pub default_currency: Option<String>,
+    pub accepted_currencies: Option<Vec<String>>,
+    pub country_code: Option<String>,
+    pub timezone: Option<String>,
+    pub weight_unit: Option<String>,
+    pub dimension_unit: Option<String>,
+}
+
+impl From<store_settings::Model> for StoreSettingsDto {
+    fn from(m: store_settings::Model) -> Self {
+        let accepted = serde_json::from_value::<Vec<String>>(m.accepted_currencies)
+            .unwrap_or_else(|_| vec![m.default_currency.clone()]);
+        Self {
+            store_name: m.store_name,
+            store_description: m.store_description,
+            support_email: m.support_email,
+            default_locale: m.default_locale,
+            default_currency: m.default_currency,
+            accepted_currencies: accepted,
+            country_code: m.country_code,
+            timezone: m.timezone,
+            weight_unit: m.weight_unit,
+            dimension_unit: m.dimension_unit,
+            updated_at: m.updated_at,
+        }
+    }
+}
+
+async fn ensure_row(ctx: &AppContext) -> Result<store_settings::Model> {
+    if let Some(existing) = store_settings::Entity::find_by_id(DEFAULT_ID.to_string())
+        .one(&ctx.db)
+        .await?
+    {
+        return Ok(existing);
+    }
+
+    let now = Utc::now().fixed_offset();
+    let created = store_settings::ActiveModel {
+        id: Set(DEFAULT_ID.to_string()),
+        store_name: Set("OxidStore".to_string()),
+        store_description: Set(None),
+        support_email: Set(None),
+        default_locale: Set("pt-BR".to_string()),
+        default_currency: Set("BRL".to_string()),
+        accepted_currencies: Set(json!(["BRL"])),
+        country_code: Set("BR".to_string()),
+        timezone: Set("America/Sao_Paulo".to_string()),
+        weight_unit: Set("g".to_string()),
+        dimension_unit: Set("cm".to_string()),
+        updated_at: Set(now),
+    }
+    .insert(&ctx.db)
+    .await?;
+
+    Ok(created)
+}
+
+pub async fn get_settings(ctx: &AppContext) -> Result<StoreSettingsDto> {
+    let row = ensure_row(ctx).await?;
+    Ok(row.into())
+}
+
+pub async fn update_settings(
+    ctx: &AppContext,
+    input: UpdateStoreSettingsInput,
+) -> Result<StoreSettingsDto> {
+    let existing = ensure_row(ctx).await?;
+    let mut current_default_currency = existing.default_currency.clone();
+    let mut current_accepted =
+        serde_json::from_value::<Vec<String>>(existing.accepted_currencies.clone())
+            .unwrap_or_else(|_| vec![current_default_currency.clone()]);
+
+    let mut active: store_settings::ActiveModel = existing.into();
+
+    if let Some(name) = input.store_name {
+        let trimmed = name.trim().to_string();
+        if trimmed.is_empty() {
+            return Err(Error::BadRequest("store_name cannot be empty".to_string()));
+        }
+        active.store_name = Set(trimmed);
+    }
+
+    if let Some(desc) = input.store_description {
+        let trimmed = desc.trim().to_string();
+        active.store_description = Set(if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed)
+        });
+    }
+
+    if let Some(email) = input.support_email {
+        let trimmed = email.trim().to_string();
+        active.support_email = Set(if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed)
+        });
+    }
+
+    if let Some(locale) = input.default_locale {
+        let trimmed = locale.trim().to_string();
+        if trimmed.is_empty() {
+            return Err(Error::BadRequest(
+                "default_locale cannot be empty".to_string(),
+            ));
+        }
+        active.default_locale = Set(trimmed);
+    }
+
+    if let Some(currency) = input.default_currency {
+        let code = currency.trim().to_ascii_uppercase();
+        if code.len() != 3 || !code.chars().all(|c| c.is_ascii_alphabetic()) {
+            return Err(Error::BadRequest(
+                "default_currency must be a 3-letter ISO code (e.g. BRL, USD, EUR)".to_string(),
+            ));
+        }
+        current_default_currency = code.clone();
+        active.default_currency = Set(code);
+    }
+
+    if let Some(currencies) = input.accepted_currencies {
+        let mut normalized: Vec<String> = Vec::new();
+        for c in currencies {
+            let code = c.trim().to_ascii_uppercase();
+            if code.len() == 3
+                && code.chars().all(|ch| ch.is_ascii_alphabetic())
+                && !normalized.contains(&code)
+            {
+                normalized.push(code);
+            }
+        }
+        current_accepted = normalized;
+    }
+
+    if !current_accepted.contains(&current_default_currency) {
+        current_accepted.insert(0, current_default_currency);
+    }
+    active.accepted_currencies = Set(json!(current_accepted));
+
+    if let Some(country) = input.country_code {
+        let code = country.trim().to_ascii_uppercase();
+        if code.len() != 2 || !code.chars().all(|c| c.is_ascii_alphabetic()) {
+            return Err(Error::BadRequest(
+                "country_code must be a 2-letter ISO code (e.g. BR, US, PT)".to_string(),
+            ));
+        }
+        active.country_code = Set(code);
+    }
+
+    if let Some(tz) = input.timezone {
+        let trimmed = tz.trim().to_string();
+        if !trimmed.is_empty() {
+            active.timezone = Set(trimmed);
+        }
+    }
+
+    if let Some(wu) = input.weight_unit {
+        let u = wu.trim().to_ascii_lowercase();
+        if !matches!(u.as_str(), "g" | "kg" | "lb" | "oz") {
+            return Err(Error::BadRequest(
+                "weight_unit must be one of: g, kg, lb, oz".to_string(),
+            ));
+        }
+        active.weight_unit = Set(u);
+    }
+
+    if let Some(du) = input.dimension_unit {
+        let u = du.trim().to_ascii_lowercase();
+        if !matches!(u.as_str(), "cm" | "mm" | "in") {
+            return Err(Error::BadRequest(
+                "dimension_unit must be one of: cm, mm, in".to_string(),
+            ));
+        }
+        active.dimension_unit = Set(u);
+    }
+
+    active.updated_at = Set(Utc::now().fixed_offset());
+    let updated = active.update(&ctx.db).await?;
+    Ok(updated.into())
+}

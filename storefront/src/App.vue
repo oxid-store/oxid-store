@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { cart, customer } from './lib/api'
+import { cart, customer, storeSettings } from './lib/api'
 </script>
 
 <template>
@@ -7,7 +7,7 @@ import { cart, customer } from './lib/api'
     <header class="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-stone-200">
       <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
         <router-link to="/" class="text-lg font-bold tracking-tight text-stone-900">
-          OxidStore<span class="text-red-700">.</span>
+          {{ storeSettings?.store_name || 'OxidStore' }}<span class="text-red-700">.</span>
         </router-link>
 
         <nav class="flex items-center gap-5 text-sm font-medium">
@@ -36,8 +36,8 @@ import { cart, customer } from './lib/api'
 
     <footer class="border-t border-stone-200 bg-white mt-16">
       <div class="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex flex-wrap items-center justify-between gap-4 text-xs text-stone-500">
-        <span>OxidStore · Headless E-commerce</span>
-        <span>Powered by Rust &amp; Loco.rs</span>
+        <span>{{ storeSettings?.store_name || 'OxidStore' }} · {{ storeSettings?.default_currency || 'BRL' }}</span>
+        <span>{{ storeSettings?.support_email || 'Powered by OxidStore' }}</span>
       </div>
     </footer>
   </div>

@@ -5,7 +5,7 @@
 <h1 align="center">OxidStore</h1>
 
 <p align="center">
-  <strong>E-commerce open-source, Docker-first, headless-first e nativo para IA — construído em Rust, Loco.rs e WebAssembly.</strong>
+  <strong>Open-source, Docker-first, headless-first, and AI-native e-commerce built with Rust, Loco.rs, and WebAssembly.</strong>
 </p>
 
 <p align="center">
@@ -19,40 +19,40 @@
 
 ---
 
-**OxidStore** une a performance e segurança de memória do **Rust** com a produtividade de um framework completo (**Loco.rs + SeaORM**), um painel administrativo e vitrine embutidos em **um único binário**, extensibilidade segura via **plugins WebAssembly (`.oxid`)** e um **servidor MCP nativo** para administrar sua loja diretamente do seu CLI de IA favorito (Antigravity, Claude Code, OpenCode, Cursor).
+**OxidStore** combines the performance and memory safety of **Rust** with the productivity of a full-featured framework (**Loco.rs + SeaORM**), an embedded Admin panel and Storefront in **a single binary**, secure extensibility via **WebAssembly plugins (`.oxid`)**, and a **native MCP server** so you can manage your entire store directly from your favorite AI CLI (Antigravity, Claude Code, OpenCode, Cursor).
 
-## Destaques
+## Highlights
 
-| Recurso | Descrição |
+| Feature | Description |
 | :--- | :--- |
-| **Binário Único + SPAs Embutidas** | Core Rust entrega a API REST (`/api/v1`), o **Admin** (`/admin`) e o **Storefront** (`/`) embutidos via `rust-embed`. |
-| **Administração Nativa via IA (MCP)** | Endpoint `POST /api/v1/mcp` (JSON-RPC 2.0) com tokens por escopo (`oxid_mcp_...`), 20 tools administrativas e docs embutidos. |
-| **Plugins Wasm em Sandbox (`.oxid`)** | Estenda pagamentos, frete e storage (S3/R2/MinIO) sem recompilar o core — rodando em sandbox **Extism** com segredos em **AES-256-GCM**. |
-| **Checkout ACID & Centavos Inteiros** | Todos os valores monetários em `i64` (centavos) e reserva de estoque com `SELECT ... FOR UPDATE` + reaper automático de pedidos expirados. |
-| **Headless-First** | Use o Storefront Vue 3 incluído ou construa o seu próprio em Next.js, Nuxt, Astro, Mobile ou qualquer stack via API REST. |
-| **Docker-First** | Zero dependências no host. Suba tudo com `docker compose up` e atualize via GitHub Releases. |
+| **Single Binary + Embedded SPAs** | The Rust core serves the REST API (`/api/v1`), **Admin** (`/admin`), and **Storefront** (`/`) embedded via `rust-embed`. |
+| **AI-Native Administration (MCP)** | Built-in `POST /api/v1/mcp` (JSON-RPC 2.0) endpoint with scoped API tokens (`oxid_mcp_...`), 22 admin tools, and live documentation resources. |
+| **Sandboxed Wasm Plugins (`.oxid`)** | Extend payments, shipping, and media storage (S3/R2/MinIO) without recompiling the core — running inside an **Extism** sandbox with **AES-256-GCM** encrypted secrets. |
+| **ACID Checkout & Integer Cents** | Every monetary value is an integer `i64` (cents). Stock reservation uses `SELECT ... FOR UPDATE` with an automatic background reaper for expired orders. |
+| **Headless-First** | Use the included Vue 3 Storefront out of the box or build your own in Next.js, Nuxt, Astro, Mobile, or any stack via the public REST API. |
+| **Docker-First** | Zero host dependencies. Boot the full stack with `docker compose up` and update directly from GitHub Releases. |
 
 ---
 
 ## Quick Start (Docker)
 
-Você só precisa de **Docker** e **Docker Compose** instalados.
+All you need is **Docker** and **Docker Compose**.
 
 ```bash
-# 1. Clone o repositório
+# 1. Clone the repository
 git clone https://github.com/satodu/oxid-store.git
 cd oxid-store
 
-# 2. Configure as variáveis de ambiente
+# 2. Configure environment variables
 cp .env.example .env
-# Gere um JWT_SECRET em Base64:
+# Generate a Base64-encoded JWT_SECRET:
 # sed -i "s|CHANGE_ME_BASE64|$(openssl rand -base64 32)|" .env
 
-# 3. Suba o ambiente de desenvolvimento (Core + PostgreSQL 17)
+# 3. Start the development stack (Core + PostgreSQL 17)
 docker compose -f docker-compose.dev.yml up -d
 ```
 
-Crie o primeiro usuário administrador:
+Create your first administrator account:
 
 ```bash
 docker exec oxidstore_core_dev cargo loco task create_admin \
@@ -60,74 +60,74 @@ docker exec oxidstore_core_dev cargo loco task create_admin \
   password:AdminPassword123
 ```
 
-Acesse:
-- **Storefront (Loja):** `http://localhost:5150/`
-- **Admin (Painel):** `http://localhost:5150/admin`
-- **API Health:** `http://localhost:5150/_ping`
+Open in your browser:
+- **Storefront:** `http://localhost:5150/`
+- **Admin Panel:** `http://localhost:5150/admin`
+- **Health Check:** `http://localhost:5150/_ping`
 
-### Perfis opcionais no Docker
+### Optional Docker Profiles
 
 ```bash
-# Com storage S3 local (RustFS) para testar o plugin S3 Wasm
+# With local S3-compatible storage (RustFS) to test the S3 Wasm plugin
 docker compose -f docker-compose.dev.yml --profile s3 up -d
 
-# Com cache Valkey (compatível com Redis)
+# With Valkey cache (Redis-compatible)
 docker compose -f docker-compose.dev.yml --profile cache up -d
 
-# Em produção com auto-update opcional via Watchtower
+# Production with optional 1-click auto-update sidecar (Watchtower)
 docker compose --profile auto-update up -d
 ```
 
 ---
 
-## Administração com IA (MCP Nativo)
+## AI-Native Administration (Built-in MCP)
 
-1. Acesse `/admin/ai` no painel e gere um token `oxid_mcp_...` com os escopos desejados (`catalog`, `orders`, `customers`, `discounts`, `plugins`).
-2. Conecte seu cliente MCP em `http://localhost:5150/api/v1/mcp` com `Authorization: Bearer oxid_mcp_...`.
-3. Peça diretamente no terminal:
-   - *"Liste os produtos em rascunho, melhore a descrição e o SEO de cada um e publique os que têm estoque."*
-   - *"Crie um cupom `BEMVINDO10` de 10% com pedido mínimo de R$ 150."*
-   - *"Vincule a imagem da galeria ao produto X e atualize a foto da variante preta."*
+1. Open `/admin/ai` in the Admin panel and generate an `oxid_mcp_...` token with the scopes you need (`catalog`, `orders`, `customers`, `discounts`, `plugins`).
+2. Point your MCP client to `http://localhost:5150/api/v1/mcp` with `Authorization: Bearer oxid_mcp_...`.
+3. Manage your store directly from the terminal:
+   - *"List all draft products, rewrite their descriptions and SEO metadata for conversion, and publish those that have stock."*
+   - *"Create a 10% coupon `WELCOME10` with a minimum order of $50."*
+   - *"Attach the matching image from the media library to product X and set the variant image for the black SKU."*
 
-Veja o guia completo em [docs/AI_MCP_GUIDE.md](./docs/AI_MCP_GUIDE.md).
-
----
-
-## Documentação
-
-Acesse o portal de documentação completo no [**GitHub Pages (satodu.github.io/oxid-store)**](https://satodu.github.io/oxid-store/) ou navegue pelos arquivos Markdown em [`docs/`](./docs/README.md):
-
-- [**Índice da Documentação**](./docs/README.md) — Mapa completo para lojistas, devs de storefront e autores de plugins.
-- [**Arquitetura do Core**](./docs/ARCHITECTURE.md) — Fluxo de dados, banco, transações ACID, segurança e Docker.
-- [**Guia de Storefront (Headless API)**](./docs/STOREFRONT_GUIDE.md) — Contratos REST, autenticação, carrinho, checkout e boas práticas.
-- [**Guia de Plugins WebAssembly (`.oxid`)**](./docs/PLUGINS_GUIDE.md) — Como criar e empacotar plugins de pagamento, frete e storage.
-- [**Guia de Administração via IA (MCP)**](./docs/AI_MCP_GUIDE.md) — Configuração de clientes MCP, escopos, tools e resources.
+Read the full guide in [docs/AI_MCP_GUIDE.md](./docs/AI_MCP_GUIDE.md).
 
 ---
 
-## Estrutura do Repositório
+## Documentation
+
+Browse the full documentation portal on [**GitHub Pages (satodu.github.io/oxid-store)**](https://satodu.github.io/oxid-store/) or read the Markdown sources in [`docs/`](./docs/README.md):
+
+- [**Documentation Index**](./docs/README.md) — Overview for operators, storefront developers, plugin authors, and AI agents.
+- [**Core Architecture**](./docs/ARCHITECTURE.md) — Data flow, single-binary embedding, ACID checkout, security, and Docker profiles.
+- [**Storefront Guide (Headless API)**](./docs/STOREFRONT_GUIDE.md) — Public REST contracts, store settings, auth, carts, coupons, and checkout.
+- [**WebAssembly Plugins Guide (`.oxid`)**](./docs/PLUGINS_GUIDE.md) — How to build, compile, and package payment, shipping, and storage plugins.
+- [**AI & MCP Administration Guide**](./docs/AI_MCP_GUIDE.md) — Client setup, scoped tokens, tools, and MCP resources.
+
+---
+
+## Repository Structure
 
 ```text
 oxid-store/
-├── assets/                 # Identidade visual oficial (logo.svg)
-├── core/                   # Backend Rust (Loco.rs 1.4 + SeaORM 2.0 + Extism)
-│   ├── config/             # Configurações YAML por ambiente
-│   ├── migration/          # Migrations SeaORM (PostgreSQL 17)
+├── assets/                 # Official brand assets (logo.svg)
+├── core/                   # Rust backend (Loco.rs 1.4 + SeaORM 2.0 + Extism)
+│   ├── config/             # Environment YAML configs
+│   ├── migration/          # SeaORM migrations (PostgreSQL 17)
 │   └── src/
-│       ├── controllers/    # API Admin, Storefront, Webhooks, MCP e SPAs
-│       ├── models/         # Entidades SeaORM
-│       ├── plugins/        # Traits e Host WebAssembly (Extism)
-│       └── services/       # Regras de negócio (catálogo, checkout, mídia, etc.)
-├── admin/                  # Painel Admin SPA (Vue 3 + TS · Oriental Brutalismo)
-├── storefront/             # Vitrine SPA padrão (Vue 3 + TS + Tailwind v4)
+│       ├── controllers/    # Admin API, Storefront API, Webhooks, MCP & SPAs
+│       ├── models/         # SeaORM entities
+│       ├── plugins/        # Traits & WebAssembly Host (Extism)
+│       └── services/       # Business logic (catalog, checkout, media, settings)
+├── admin/                  # Admin SPA (Vue 3 + TS · Oriental Brutalismo)
+├── storefront/             # Default Storefront SPA (Vue 3 + TS + Tailwind v4)
 ├── examples/
-│   └── plugin-s3-storage/  # Plugin real Wasm S3/R2/MinIO (AWS SigV4)
-├── docker/                 # Dockerfiles de produção (multi-stage) e dev
-└── docs/                   # Documentação viva (também servida via MCP Resources)
+│   └── plugin-s3-storage/  # Real Wasm S3/R2/MinIO storage plugin (AWS SigV4)
+├── docker/                 # Multi-stage production & dev Dockerfiles
+└── docs/                   # VitePress docs site & live MCP resources
 ```
 
 ---
 
-## Licença
+## License
 
-Distribuído sob licença open-source. Contribuições, issues e pull requests são muito bem-vindos.
+Released under an open-source license. Contributions, issues, and pull requests are welcome.

@@ -2,14 +2,23 @@ import { defineConfig } from 'vitepress'
 
 export default defineConfig({
   base: '/oxid-store/',
-  lang: 'pt-BR',
+  lang: 'en-US',
   title: 'OxidStore',
-  description: 'E-commerce open-source, Docker-first, headless-first e nativo para IA em Rust + Loco.rs + WebAssembly.',
+  description: 'Open-source, Docker-first, headless-first, and AI-native e-commerce built with Rust, Loco.rs, and WebAssembly.',
   ignoreDeadLinks: true,
 
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: '/oxid-store/logo.svg' }],
     ['meta', { name: 'theme-color', content: '#DC2626' }],
+    ['link', { rel: 'preconnect', href: 'https://fonts.googleapis.com' }],
+    ['link', { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' }],
+    [
+      'link',
+      {
+        rel: 'stylesheet',
+        href: 'https://fonts.googleapis.com/css2?family=Archivo+Black&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap',
+      },
+    ],
   ],
 
   themeConfig: {
@@ -18,52 +27,35 @@ export default defineConfig({
 
     search: {
       provider: 'local',
-      options: {
-        translations: {
-          button: {
-            buttonText: 'Buscar',
-            buttonAriaLabel: 'Buscar na documentação',
-          },
-          modal: {
-            noResultsText: 'Nenhum resultado encontrado',
-            resetButtonTitle: 'Limpar busca',
-            footer: {
-              selectText: 'abrir',
-              navigateText: 'navegar',
-              closeText: 'fechar',
-            },
-          },
-        },
-      },
     },
 
     nav: [
-      { text: 'Início', link: '/' },
-      { text: 'Arquitetura', link: '/ARCHITECTURE' },
+      { text: 'Home', link: '/' },
+      { text: 'Architecture', link: '/ARCHITECTURE' },
       { text: 'Storefront', link: '/STOREFRONT_GUIDE' },
-      { text: 'Plugins Wasm', link: '/PLUGINS_GUIDE' },
-      { text: 'IA & MCP', link: '/AI_MCP_GUIDE' },
+      { text: 'Wasm Plugins', link: '/PLUGINS_GUIDE' },
+      { text: 'AI & MCP', link: '/AI_MCP_GUIDE' },
     ],
 
     sidebar: [
       {
-        text: 'Introdução',
+        text: 'Introduction',
         items: [
-          { text: 'Visão Geral', link: '/README' },
-          { text: 'Arquitetura do Core', link: '/ARCHITECTURE' },
+          { text: 'Overview', link: '/README' },
+          { text: 'Core Architecture', link: '/ARCHITECTURE' },
         ],
       },
       {
-        text: 'Desenvolvimento',
+        text: 'Development',
         items: [
-          { text: 'Guia de Storefront (Headless API)', link: '/STOREFRONT_GUIDE' },
-          { text: 'Plugins WebAssembly (.oxid)', link: '/PLUGINS_GUIDE' },
+          { text: 'Storefront Guide (Headless API)', link: '/STOREFRONT_GUIDE' },
+          { text: 'WebAssembly Plugins (.oxid)', link: '/PLUGINS_GUIDE' },
         ],
       },
       {
-        text: 'Inteligência Artificial',
+        text: 'Artificial Intelligence',
         items: [
-          { text: 'Administração via MCP', link: '/AI_MCP_GUIDE' },
+          { text: 'AI Administration via MCP', link: '/AI_MCP_GUIDE' },
         ],
       },
     ],
@@ -74,20 +66,15 @@ export default defineConfig({
 
     editLink: {
       pattern: 'https://github.com/satodu/oxid-store/edit/main/docs/:path',
-      text: 'Editar esta página no GitHub',
-    },
-
-    docFooter: {
-      prev: 'Anterior',
-      next: 'Próximo',
+      text: 'Edit this page on GitHub',
     },
 
     outline: {
-      label: 'Nesta página',
+      label: 'On this page',
     },
 
     footer: {
-      message: 'Documentação open-source do OxidStore — Rust · Loco.rs · Extism Wasm · MCP',
+      message: 'Open-source documentation for OxidStore — Rust · Loco.rs · Extism Wasm · MCP',
       copyright: 'OxidStore',
     },
   },

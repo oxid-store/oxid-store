@@ -1,8 +1,8 @@
-# Arquitetura do OxidStore
+# OxidStore Architecture
 
-O **OxidStore** foi desenhado para entregar simplicidade operacional (um binário + PostgreSQL) sem abrir mão de integridade transacional, segurança de plugins e extensibilidade headless.
+**OxidStore** is designed for operational simplicity (a single binary + PostgreSQL) without compromising transactional integrity, plugin security, or headless extensibility.
 
-## Visão Geral
+## High-Level Overview
 
 ```mermaid
 flowchart LR
@@ -11,37 +11,37 @@ flowchart LR
   AICli["AI CLI (Antigravity / Claude / OpenCode)"] -->|"JSON-RPC 2.0 (POST /api/v1/mcp)"| Core
   Core --> PG[("PostgreSQL 17")]
   Core --> Wasm["Extism Wasm Sandbox (.oxid plugins)"]
-  Wasm -->|"allowed_hosts"| External["Gateways / Frete / S3 · R2 · MinIO"]
+  Wasm -->|"allowed_hosts"| External["Gateways / Shipping / S3 · R2 · MinIO"]
 ```
 
-## Pilares Técnicos
+## Technical Pillars
 
-### 1. Binário Único com SPAs Embutidas
-- O backend em **Rust + Loco.rs 1.4** embute os bundles de produção do **Admin** (`admin/dist` em `/admin`) e do **Storefront** (`storefront/dist` em `/`) via `rust-embed`.
-- O container de produção (`docker/Dockerfile`) usa build multi-stage (`admin-builder` + `storefront-builder` + `cargo-chef` + `debian:bookworm-slim`), resultando em uma imagem enxuta e auto-contida.
+### 1. Single Binary with Embedded SPAs
+- The **Rust + Loco.rs 1.4** backend embeds the production bundles of both the **Admin** (`admin/dist` at `/admin`) and the **Storefront** (`storefront/dist` at `/`) using `rust-embed`.
+- The production container (`docker/Dockerfile`) uses a multi-stage build (`admin-builder` + `storefront-builder` + `cargo-chef` + `debian:bookworm-slim`), yielding a lean, self-contained image.
 
-### 2. Banco de Dados & Integridade Transacional
-- **PostgreSQL 17** gerenciado com **SeaORM 2.0** e migrations automáticas (`auto_migrate`).
-- **Dinheiro em inteiros (`i64`):** Preços, descontos, frete e totais são armazenados e trafegados em centavos (`price_cents`, `total_cents`) para evitar erros de ponto flutuante.
-- **Checkout ACID:**
-  - Durante o checkout, as variantes (`product_variants`) e cupons (`discounts`) são travados com `SELECT ... FOR UPDATE` dentro de uma transação.
-  - O estoque é reservado (`reserved_quantity`) por uma janela configurável (`reservation_expires_at`).
-  - Um worker em background (`ReservationReaperInitializer`, a cada 60s) libera automaticamente reservas de pedidos `pending_payment` expirados.
+### 2. Database & Transactional Integrity
+- **PostgreSQL 17** managed with **SeaORM 2.0** and automatic migrations (`auto_migrate`).
+- **Integer Cents (`i64`):** Prices, discounts, shipping, and order totals are always stored and transmitted in integer cents (`price_cents`, `total_cents`) to eliminate floating-point rounding bugs.
+- **ACID Checkout:**
+  - During checkout, product variants (`product_variants`) and coupons (`discounts`) are locked with `SELECT ... FOR UPDATE` inside a single database transaction.
+  - Stock is reserved (`reserved_quantity`) for a configurable window (`reservation_expires_at`).
+  - A background worker (`ReservationReaperInitializer`, every 60s) automatically releases stock reservations for expired `pending_payment` orders.
 
-### 3. Autenticação e Autorização
-- **Usuários & Admin:** Senhas com **Argon2id** e tokens **JWT HS512** (chave `JWT_SECRET` em Base64).
-- **MCP / Automação:** Tokens dedicados com prefixo `oxid_mcp_...`, armazenados no banco apenas como hash **SHA-256**, com controle granular por escopo (`catalog`, `orders`, `customers`, `discounts`, `plugins`).
+### 3. Authentication & Authorization
+- **Users & Admins:** Passwords hashed with **Argon2id** and **JWT HS512** tokens (`JWT_SECRET` in Base64).
+- **MCP & Automation:** Dedicated API tokens prefixed with `oxid_mcp_...`, stored in PostgreSQL strictly as **SHA-256** hashes with granular scopes (`catalog`, `orders`, `customers`, `discounts`, `plugins`).
 
-### 4. Engine de Plugins WebAssembly (`.oxid`)
-- Plugins são pacotes ZIP (`.oxid`) contendo `manifest.json` + `plugin.wasm`.
-- Executam em sandbox **Extism** com:
-  - Restrição explícita de rede (`allowed_hosts` normalizado sem porta).
-  - Configurações sensíveis (chaves de API, secrets S3) criptografadas no PostgreSQL com **AES-256-GCM** usando `PLUGIN_ENCRYPTION_KEY`.
-- Interfaces suportadas:
-  - `PaymentProvider` (checkout + webhooks em `/api/v1/webhooks/plugins/{slug}`)
-  - `ShippingProvider` (cotação de frete)
-  - `StorageProvider` (upload/delete de mídia; fallback nativo `local-storage` ou plugin S3/R2/MinIO)
+### 4. WebAssembly Plugin Engine (`.oxid`)
+- Plugins are standard ZIP archives (`.oxid`) containing `manifest.json` + `plugin.wasm`.
+- Executed inside an **Extism** sandbox with:
+  - Explicit network allowlisting (`allowed_hosts`, normalized without ports).
+  - Sensitive configuration values (API keys, S3 secrets) encrypted at rest in PostgreSQL using **AES-256-GCM** (`PLUGIN_ENCRYPTION_KEY`).
+- Supported interfaces:
+  - `PaymentProvider` (checkout + webhooks at `/api/v1/webhooks/plugins/{slug}`)
+  - `ShippingProvider` (shipping rate quotes)
+  - `StorageProvider` (media upload/delete; native `local-storage` fallback or S3/R2/MinIO Wasm plugin)
 
-### 5. Atualizações via GitHub Releases
-- Em **Configurações (`/admin/settings`)**, o painel consulta a última release (ou pre-release) no GitHub (`GET /api/v1/admin/system/update-check`).
-- Opcionalmente, quem usa Docker com o perfil `--profile auto-update` (Watchtower) pode acionar o webhook de atualização (`POST /api/v1/admin/system/update-trigger`) diretamente pela interface.
+### 5. GitHub Releases Updates
+- In **Settings (`/admin/settings`)**, the Admin checks the latest GitHub Release (including pre-release fallback) via `GET /api/v1/admin/system/update-check`.
+- Optionally, Docker deployments started with `--profile auto-update` (Watchtower sidecar) can trigger a 1-click update via `POST /api/v1/admin/system/update-trigger`.

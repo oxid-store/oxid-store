@@ -105,13 +105,29 @@ export interface OrderDetail {
   created_at: string
 }
 
+export interface StoreSettings {
+  store_name: string
+  store_description: string | null
+  support_email: string | null
+  default_locale: string
+  default_currency: string
+  accepted_currencies: string[]
+  country_code: string
+  timezone: string
+  weight_unit: string
+  dimension_unit: string
+}
+
 export const cart = ref<CartView | null>(null)
 export const customer = ref<PublicUser | null>(null)
+export const storeSettings = ref<StoreSettings | null>(null)
 
 export function formatCents(cents: number): string {
-  return (cents / 100).toLocaleString('pt-BR', {
+  const locale = storeSettings.value?.default_locale || 'pt-BR'
+  const currency = storeSettings.value?.default_currency || 'BRL'
+  return (cents / 100).toLocaleString(locale, {
     style: 'currency',
-    currency: 'BRL',
+    currency,
   })
 }
 
@@ -227,6 +243,15 @@ export function logoutCustomer() {
 }
 
 export async function initStorefront() {
+  try {
+    const settings = await api<StoreSettings>('/api/v1/storefront/settings')
+    storeSettings.value = settings
+    if (settings.store_name) {
+      document.title = settings.store_name
+    }
+  } catch {
+    // fallback para defaults locais
+  }
   await refreshCustomer()
   const savedCartId = localStorage.getItem(CART_ID_KEY)
   if (savedCartId) {

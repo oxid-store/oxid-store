@@ -2,6 +2,7 @@ pub mod auth;
 pub mod collections;
 pub mod customers;
 pub mod discounts;
+pub mod mcp;
 pub mod media;
 pub mod orders;
 pub mod plugins;

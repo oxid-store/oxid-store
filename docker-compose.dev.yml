@@ -51,6 +51,7 @@ services:
       # Estáticos compilados do Painel Admin e Storefront (para rust-embed em dev)
       - ./admin/dist:/app/admin/dist:ro
       - ./storefront/dist:/app/storefront/dist:ro
+      - ./docs:/app/docs:ro
       # Volumes de cache para não recompilar crates a cada restart
       - oxidstore_cargo_registry:/usr/local/cargo/registry
       - oxidstore_cargo_git:/usr/local/cargo/git

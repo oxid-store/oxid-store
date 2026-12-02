@@ -1,0 +1,41 @@
+/* OxidStore — Oriental Brutalismo accent palette for VitePress */
+:root {
+  --vp-c-brand-1: #dc2626;
+  --vp-c-brand-2: #b91c1c;
+  --vp-c-brand-3: #991b1b;
+  --vp-c-brand-soft: rgba(220, 38, 38, 0.12);
+
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(120deg, #121415 20%, #dc2626 100%);
+  --vp-home-hero-image-background-image: radial-gradient(
+    circle,
+    rgba(220, 38, 38, 0.16) 0%,
+    rgba(220, 38, 38, 0) 70%
+  );
+  --vp-home-hero-image-filter: blur(44px);
+}
+
+.dark {
+  --vp-c-bg: #0f1112;
+  --vp-c-bg-alt: #141719;
+  --vp-c-bg-soft: #181b1d;
+  --vp-c-brand-1: #ef4444;
+  --vp-c-brand-2: #dc2626;
+  --vp-c-brand-3: #b91c1c;
+  --vp-c-brand-soft: rgba(239, 68, 68, 0.16);
+
+  --vp-home-hero-name-background: linear-gradient(120deg, #f4f1ea 20%, #ef4444 100%);
+}
+
+.VPButton.brand {
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.VPButton.alt {
+  border-radius: 4px;
+}
+
+.VPFeature {
+  border-radius: 4px !important;
+}

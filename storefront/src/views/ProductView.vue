@@ -19,6 +19,16 @@ const selectedVariant = computed(
   () => product.value?.variants.find((v) => v.id === selectedVariantId.value) ?? null,
 )
 
+function selectVariant(variantId: string) {
+  selectedVariantId.value = variantId
+  const v = product.value?.variants.find((x) => x.id === variantId)
+  if (v?.image_url) {
+    selectedImageUrl.value = v.image_url
+  } else if (product.value?.images[0]?.url) {
+    selectedImageUrl.value = product.value.images[0].url
+  }
+}
+
 onMounted(async () => {
   loading.value = true
   try {
@@ -26,7 +36,7 @@ onMounted(async () => {
     const p = await api<ProductDetail>(`/api/v1/storefront/products/${slug}`)
     product.value = p
     selectedVariantId.value = p.variants[0]?.id ?? ''
-    selectedImageUrl.value = p.images[0]?.url ?? ''
+    selectedImageUrl.value = p.variants[0]?.image_url || p.images[0]?.url || ''
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Produto não encontrado'
   } finally {
@@ -125,7 +135,7 @@ async function handleAddToCart() {
                   ? 'border-stone-900 bg-stone-900 text-white'
                   : 'border-stone-300 bg-white text-stone-700 hover:border-stone-900'
               "
-              @click="selectedVariantId = v.id"
+              @click="selectVariant(v.id)"
             >
               {{ v.title }}
             </button>

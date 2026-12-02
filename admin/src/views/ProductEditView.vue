@@ -22,7 +22,7 @@ const loading = ref(true)
 const saving = ref(false)
 const error = ref('')
 const feedback = ref('')
-const showMediaPicker = ref(false)
+const pickerTarget = ref<{ kind: 'product' } | { kind: 'variant'; variantId: string } | null>(null)
 
 const form = reactive({
   title: '',
@@ -224,19 +224,47 @@ async function deleteVariant(variantId: string) {
 }
 
 async function handleMediaSelected(asset: MediaAsset) {
-  showMediaPicker.value = false
+  const target = pickerTarget.value
+  pickerTarget.value = null
+  if (!product.value || !target) return
+  error.value = ''
+  feedback.value = ''
+  try {
+    if (target.kind === 'product') {
+      await apiRequest(`/api/v1/admin/products/${product.value.id}/images/attach`, {
+        method: 'POST',
+        body: JSON.stringify({
+          media_id: asset.id,
+          position: product.value.images.length,
+        }),
+      })
+      feedback.value = 'Foto vinculada ao produto.'
+    } else {
+      await apiRequest(
+        `/api/v1/admin/products/${product.value.id}/variants/${target.variantId}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify({ image_url: asset.url }),
+        },
+      )
+      feedback.value = 'Foto da variação atualizada.'
+    }
+    await loadData()
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : 'Error'
+  }
+}
+
+async function clearVariantImage(variantId: string) {
   if (!product.value) return
   error.value = ''
   feedback.value = ''
   try {
-    await apiRequest(`/api/v1/admin/products/${product.value.id}/images/attach`, {
-      method: 'POST',
-      body: JSON.stringify({
-        media_id: asset.id,
-        position: product.value.images.length,
-      }),
+    await apiRequest(`/api/v1/admin/products/${product.value.id}/variants/${variantId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ image_url: '' }),
     })
-    feedback.value = 'Foto vinculada ao produto.'
+    feedback.value = 'Foto da variação removida.'
     await loadData()
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Error'
@@ -420,6 +448,30 @@ onMounted(loadData)
       <section v-for="v in product.variants" :key="v.id" class="card" style="display: grid; gap: 16px">
         <div class="card__head">
           <div class="ob-row">
+            <div v-if="v.image_url" style="position: relative; display: inline-block">
+              <img :src="v.image_url" alt="" class="ob-thumb" style="width: 44px; height: 44px" />
+              <button
+                type="button"
+                title="Remover foto da variação"
+                style="
+                  position: absolute;
+                  top: -6px;
+                  right: -6px;
+                  width: 18px;
+                  height: 18px;
+                  border: 1px solid var(--color-hairline-strong);
+                  background: var(--color-canvas);
+                  color: var(--color-white);
+                  font: 10px var(--font-mono);
+                  cursor: pointer;
+                  display: grid;
+                  place-items: center;
+                "
+                @click="clearVariantImage(v.id)"
+              >
+                ×
+              </button>
+            </div>
             <span class="mono" style="color: var(--color-white)">{{ v.sku }}</span>
             <span class="tag">{{ formatCents(v.price_cents) }}</span>
             <span v-if="v.compare_at_price_cents" class="muted" style="text-decoration: line-through; font-size: 13px">
@@ -428,6 +480,13 @@ onMounted(loadData)
           </div>
           <div class="ob-row">
             <span class="label">DISP: {{ v.available_stock }} · RES: {{ v.reserved_quantity }}</span>
+            <button
+              type="button"
+              class="btn btn--sm"
+              @click="pickerTarget = { kind: 'variant', variantId: v.id }"
+            >
+              {{ v.image_url ? 'Trocar Foto' : '+ Foto SKU' }}
+            </button>
             <button type="button" class="btn btn--ghost btn--sm" @click="deleteVariant(v.id)">
               Excluir SKU
             </button>
@@ -505,7 +564,7 @@ onMounted(loadData)
     <div v-else-if="product && activeTab === 'media'" class="ob-page">
       <div class="ob-row" style="justify-content: space-between">
         <span class="muted">A primeira foto da lista é usada como capa na vitrine.</span>
-        <button type="button" class="btn btn--primary" @click="showMediaPicker = true">
+        <button type="button" class="btn btn--primary" @click="pickerTarget = { kind: 'product' }">
           + Adicionar Foto da Galeria
         </button>
       </div>
@@ -539,9 +598,9 @@ onMounted(loadData)
     </div>
 
     <MediaPickerModal
-      v-if="showMediaPicker"
+      v-if="pickerTarget"
       @select="handleMediaSelected"
-      @close="showMediaPicker = false"
+      @close="pickerTarget = null"
     />
   </div>
 </template>

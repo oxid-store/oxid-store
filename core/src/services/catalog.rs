@@ -31,6 +31,7 @@ pub struct VariantDto {
     pub length_cm: i32,
     pub width_cm: i32,
     pub height_cm: i32,
+    pub image_url: Option<String>,
     pub attributes: Value,
     pub created_at: chrono::DateTime<chrono::FixedOffset>,
     pub updated_at: chrono::DateTime<chrono::FixedOffset>,
@@ -53,6 +54,7 @@ impl From<product_variants::Model> for VariantDto {
             length_cm: v.length_cm,
             width_cm: v.width_cm,
             height_cm: v.height_cm,
+            image_url: v.image_url,
             attributes: v.attributes,
             created_at: v.created_at,
             updated_at: v.updated_at,
@@ -133,6 +135,7 @@ pub struct CreateVariantInput {
     pub length_cm: Option<i32>,
     pub width_cm: Option<i32>,
     pub height_cm: Option<i32>,
+    pub image_url: Option<String>,
     pub attributes: Option<Value>,
 }
 
@@ -147,6 +150,7 @@ pub struct UpdateVariantInput {
     pub length_cm: Option<i32>,
     pub width_cm: Option<i32>,
     pub height_cm: Option<i32>,
+    pub image_url: Option<String>,
     pub attributes: Option<Value>,
 }
 
@@ -574,6 +578,7 @@ pub async fn create_variant(
         length_cm: Set(input.length_cm.unwrap_or(0).max(0)),
         width_cm: Set(input.width_cm.unwrap_or(0).max(0)),
         height_cm: Set(input.height_cm.unwrap_or(0).max(0)),
+        image_url: Set(input.image_url.filter(|s| !s.trim().is_empty())),
         attributes: Set(input.attributes.unwrap_or_else(|| serde_json::json!({}))),
         created_at: Set(now),
         updated_at: Set(now),
@@ -656,6 +661,9 @@ pub async fn update_variant(
     }
     if let Some(h) = input.height_cm {
         active.height_cm = Set(h.max(0));
+    }
+    if let Some(img) = input.image_url {
+        active.image_url = Set(if img.trim().is_empty() { None } else { Some(img) });
     }
 
     if let Some(attributes) = input.attributes {

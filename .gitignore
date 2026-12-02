@@ -5,13 +5,17 @@
 **/*.rs.bk
 *.pdb
 
-# Node / Admin & Storefront SPAs
+# Node / Admin, Storefront & Docs
 /admin/node_modules/
 /admin/dist/
 /storefront/node_modules/
 /storefront/dist/
+/docs/node_modules/
+/docs/.vitepress/dist/
+/docs/.vitepress/cache/
 
 # Environment & local data
 .env
 .env.local
 .DS_Store
+/assets/logo-concepts/

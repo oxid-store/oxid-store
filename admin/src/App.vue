@@ -64,7 +64,8 @@ const navGroups = computed(() => [
     title: t('nav.group.system'),
     items: [
       { to: '/plugins', idx: '08', label: t('nav.plugins') },
-      { to: '/settings', idx: '09', label: t('nav.settings') },
+      { to: '/ai', idx: '09', label: t('nav.ai') },
+      { to: '/settings', idx: '10', label: t('nav.settings') },
     ],
   },
 ])

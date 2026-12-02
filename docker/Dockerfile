@@ -74,6 +74,7 @@ RUN mkdir -p /data/storage /data/plugins \
 
 COPY --from=builder --chown=oxidstore:oxidstore /app/core/target/release/oxidstore-cli /app/oxidstore
 COPY --from=builder --chown=oxidstore:oxidstore /app/core/config /app/config
+COPY --chown=oxidstore:oxidstore docs /app/docs
 
 USER oxidstore
 

@@ -64,6 +64,7 @@ export interface VariantDto {
   length_cm: number
   width_cm: number
   height_cm: number
+  image_url: string | null
   attributes: Record<string, unknown>
 }
 
@@ -205,6 +206,20 @@ export interface UpdateCheckResult {
   github_repo: string | null
   can_auto_update: boolean
   message: string | null
+}
+
+export interface ApiTokenView {
+  id: string
+  name: string
+  token_prefix: string
+  scopes: string[]
+  last_used_at: string | null
+  created_at: string
+}
+
+export interface CreatedApiToken {
+  token: string
+  meta: ApiTokenView
 }
 
 export function getToken(): string | null {

@@ -14,6 +14,8 @@ mod m20250106_000011_collections;
 mod m20250106_000012_collection_products;
 mod m20250106_000013_enrich_catalog;
 mod m20250107_000014_discounts;
+mod m20250108_000015_api_tokens;
+mod m20250108_000016_variant_image;
 
 pub struct Migrator;
 
@@ -35,6 +37,8 @@ impl MigratorTrait for Migrator {
             Box::new(m20250106_000012_collection_products::Migration),
             Box::new(m20250106_000013_enrich_catalog::Migration),
             Box::new(m20250107_000014_discounts::Migration),
+            Box::new(m20250108_000015_api_tokens::Migration),
+            Box::new(m20250108_000016_variant_image::Migration),
         ]
     }
 }

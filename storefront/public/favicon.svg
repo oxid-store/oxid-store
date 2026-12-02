@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="OxidStore">
+  <rect width="512" height="512" rx="108" fill="#121415"/>
+  <rect x="18" y="18" width="476" height="476" rx="92" fill="none" stroke="#2A2D30" stroke-width="4"/>
+  <path d="M 145.35 354.65 A 148 148 0 0 1 354.65 145.35" fill="none" stroke="#F4F1EA" stroke-width="60" stroke-linecap="butt"/>
+  <path d="M 370.65 161.35 A 148 148 0 0 1 161.35 370.65" fill="none" stroke="#DC2626" stroke-width="60" stroke-linecap="butt"/>
+</svg>

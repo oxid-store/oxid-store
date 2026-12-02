@@ -12,6 +12,7 @@ export interface VariantDto {
   stock_quantity: number
   reserved_quantity: number
   available_stock: number
+  image_url: string | null
   attributes: Record<string, unknown>
 }
 

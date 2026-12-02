@@ -97,11 +97,13 @@ Read the full guide in [docs/AI_MCP_GUIDE.md](./docs/AI_MCP_GUIDE.md).
 
 Browse the full documentation portal on [**GitHub Pages (satodu.github.io/oxid-store)**](https://satodu.github.io/oxid-store/) or read the Markdown sources in [`docs/`](./docs/README.md):
 
-- [**Documentation Index**](./docs/README.md) — Overview for operators, storefront developers, plugin authors, and AI agents.
+- [**Documentation Index**](./docs/README.md) — Overview of all 4 user journeys (Store Owner, Storefront Dev, Plugin Author, Core Contributor).
+- [**Production Deploy Guide**](./docs/DEPLOY_GUIDE.md) — 3-minute VPS/Coolify/Portainer deploy using the pre-built GHCR image, HTTPS, backups, and updates.
 - [**Core Architecture**](./docs/ARCHITECTURE.md) — Data flow, single-binary embedding, ACID checkout, security, and Docker profiles.
 - [**Storefront Guide (Headless API)**](./docs/STOREFRONT_GUIDE.md) — Public REST contracts, store settings, auth, carts, coupons, and checkout.
 - [**WebAssembly Plugins Guide (`.oxid`)**](./docs/PLUGINS_GUIDE.md) — How to build, compile, and package payment, shipping, and storage plugins.
 - [**AI & MCP Administration Guide**](./docs/AI_MCP_GUIDE.md) — Client setup, scoped tokens, tools, and MCP resources.
+- [**Core Contributor Guide**](./docs/CONTRIBUTING_GUIDE.md) — Monorepo layout, Docker dev workflow, hot-reload, and engineering conventions.
 
 ---
 

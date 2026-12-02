@@ -4,32 +4,36 @@ layout: home
 hero:
   name: OxidStore
   text: Rust, Headless & AI-Native E-Commerce
-  tagline: Single binary with embedded Admin and Storefront, sandboxed WebAssembly plugins (.oxid), and a native MCP server to run your store from the terminal.
+  tagline: Single binary with embedded Admin and Storefront, sandboxed WebAssembly plugins (.oxid), and a native MCP server — built to deploy in minutes and scale cleanly.
   image:
     src: /logo.svg
     alt: OxidStore Logo
   actions:
     - theme: brand
-      text: Explore Architecture
-      link: /ARCHITECTURE
+      text: Deploy in Production
+      link: /DEPLOY_GUIDE
     - theme: alt
       text: Storefront API
       link: /STOREFRONT_GUIDE
     - theme: alt
-      text: AI & MCP
-      link: /AI_MCP_GUIDE
+      text: Contribute to Core
+      link: /CONTRIBUTING_GUIDE
 
 features:
-  - title: Single Binary + Docker-First
-    details: Rust core (Loco.rs + SeaORM + PostgreSQL 17) serving the REST API, Admin (/admin), and Storefront (/) in a single container with zero host dependencies.
-    link: /ARCHITECTURE
-  - title: AI-Native Administration (MCP)
-    details: Connect Antigravity, Claude Code, or OpenCode directly to POST /api/v1/mcp with scoped API tokens (oxid_mcp_...) to manage catalog, SEO, orders, media, and settings.
-    link: /AI_MCP_GUIDE
-  - title: WebAssembly Plugins (.oxid)
-    details: Extend payments, shipping, and media storage (S3/R2/MinIO) inside an Extism Wasm sandbox with AES-256-GCM encrypted secrets — no core rebuilds required.
-    link: /PLUGINS_GUIDE
-  - title: Headless-First & Integer Cents
-    details: Use the built-in Vue 3 Storefront or build your own in Next.js, Nuxt, Astro, or Mobile. Monetary values are always i64 cents with ACID stock reservation.
+  - title: 01 · Store Owner (Production Deploy)
+    details: Run OxidStore on any VPS, Coolify, or Portainer with a single docker-compose.yml pulling the pre-built GHCR image — zero Rust compilation, automatic HTTPS, and optional 1-click updates.
+    link: /DEPLOY_GUIDE
+    linkText: Read Deploy Guide →
+  - title: 02 · Storefront Developer (Headless)
+    details: Spin up the OxidStore API locally in seconds via Docker and build a custom storefront in Next.js, Nuxt, Vue, Astro, or Mobile — with integer cents, ACID checkout, and AI-readable docs.
     link: /STOREFRONT_GUIDE
+    linkText: Read Storefront Guide →
+  - title: 03 · Plugin Author (Wasm .oxid)
+    details: Build sandboxed payment gateways, shipping calculators, or S3/R2/MinIO storage drivers in Rust, Go, or TypeScript using Extism — packaged as .oxid ZIPs with AES-256-GCM encrypted secrets.
+    link: /PLUGINS_GUIDE
+    linkText: Read Plugins Guide →
+  - title: 04 · Core Contributor (System Dev)
+    details: Clone the monorepo and develop the Rust/Loco.rs backend, SeaORM migrations, Vue 3 Admin, and embedded Storefront with hot-reload inside Docker — zero host toolchain required.
+    link: /CONTRIBUTING_GUIDE
+    linkText: Read Contributor Guide →
 ---

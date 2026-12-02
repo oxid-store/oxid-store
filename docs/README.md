@@ -1,19 +1,24 @@
 # OxidStore Documentation
 
-Welcome to the **OxidStore** documentation hub. Every guide lives alongside the source code — and the core guides are also served automatically as **MCP Resources** so AI agents can read them in real time.
+Welcome to the **OxidStore** documentation hub. Every guide lives alongside the source code — and the core API & AI guides are also served automatically as **MCP Resources** so AI agents can read them in real time.
 
-## Where to Start
+## Choose Your Journey
 
-| Audience | Recommended Guide | What You Will Learn |
-| :--- | :--- | :--- |
-| **Architecture & Ops** | [ARCHITECTURE.md](./ARCHITECTURE.md) | Single-binary design, ACID checkout, plugin encryption, Docker profiles, and GitHub Releases updates. |
-| **Storefront Developers** | [STOREFRONT_GUIDE.md](./STOREFRONT_GUIDE.md) | Consuming the Headless API (`/api/v1/storefront`), store settings, integer cents (`i64`), carts, coupons, and checkout. |
-| **Plugin Authors** | [PLUGINS_GUIDE.md](./PLUGINS_GUIDE.md) | Building, compiling, and packaging WebAssembly plugins (`.oxid`) for Payments, Shipping, or Storage (S3/R2/MinIO). |
-| **AI Operators** | [AI_MCP_GUIDE.md](./AI_MCP_GUIDE.md) | Creating `oxid_mcp_...` tokens and connecting Antigravity, Claude Code, or OpenCode to administer your store. |
+| # | Journey | Guide | Who This Is For |
+| :--- | :--- | :--- | :--- |
+| **01** | **Store Owner** | [Production Deploy Guide](./DEPLOY_GUIDE.md) | Running OxidStore in production on a VPS, Coolify, or Portainer using the pre-built Docker image — zero compilation. |
+| **02** | **Storefront Developer** | [Storefront Guide (Headless API)](./STOREFRONT_GUIDE.md) | Building a custom brand storefront in Next.js, Nuxt, Vue, Astro, or Mobile on top of `/api/v1/storefront/*`. |
+| **03** | **Plugin Author** | [WebAssembly Plugins Guide](./PLUGINS_GUIDE.md) | Creating sandboxed `.oxid` plugins for payment gateways, shipping rates, or S3/R2/MinIO storage. |
+| **04** | **Core Contributor** | [Core Contributor Guide](./CONTRIBUTING_GUIDE.md) | Hacking on OxidStore itself (Rust/Loco.rs backend, SeaORM migrations, Vue 3 Admin, embedded Storefront). |
+
+## Core References
+
+- [**Core Architecture**](./ARCHITECTURE.md) — Single-binary design, ACID checkout, stock reservation reaper, AES-256-GCM plugin secrets, and GitHub Releases updater.
+- [**AI Administration (Native MCP)**](./AI_MCP_GUIDE.md) — Generating scoped `oxid_mcp_...` tokens and managing your store from Antigravity, Claude Code, or OpenCode.
 
 ## Core Design Principles
 
-1. **Zero floats for money:** Every monetary field in the API and database is an integer `i64` in cents (`12990` = `$129.90` / `R$ 129,90`).
+1. **Zero floats for money:** Every monetary field in the API and database is an integer `i64` in cents (`12990` = `$129.90`).
 2. **Docker-first:** Zero required host dependencies — Rust, Node, and PostgreSQL all run in containers.
 3. **Headless-first with a built-in default:** The embedded Vue 3 Storefront at `/` consumes the exact same public API available to any external frontend.
 4. **Sandboxed extensibility:** Plugins execute inside **Extism** WebAssembly sandboxes with explicit network allowlists (`allowed_hosts`) and **AES-256-GCM** encrypted configs at rest.

@@ -197,17 +197,17 @@ onMounted(async () => {
 
         <form style="display: grid; gap: 18px" @submit.prevent="saveStoreSettings">
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px">
-            <div class="field">
-              <label>Nome da Loja</label>
-              <input v-model="storeForm.store_name" class="input" required />
+            <div class="field-wrap">
+              <label class="label">Nome da Loja</label>
+              <input v-model="storeForm.store_name" class="field" required />
             </div>
-            <div class="field">
-              <label>E-mail de Suporte / Contato</label>
-              <input v-model="storeForm.support_email" type="email" class="input" placeholder="contato@sualoja.com" />
+            <div class="field-wrap">
+              <label class="label">E-mail de Suporte / Contato</label>
+              <input v-model="storeForm.support_email" type="email" class="field" placeholder="contato@sualoja.com" />
             </div>
-            <div class="field">
-              <label>Idioma Principal da Loja</label>
-              <select v-model="storeForm.default_locale" class="input">
+            <div class="field-wrap">
+              <label class="label">Idioma Principal da Loja</label>
+              <select v-model="storeForm.default_locale" class="field">
                 <option v-for="loc in STORE_LOCALES" :key="loc.code" :value="loc.code">
                   {{ loc.code }} · {{ loc.label }}
                 </option>
@@ -215,38 +215,38 @@ onMounted(async () => {
             </div>
           </div>
 
-          <div class="field">
-            <label>Descrição Curta da Loja (SEO / Vitrine)</label>
+          <div class="field-wrap">
+            <label class="label">Descrição Curta da Loja (SEO / Vitrine)</label>
             <input
               v-model="storeForm.store_description"
-              class="input"
+              class="field"
               placeholder="Ex.: Loja oficial com envio para todo o Brasil."
             />
           </div>
 
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px">
-            <div class="field">
-              <label>Moeda Principal</label>
-              <select v-model="storeForm.default_currency" class="input" @change="onDefaultCurrencyChange">
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px">
+            <div class="field-wrap">
+              <label class="label">Moeda Principal</label>
+              <select v-model="storeForm.default_currency" class="field" @change="onDefaultCurrencyChange">
                 <option v-for="cur in CURRENCY_OPTIONS" :key="cur.code" :value="cur.code">
                   {{ cur.label }}
                 </option>
               </select>
             </div>
 
-            <div class="field">
-              <label>País (ISO-2)</label>
-              <input v-model="storeForm.country_code" class="input mono" maxlength="2" placeholder="BR" />
+            <div class="field-wrap">
+              <label class="label">País (ISO-2)</label>
+              <input v-model="storeForm.country_code" class="field mono" maxlength="2" placeholder="BR" />
             </div>
 
-            <div class="field">
-              <label>Fuso Horário (IANA)</label>
-              <input v-model="storeForm.timezone" class="input mono" placeholder="America/Sao_Paulo" />
+            <div class="field-wrap">
+              <label class="label">Fuso Horário (IANA)</label>
+              <input v-model="storeForm.timezone" class="field mono" placeholder="America/Sao_Paulo" />
             </div>
 
-            <div class="field">
-              <label>Unidade de Peso</label>
-              <select v-model="storeForm.weight_unit" class="input">
+            <div class="field-wrap">
+              <label class="label">Unidade de Peso</label>
+              <select v-model="storeForm.weight_unit" class="field">
                 <option value="g">Gramas (g)</option>
                 <option value="kg">Quilogramas (kg)</option>
                 <option value="lb">Libras (lb)</option>
@@ -254,9 +254,9 @@ onMounted(async () => {
               </select>
             </div>
 
-            <div class="field">
-              <label>Unidade de Medida</label>
-              <select v-model="storeForm.dimension_unit" class="input">
+            <div class="field-wrap">
+              <label class="label">Unidade de Medida</label>
+              <select v-model="storeForm.dimension_unit" class="field">
                 <option value="cm">Centímetros (cm)</option>
                 <option value="mm">Milímetros (mm)</option>
                 <option value="in">Polegadas (in)</option>
@@ -264,9 +264,9 @@ onMounted(async () => {
             </div>
           </div>
 
-          <div class="field">
-            <label>Moedas Aceitas na Loja (a moeda principal fica sempre ativa)</label>
-            <div class="ob-row" style="margin-top: 6px; flex-wrap: wrap">
+          <div class="field-wrap">
+            <label class="label">Moedas Aceitas na Loja (a moeda principal fica sempre ativa)</label>
+            <div class="ob-row" style="flex-wrap: wrap">
               <button
                 v-for="cur in CURRENCY_OPTIONS"
                 :key="cur.code"
@@ -284,7 +284,7 @@ onMounted(async () => {
             </div>
           </div>
 
-          <div class="ob-row" style="justify-content: space-between; padding-top: 4px">
+          <div class="ob-row" style="justify-content: space-between; padding-top: 6px; border-top: 1px solid var(--color-hairline)">
             <span class="mono muted" style="font-size: 12px">
               Exposto publicamente em GET /api/v1/storefront/settings
             </span>

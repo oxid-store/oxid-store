@@ -1,6 +1,7 @@
 # ==============================================================================
-# OxidStore — Stack de Produção / Deploy (Docker-first)
-# Uso: docker compose up -d --build
+# OxidStore — Production Stack (Docker-first, pre-built GHCR image)
+# Usage: docker compose up -d
+# Build locally from source instead: docker compose build && docker compose up -d
 # ==============================================================================
 services:
   postgres:
@@ -23,6 +24,7 @@ services:
       - oxidstore_net
 
   core:
+    image: ghcr.io/satodu/oxid-store:${OXIDSTORE_VERSION:-latest}
     build:
       context: .
       dockerfile: docker/Dockerfile

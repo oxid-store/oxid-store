@@ -40,7 +40,7 @@ All you need is **Docker** and **Docker Compose**.
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/satodu/oxid-store.git
+git clone https://github.com/oxid-store/oxid-store.git
 cd oxid-store
 
 # 2. Configure environment variables
@@ -95,7 +95,7 @@ Read the full guide in [docs/AI_MCP_GUIDE.md](./docs/AI_MCP_GUIDE.md).
 
 ## Documentation
 
-Browse the full documentation portal on [**GitHub Pages (satodu.github.io/oxid-store)**](https://satodu.github.io/oxid-store/) or read the Markdown sources in [`docs/`](./docs/README.md):
+Browse the full documentation portal on [**GitHub Pages (oxid-store.github.io/oxid-store)**](https://oxid-store.github.io/oxid-store/) or read the Markdown sources in [`docs/`](./docs/README.md):
 
 - [**Documentation Index**](./docs/README.md) — Overview of all 4 user journeys (Store Owner, Storefront Dev, Plugin Author, Core Contributor).
 - [**Production Deploy Guide**](./docs/DEPLOY_GUIDE.md) — 3-minute VPS/Coolify/Portainer deploy using the pre-built GHCR image, HTTPS, backups, and updates.

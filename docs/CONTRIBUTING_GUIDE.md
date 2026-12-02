@@ -16,7 +16,7 @@ OxidStore is strictly **Docker-first**. You do **not** need Rust, Cargo, Node.js
 ## 2. Booting the Development Environment
 
 ```bash
-git clone https://github.com/satodu/oxid-store.git
+git clone https://github.com/oxid-store/oxid-store.git
 cd oxid-store
 cp .env.example .env
 

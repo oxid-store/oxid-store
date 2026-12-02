@@ -24,7 +24,7 @@ services:
       - oxidstore_net
 
   core:
-    image: ghcr.io/satodu/oxid-store:${OXIDSTORE_VERSION:-latest}
+    image: ghcr.io/oxid-store/oxid-store:${OXIDSTORE_VERSION:-latest}
     build:
       context: .
       dockerfile: docker/Dockerfile

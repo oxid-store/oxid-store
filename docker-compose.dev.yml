@@ -42,7 +42,7 @@ services:
       STORAGE_PATH: /data/storage
       PLUGINS_PATH: /data/plugins
       RUST_LOG: ${RUST_LOG:-info,oxidstore=debug,sea_orm=info}
-      GITHUB_REPO: ${GITHUB_REPO:-satodu/oxid-store}
+      GITHUB_REPO: ${GITHUB_REPO:-oxid-store/oxid-store}
       UPDATE_WEBHOOK_URL: ${UPDATE_WEBHOOK_URL:-}
       UPDATE_WEBHOOK_TOKEN: ${UPDATE_WEBHOOK_TOKEN:-}
     volumes:

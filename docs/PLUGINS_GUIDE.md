@@ -2,7 +2,7 @@
 
 **OxidStore** lets you extend payments, shipping rate calculation, and media storage without modifying or recompiling the Rust core. Each plugin runs inside an isolated **Extism (WebAssembly)** sandbox and can be authored in any language that compiles to Wasm with an Extism PDK (Rust, Go, TypeScript, Zig, etc.).
 
-See a complete, production-ready example in [`examples/plugin-s3-storage/`](https://github.com/satodu/oxid-store/tree/main/examples/plugin-s3-storage).
+See a complete, production-ready example in [`examples/plugin-s3-storage/`](https://github.com/oxid-store/oxid-store/tree/main/examples/plugin-s3-storage).
 
 ---
 

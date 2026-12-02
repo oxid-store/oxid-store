@@ -239,7 +239,7 @@ onMounted(loadStatus)
 
         <div class="ob-row" style="justify-content: flex-end">
           <a
-            href="https://satodu.github.io/oxid-store/STOREFRONT_GUIDE.html"
+            href="https://oxid-store.github.io/oxid-store/STOREFRONT_GUIDE.html"
             target="_blank"
             rel="noopener noreferrer"
             class="btn btn--sm"

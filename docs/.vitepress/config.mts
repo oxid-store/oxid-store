@@ -67,11 +67,11 @@ export default defineConfig({
     ],
 
     socialLinks: [
-      { icon: 'github', link: 'https://github.com/satodu/oxid-store' },
+      { icon: 'github', link: 'https://github.com/oxid-store/oxid-store' },
     ],
 
     editLink: {
-      pattern: 'https://github.com/satodu/oxid-store/edit/main/docs/:path',
+      pattern: 'https://github.com/oxid-store/oxid-store/edit/main/docs/:path',
       text: 'Edit this page on GitHub',
     },
 

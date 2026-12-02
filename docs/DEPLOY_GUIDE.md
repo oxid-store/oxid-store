@@ -15,8 +15,8 @@ mkdir -p ~/oxidstore && cd ~/oxidstore
 Download the official `docker-compose.yml` and `.env.example`:
 
 ```bash
-curl -O https://raw.githubusercontent.com/satodu/oxid-store/main/docker-compose.yml
-curl -o .env https://raw.githubusercontent.com/satodu/oxid-store/main/.env.example
+curl -O https://raw.githubusercontent.com/oxid-store/oxid-store/main/docker-compose.yml
+curl -o .env https://raw.githubusercontent.com/oxid-store/oxid-store/main/.env.example
 ```
 
 Edit `.env` and set strong production secrets:
@@ -32,10 +32,10 @@ JWT_SECRET=$(openssl rand -base64 32)
 ENCRYPTION_KEY=$(openssl rand -hex 16)
 
 # Optional: check for updates in /admin/settings
-GITHUB_REPO=satodu/oxid-store
+GITHUB_REPO=oxid-store/oxid-store
 ```
 
-Start the stack (pulls the pre-built image from `ghcr.io/satodu/oxid-store:latest` — zero compilation):
+Start the stack (pulls the pre-built image from `ghcr.io/oxid-store/oxid-store:latest` — zero compilation):
 
 ```bash
 docker compose up -d

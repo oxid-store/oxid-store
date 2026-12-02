@@ -1,0 +1,83 @@
+# ==============================================================================
+# OxidStore — Stack de Produção / Deploy (Docker-first)
+# Uso: docker compose up -d --build
+# ==============================================================================
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: oxidstore_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-oxidstore}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-oxidstore_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-oxidstore}
+    volumes:
+      - oxidstore_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-oxidstore} -d ${POSTGRES_DB:-oxidstore}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - oxidstore_net
+
+  core:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: oxidstore_core
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-5150}:5150"
+    environment:
+      LOCO_ENV: ${LOCO_ENV:-production}
+      APP_PORT: 5150
+      DATABASE_URL: postgres://${POSTGRES_USER:-oxidstore}:${POSTGRES_PASSWORD:-oxidstore_secret}@postgres:5432/${POSTGRES_DB:-oxidstore}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET precisa ser definido no .env}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY precisa ser definido no .env}
+      STORAGE_PATH: /data/storage
+      PLUGINS_PATH: /data/plugins
+      RUST_LOG: ${RUST_LOG:-info}
+      GITHUB_REPO: ${GITHUB_REPO:-}
+      UPDATE_WEBHOOK_URL: ${UPDATE_WEBHOOK_URL:-}
+      UPDATE_WEBHOOK_TOKEN: ${UPDATE_WEBHOOK_TOKEN:-}
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+    volumes:
+      - oxidstore_storage:/data/storage
+      - oxidstore_plugins:/data/plugins
+    networks:
+      - oxidstore_net
+
+  # Opcional: Auto-update por 1 clique no Admin (/admin/settings).
+  # Ative apenas se quiser: docker compose --profile auto-update up -d
+  updater:
+    image: containrrr/watchtower:latest
+    container_name: oxidstore_updater
+    restart: unless-stopped
+    profiles: ["auto-update"]
+    environment:
+      WATCHTOWER_HTTP_API_UPDATE: "true"
+      WATCHTOWER_HTTP_API_TOKEN: ${UPDATE_WEBHOOK_TOKEN:-change_me_updater_token}
+      WATCHTOWER_LABEL_ENABLE: "true"
+      WATCHTOWER_CLEANUP: "true"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - oxidstore_net
+
+volumes:
+  oxidstore_pgdata:
+    name: oxidstore_pgdata
+  oxidstore_storage:
+    name: oxidstore_storage
+  oxidstore_plugins:
+    name: oxidstore_plugins
+
+networks:
+  oxidstore_net:
+    driver: bridge

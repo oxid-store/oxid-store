@@ -1,0 +1,33 @@
+# ==============================================================================
+# OxidStore — Development Dockerfile (Hot-reload + Loco CLI sem Rust no host)
+# ==============================================================================
+FROM rust:1-bookworm
+
+# Dependências de sistema úteis para builds nativos (openssl, pkg-config, etc.)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    pkg-config \
+    libssl-dev \
+    curl \
+    postgresql-client \
+    && rm -rf /var/lib/apt/lists/*
+
+# Instala cargo-binstall para baixar binários pré-compilados em segundos
+RUN curl -L --proto '=https' --tlsv1.2 -sSf \
+    https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
+
+# Instala ferramentas de DX: cargo-watch (hot-reload), loco-cli e sea-orm-cli
+RUN cargo binstall -y cargo-watch loco-cli sea-orm-cli
+
+WORKDIR /app/core
+
+RUN mkdir -p /data/storage /data/plugins
+
+ENV LOCO_ENV=development \
+    STORAGE_PATH=/data/storage \
+    PLUGINS_PATH=/data/plugins \
+    RUST_LOG=info,oxidstore=debug
+
+EXPOSE 5150
+
+# Hot-reload automático ao salvar arquivos em core/src
+CMD ["cargo", "watch", "-w", "src", "-w", "config", "-x", "loco start"]

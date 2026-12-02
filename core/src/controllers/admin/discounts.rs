@@ -1,0 +1,50 @@
+use axum::extract::Path;
+use loco_rs::prelude::*;
+use uuid::Uuid;
+
+use crate::services::{
+    auth::AuthAdmin,
+    discounts::{self, CreateDiscountInput, ToggleDiscountInput},
+};
+
+async fn list(_admin: AuthAdmin, State(ctx): State<AppContext>) -> Result<Response> {
+    let items = discounts::list_discounts(&ctx).await?;
+    format::json(items)
+}
+
+async fn create(
+    _admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    Json(input): Json<CreateDiscountInput>,
+) -> Result<Response> {
+    let item = discounts::create_discount(&ctx, input).await?;
+    format::json(item)
+}
+
+async fn toggle(
+    _admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    Path(id): Path<Uuid>,
+    Json(input): Json<ToggleDiscountInput>,
+) -> Result<Response> {
+    let item = discounts::toggle_discount(&ctx, id, input.is_active).await?;
+    format::json(item)
+}
+
+async fn remove(
+    _admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    Path(id): Path<Uuid>,
+) -> Result<Response> {
+    discounts::delete_discount(&ctx, id).await?;
+    format::empty()
+}
+
+pub fn routes() -> Routes {
+    Routes::new()
+        .prefix("/api/v1/admin/discounts")
+        .add("/", get(list))
+        .add("/", post(create))
+        .add("/{id}/toggle", patch(toggle))
+        .add("/{id}", delete(remove))
+}

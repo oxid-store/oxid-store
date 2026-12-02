@@ -1,0 +1,16 @@
+# Git & docs
+.git
+.gitignore
+README.md
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Build artifacts locais (nunca enviar para o daemon Docker)
+core/target
+admin/node_modules
+admin/dist
+storefront/node_modules
+storefront/dist

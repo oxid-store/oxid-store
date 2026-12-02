@@ -1,0 +1,33 @@
+{
+  "slug": "hello-payment",
+  "name": "Hello Payment (Wasm Example)",
+  "version": "0.1.0",
+  "author": "OxidStore",
+  "type": "payment",
+  "permissions": ["api.example.com"],
+  "config_schema": [
+    {
+      "key": "merchant_name",
+      "label": "Nome do Lojista",
+      "type": "text",
+      "required": true,
+      "default": "Minha Loja OxidStore",
+      "description": "Exibido no comprovante de pagamento"
+    },
+    {
+      "key": "api_token",
+      "label": "API Token",
+      "type": "password",
+      "required": false,
+      "secret": true,
+      "description": "Token secreto do gateway (armazenado com AES-256-GCM)"
+    },
+    {
+      "key": "sandbox_mode",
+      "label": "Modo Sandbox",
+      "type": "boolean",
+      "default": true,
+      "description": "Executar cobranças em ambiente de testes"
+    }
+  ]
+}

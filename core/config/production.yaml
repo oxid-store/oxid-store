@@ -1,0 +1,52 @@
+# ==============================================================================
+# OxidStore — Configuração Loco.rs (Production)
+# ==============================================================================
+logger:
+  enable: true
+  pretty_backtrace: false
+  level: info
+  format: json
+
+server:
+  binding: 0.0.0.0
+  port: <%= get_env(name="APP_PORT", default="5150") %>
+  host: <%= get_env(name="APP_HOST", default="http://localhost") %>
+  ident: oxidstore
+  middlewares:
+    cors:
+      enable: true
+      allow_origins:
+        - "*"
+      allow_headers:
+        - Content-Type
+        - Authorization
+      allow_methods:
+        - GET
+        - POST
+        - PUT
+        - PATCH
+        - DELETE
+        - OPTIONS
+
+workers:
+  mode: BackgroundAsync
+
+database:
+  uri: <%= get_env(name="DATABASE_URL") %>
+  enable_logging: false
+  min_connections: 2
+  max_connections: 20
+  connect_timeout: 5000
+  idle_timeout: 10000
+  auto_migrate: true
+  dangerously_truncate: false
+  dangerously_recreate: false
+
+auth:
+  jwt:
+    secret: <%= get_env(name="JWT_SECRET") %>
+    expiration: 86400 # 24 horas em segundos
+
+settings:
+  storage_path: <%= get_env(name="STORAGE_PATH", default="/data/storage") %>
+  plugins_path: <%= get_env(name="PLUGINS_PATH", default="/data/plugins") %>

@@ -1,0 +1,136 @@
+# ==============================================================================
+# OxidStore — Stack de Desenvolvimento Local (Hot-reload + Cache Cargo)
+# Uso: docker compose -f docker-compose.dev.yml up --build
+# ==============================================================================
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: oxidstore_postgres_dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-oxidstore}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-oxidstore_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-oxidstore_dev}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - oxidstore_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-oxidstore} -d ${POSTGRES_DB:-oxidstore_dev}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - oxidstore_dev_net
+
+  core:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.dev
+    container_name: oxidstore_core_dev
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-5150}:5150"
+    environment:
+      LOCO_ENV: development
+      APP_PORT: 5150
+      DATABASE_URL: postgres://${POSTGRES_USER:-oxidstore}:${POSTGRES_PASSWORD:-oxidstore_dev_password}@postgres:5432/${POSTGRES_DB:-oxidstore_dev}
+      JWT_SECRET: ${JWT_SECRET:-b3hpZHN0b3JlX2Rldl9qd3Rfc2VjcmV0X2NoYW5nZV9pbl9wcm9k}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-dev_encryption_key_32_bytes_minimum!}
+      STORAGE_PATH: /data/storage
+      PLUGINS_PATH: /data/plugins
+      RUST_LOG: ${RUST_LOG:-info,oxidstore=debug,sea_orm=info}
+      GITHUB_REPO: ${GITHUB_REPO:-satodu/oxid-store}
+      UPDATE_WEBHOOK_URL: ${UPDATE_WEBHOOK_URL:-}
+      UPDATE_WEBHOOK_TOKEN: ${UPDATE_WEBHOOK_TOKEN:-}
+    volumes:
+      # Código-fonte montado para hot-reload com cargo-watch
+      - ./core:/app/core
+      # Estáticos compilados do Painel Admin e Storefront (para rust-embed em dev)
+      - ./admin/dist:/app/admin/dist:ro
+      - ./storefront/dist:/app/storefront/dist:ro
+      # Volumes de cache para não recompilar crates a cada restart
+      - oxidstore_cargo_registry:/usr/local/cargo/registry
+      - oxidstore_cargo_git:/usr/local/cargo/git
+      - oxidstore_target:/app/core/target
+      # Volumes persistentes de dados da loja
+      - oxidstore_storage:/data/storage
+      - oxidstore_plugins:/data/plugins
+    networks:
+      - oxidstore_dev_net
+
+  # Opcional: Vite dev server (HMR) para editar o Painel Admin — ligue com --profile admin-dev
+  admin:
+    image: node:22-alpine
+    container_name: oxidstore_admin_dev
+    profiles: ["admin-dev"]
+    working_dir: /app/admin
+    command: sh -c "npm install && npm run dev"
+    ports:
+      - "${ADMIN_DEV_PORT:-5173}:5173"
+    environment:
+      VITE_API_TARGET: http://core:5150
+    volumes:
+      - ./admin:/app/admin
+      - oxidstore_admin_node_modules:/app/admin/node_modules
+    depends_on:
+      - core
+    networks:
+      - oxidstore_dev_net
+
+  # Opcional: Valkey (compatível com Redis) para filas/cache — ligue com --profile cache
+  valkey:
+    image: valkey/valkey:8-alpine
+    container_name: oxidstore_valkey_dev
+    profiles: ["cache"]
+    ports:
+      - "6379:6379"
+    networks:
+      - oxidstore_dev_net
+
+  # Opcional: RustFS (S3-compatible em Rust) para testar o plugin Wasm s3-storage — ligue com --profile s3
+  minio:
+    image: rustfs/rustfs:latest
+    container_name: oxidstore_s3_dev
+    profiles: ["s3"]
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:-minioadmin}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:-minioadmin}
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_VOLUMES: "/data"
+    ports:
+      - "${S3_PORT:-9100}:9000"
+      - "${S3_CONSOLE_PORT:-9101}:9001"
+    volumes:
+      - oxidstore_minio_data:/data
+    networks:
+      oxidstore_dev_net:
+        aliases:
+          - minio
+          - s3
+
+volumes:
+  oxidstore_pgdata:
+    name: oxidstore_pgdata
+  oxidstore_storage:
+    name: oxidstore_storage
+  oxidstore_plugins:
+    name: oxidstore_plugins
+  oxidstore_cargo_registry:
+    name: oxidstore_cargo_registry
+  oxidstore_cargo_git:
+    name: oxidstore_cargo_git
+  oxidstore_target:
+    name: oxidstore_target
+  oxidstore_admin_node_modules:
+    name: oxidstore_admin_node_modules
+  oxidstore_minio_data:
+    name: oxidstore_minio_data
+
+networks:
+  oxidstore_dev_net:
+    driver: bridge

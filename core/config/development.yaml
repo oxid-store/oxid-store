@@ -1,0 +1,55 @@
+# ==============================================================================
+# OxidStore — Configuração Loco.rs (Development)
+# ==============================================================================
+logger:
+  enable: true
+  pretty_backtrace: true
+  level: debug
+  format: compact
+
+server:
+  binding: 0.0.0.0
+  port: <%= get_env(name="APP_PORT", default="5150") %>
+  host: http://localhost
+  ident: oxidstore
+  middlewares:
+    cors:
+      enable: true
+      allow_origins:
+        - "*"
+      allow_headers:
+        - Content-Type
+        - Authorization
+      allow_methods:
+        - GET
+        - POST
+        - PUT
+        - PATCH
+        - DELETE
+        - OPTIONS
+
+workers:
+  # Background workers via PostgreSQL (zero dependência extra no MVP)
+  mode: BackgroundAsync
+
+database:
+  uri: <%= get_env(name="DATABASE_URL", default="postgres://oxidstore:oxidstore_dev_password@postgres:5432/oxidstore_dev") %>
+  enable_logging: true
+  min_connections: 1
+  max_connections: 10
+  connect_timeout: 5000
+  idle_timeout: 5000
+  # Aplica migrations automaticamente ao subir em dev
+  auto_migrate: true
+  dangerously_truncate: false
+  dangerously_recreate: false
+
+auth:
+  jwt:
+    # Segredo em Base64 (exigido pelo loco-rs 1.4 JWT). Gere em produção com: openssl rand -base64 32
+    secret: <%= get_env(name="JWT_SECRET", default="b3hpZHN0b3JlX2Rldl9qd3Rfc2VjcmV0X2NoYW5nZV9pbl9wcm9k") %>
+    expiration: 604800 # 7 dias em segundos
+
+settings:
+  storage_path: <%= get_env(name="STORAGE_PATH", default="/data/storage") %>
+  plugins_path: <%= get_env(name="PLUGINS_PATH", default="/data/plugins") %>

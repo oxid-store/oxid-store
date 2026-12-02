@@ -1,0 +1,64 @@
+{
+  "slug": "s3-storage",
+  "name": "S3 / R2 / MinIO Object Storage",
+  "version": "0.1.0",
+  "author": "OxidStore",
+  "type": "storage",
+  "permissions": [
+    "minio",
+    "*.amazonaws.com",
+    "*.r2.cloudflarestorage.com",
+    "*.digitaloceanspaces.com"
+  ],
+  "config_schema": [
+    {
+      "key": "endpoint",
+      "label": "Endpoint S3",
+      "type": "text",
+      "required": true,
+      "default": "http://minio:9000",
+      "description": "Ex.: http://minio:9000 ou https://s3.us-east-1.amazonaws.com"
+    },
+    {
+      "key": "bucket",
+      "label": "Bucket",
+      "type": "text",
+      "required": true,
+      "default": "oxidstore",
+      "description": "Nome do bucket S3 / R2 / MinIO"
+    },
+    {
+      "key": "region",
+      "label": "Region",
+      "type": "text",
+      "required": true,
+      "default": "us-east-1",
+      "description": "Ex.: us-east-1 ou auto (Cloudflare R2)"
+    },
+    {
+      "key": "access_key_id",
+      "label": "Access Key ID",
+      "type": "text",
+      "required": true,
+      "default": "minioadmin",
+      "description": "Chave de acesso S3"
+    },
+    {
+      "key": "secret_access_key",
+      "label": "Secret Access Key",
+      "type": "password",
+      "required": true,
+      "secret": true,
+      "default": "minioadmin",
+      "description": "Segredo S3 (armazenado criptografado com AES-256-GCM)"
+    },
+    {
+      "key": "public_base_url",
+      "label": "Public Base URL (CDN / Bucket)",
+      "type": "text",
+      "required": true,
+      "default": "http://localhost:9100/oxidstore",
+      "description": "URL pública usada pelo navegador para carregar as imagens"
+    }
+  ]
+}

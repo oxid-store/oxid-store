@@ -1,0 +1,17 @@
+# Rust
+/core/target/
+/examples/*/target/
+*.oxid
+**/*.rs.bk
+*.pdb
+
+# Node / Admin & Storefront SPAs
+/admin/node_modules/
+/admin/dist/
+/storefront/node_modules/
+/storefront/dist/
+
+# Environment & local data
+.env
+.env.local
+.DS_Store

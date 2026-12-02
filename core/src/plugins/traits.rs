@@ -1,0 +1,113 @@
+use std::collections::HashMap;
+
+use async_trait::async_trait;
+use loco_rs::Result;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use uuid::Uuid;
+
+/// Contexto owned do pedido passado aos plugins de pagamento.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct OrderPaymentContext {
+    pub order_id: Uuid,
+    pub order_number: String,
+    pub total_cents: i64,
+    pub currency: String,
+    pub customer_email: Option<String>,
+}
+
+/// Retorno padronizado de um gateway de pagamento (Pix QR Code, URL checkout, etc.).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PaymentIntent {
+    pub external_id: String,
+    pub status: String,
+    pub payload: Value,
+}
+
+/// Resultado normalizado de um webhook processado por um plugin de pagamento.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct WebhookResult {
+    pub external_id: String,
+    pub action: WebhookAction,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WebhookAction {
+    MarkPaid,
+    MarkCanceled,
+    Ignore,
+}
+
+/// Contrato de gateway de pagamento (implementado por providers nativos e, na Fase 5, por plugins Extism/Wasm).
+#[async_trait]
+pub trait PaymentProvider: Send + Sync {
+    fn slug(&self) -> &'static str;
+
+    async fn create_payment(
+        &self,
+        order_ctx: OrderPaymentContext,
+        config: Value,
+    ) -> Result<PaymentIntent>;
+
+    async fn handle_webhook(
+        &self,
+        headers: HashMap<String, String>,
+        body: Vec<u8>,
+        config: Value,
+    ) -> Result<WebhookResult>;
+}
+
+/// Item simplificado para cálculo de frete.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ShippingItem {
+    pub sku: String,
+    pub quantity: i32,
+    pub weight_grams: i32,
+}
+
+/// Cotação retornada por um provider de frete.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ShippingRate {
+    pub service_code: String,
+    pub service_name: String,
+    pub price_cents: i64,
+    pub estimated_days: i32,
+}
+
+/// Contrato de cálculo de frete (pronto para plugins Wasm na Fase 5).
+#[async_trait]
+pub trait ShippingProvider: Send + Sync {
+    fn slug(&self) -> &'static str;
+
+    async fn calculate_rates(
+        &self,
+        origin_zip: String,
+        dest_zip: String,
+        items: Vec<ShippingItem>,
+        config: Value,
+    ) -> Result<Vec<ShippingRate>>;
+}
+
+/// Resultado de upload de mídia em um StorageProvider (local ou S3/R2/MinIO via Wasm).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct StoredObject {
+    pub key: String,
+    pub url: String,
+}
+
+/// Contrato de armazenamento de mídia (implementado por `local-storage` e plugins Wasm como `s3-storage`).
+#[async_trait]
+pub trait StorageProvider: Send + Sync {
+    fn slug(&self) -> &'static str;
+
+    async fn upload(
+        &self,
+        key: String,
+        content_type: String,
+        bytes: Vec<u8>,
+        config: Value,
+    ) -> Result<StoredObject>;
+
+    async fn delete(&self, key: String, config: Value) -> Result<()>;
+}

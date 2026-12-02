@@ -1,0 +1,432 @@
+use std::path::PathBuf;
+
+use chrono::Utc;
+use loco_rs::prelude::*;
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, Set};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use uuid::Uuid;
+
+use crate::{
+    models::plugins as plugins_model,
+    plugins::{
+        crypto,
+        local_storage::LocalStorageProvider,
+        manifest::{parse_plugin_zip, PluginManifest},
+        pix_mock::PixMockProvider,
+        traits::{PaymentProvider, ShippingItem, ShippingProvider, ShippingRate, StorageProvider},
+        wasm_host::{ExtismPaymentProvider, ExtismShippingProvider, ExtismStorageProvider},
+    },
+    services::catalog,
+};
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PluginView {
+    pub id: Uuid,
+    pub slug: String,
+    pub name: String,
+    pub version: String,
+    pub plugin_type: String,
+    pub is_active: bool,
+    pub manifest: PluginManifest,
+    pub config: Value,
+    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct TogglePluginInput {
+    pub is_active: bool,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct ShippingRatesInput {
+    pub origin_zip: String,
+    pub dest_zip: String,
+    pub items: Vec<ShippingItem>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PluginShippingQuote {
+    pub plugin_slug: String,
+    pub plugin_name: String,
+    pub rates: Vec<ShippingRate>,
+}
+
+pub fn plugins_base_path(ctx: &AppContext) -> PathBuf {
+    if let Some(settings) = &ctx.config.settings {
+        if let Some(path) = settings.get("plugins_path").and_then(|v| v.as_str()) {
+            return PathBuf::from(path);
+        }
+    }
+    PathBuf::from(std::env::var("PLUGINS_PATH").unwrap_or_else(|_| "/data/plugins".to_string()))
+}
+
+fn to_plugin_view(model: plugins_model::Model) -> Result<PluginView> {
+    let manifest: PluginManifest = serde_json::from_value(model.manifest.clone())
+        .map_err(|e| Error::string(&format!("corrupted plugin manifest in db: {e}")))?;
+    let config = crypto::decrypt_config(&model.config_encrypted)?;
+
+    Ok(PluginView {
+        id: model.id,
+        slug: model.slug,
+        name: model.name,
+        version: model.version,
+        plugin_type: model.plugin_type,
+        is_active: model.is_active,
+        manifest,
+        config,
+        created_at: model.created_at,
+        updated_at: model.updated_at,
+    })
+}
+
+/// Instala ou atualiza um pacote `.zip`/`.oxid` em `/data/plugins/{slug}` e registra no banco.
+pub async fn install_plugin_package(ctx: &AppContext, zip_bytes: Vec<u8>) -> Result<PluginView> {
+    let pkg = parse_plugin_zip(zip_bytes)?;
+    let slug = pkg.manifest.slug.clone();
+
+    let plugin_dir = plugins_base_path(ctx).join(&slug);
+    tokio::fs::create_dir_all(&plugin_dir)
+        .await
+        .map_err(|e| Error::string(&format!("failed to create plugin dir: {e}")))?;
+
+    tokio::fs::write(plugin_dir.join("manifest.json"), &pkg.manifest_raw)
+        .await
+        .map_err(|e| Error::string(&format!("failed to write manifest.json: {e}")))?;
+
+    tokio::fs::write(plugin_dir.join("plugin.wasm"), &pkg.wasm_bytes)
+        .await
+        .map_err(|e| Error::string(&format!("failed to write plugin.wasm: {e}")))?;
+
+    let manifest_json = serde_json::to_value(&pkg.manifest)
+        .map_err(|e| Error::string(&format!("manifest serialize error: {e}")))?;
+
+    let now = Utc::now().fixed_offset();
+
+    let existing = plugins_model::Entity::find()
+        .filter(plugins_model::Column::Slug.eq(&slug))
+        .one(&ctx.db)
+        .await?;
+
+    let saved = if let Some(model) = existing {
+        let mut active: plugins_model::ActiveModel = model.into();
+        active.name = Set(pkg.manifest.name);
+        active.version = Set(pkg.manifest.version);
+        active.plugin_type = Set(pkg.manifest.plugin_type);
+        active.manifest = Set(manifest_json);
+        active.updated_at = Set(now);
+        active.update(&ctx.db).await?
+    } else {
+        // Popula defaults do config_schema na primeira instalação
+        let mut default_cfg = serde_json::Map::new();
+        for field in &pkg.manifest.config_schema {
+            if let Some(def) = &field.default {
+                default_cfg.insert(field.key.clone(), def.clone());
+            }
+        }
+        let encrypted = crypto::encrypt_config(&Value::Object(default_cfg))?;
+
+        plugins_model::ActiveModel {
+            id: Set(Uuid::new_v4()),
+            slug: Set(slug),
+            name: Set(pkg.manifest.name),
+            version: Set(pkg.manifest.version),
+            plugin_type: Set(pkg.manifest.plugin_type),
+            is_active: Set(false),
+            manifest: Set(manifest_json),
+            config_encrypted: Set(encrypted),
+            created_at: Set(now),
+            updated_at: Set(now),
+        }
+        .insert(&ctx.db)
+        .await?
+    };
+
+    to_plugin_view(saved)
+}
+
+pub async fn list_plugins(ctx: &AppContext) -> Result<Vec<PluginView>> {
+    let rows = plugins_model::Entity::find()
+        .order_by_asc(plugins_model::Column::Name)
+        .all(&ctx.db)
+        .await?;
+
+    rows.into_iter().map(to_plugin_view).collect()
+}
+
+pub async fn toggle_plugin(
+    ctx: &AppContext,
+    slug: &str,
+    is_active: bool,
+) -> Result<PluginView> {
+    let model = plugins_model::Entity::find()
+        .filter(plugins_model::Column::Slug.eq(slug))
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::NotFound)?;
+
+    let mut active: plugins_model::ActiveModel = model.into();
+    active.is_active = Set(is_active);
+    active.updated_at = Set(Utc::now().fixed_offset());
+    let updated = active.update(&ctx.db).await?;
+
+    to_plugin_view(updated)
+}
+
+pub async fn update_plugin_config(
+    ctx: &AppContext,
+    slug: &str,
+    config: Value,
+) -> Result<PluginView> {
+    if !config.is_object() {
+        return Err(Error::BadRequest(
+            "plugin config must be a JSON object".to_string(),
+        ));
+    }
+
+    let model = plugins_model::Entity::find()
+        .filter(plugins_model::Column::Slug.eq(slug))
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::NotFound)?;
+
+    let encrypted = crypto::encrypt_config(&config)?;
+
+    let mut active: plugins_model::ActiveModel = model.into();
+    active.config_encrypted = Set(encrypted);
+    active.updated_at = Set(Utc::now().fixed_offset());
+    let updated = active.update(&ctx.db).await?;
+
+    to_plugin_view(updated)
+}
+
+pub async fn delete_plugin(ctx: &AppContext, slug: &str) -> Result<()> {
+    let model = plugins_model::Entity::find()
+        .filter(plugins_model::Column::Slug.eq(slug))
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::NotFound)?;
+
+    plugins_model::Entity::delete_by_id(model.id)
+        .exec(&ctx.db)
+        .await?;
+
+    let plugin_dir = plugins_base_path(ctx).join(slug);
+    let _ = tokio::fs::remove_dir_all(plugin_dir).await;
+    Ok(())
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PublicPaymentMethod {
+    pub slug: String,
+    pub name: String,
+    pub is_native: bool,
+}
+
+/// Lista todos os métodos de pagamento ativos (nativo `pix-mock` + plugins Wasm `payment`).
+pub async fn list_active_payment_methods(ctx: &AppContext) -> Result<Vec<PublicPaymentMethod>> {
+    let mut methods = vec![PublicPaymentMethod {
+        slug: "pix-mock".to_string(),
+        name: "Pix (Mock)".to_string(),
+        is_native: true,
+    }];
+
+    let active_plugins = plugins_model::Entity::find()
+        .filter(plugins_model::Column::PluginType.eq("payment"))
+        .filter(plugins_model::Column::IsActive.eq(true))
+        .order_by_asc(plugins_model::Column::Name)
+        .all(&ctx.db)
+        .await?;
+
+    for p in active_plugins {
+        methods.push(PublicPaymentMethod {
+            slug: p.slug,
+            name: p.name,
+            is_native: false,
+        });
+    }
+
+    Ok(methods)
+}
+
+/// Resolve um `PaymentProvider` pelo slug (nativo `pix-mock` ou plugin Extism/Wasm ativo)
+/// retornando o provider, o slug canônico e a configuração descriptografada.
+pub async fn resolve_payment_provider(
+    ctx: &AppContext,
+    slug: &str,
+) -> Result<(Box<dyn PaymentProvider>, String, Value)> {
+    if slug == "pix-mock" {
+        return Ok((Box::new(PixMockProvider), "pix-mock".to_string(), json!({})));
+    }
+
+    let model = plugins_model::Entity::find()
+        .filter(plugins_model::Column::Slug.eq(slug))
+        .filter(plugins_model::Column::PluginType.eq("payment"))
+        .filter(plugins_model::Column::IsActive.eq(true))
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| {
+            Error::BadRequest(format!(
+                "active payment plugin '{slug}' not found"
+            ))
+        })?;
+
+    let manifest: PluginManifest = serde_json::from_value(model.manifest.clone())
+        .map_err(|e| Error::string(&format!("invalid plugin manifest: {e}")))?;
+    let config = crypto::decrypt_config(&model.config_encrypted)?;
+    let wasm_path = plugins_base_path(ctx).join(&model.slug).join("plugin.wasm");
+
+    let provider = ExtismPaymentProvider {
+        slug: model.slug.clone(),
+        wasm_path,
+        allowed_hosts: manifest.permissions,
+    };
+
+    Ok((Box::new(provider), model.slug, config))
+}
+
+/// Executa todos os plugins ativos do tipo `shipping` via Extism/Wasm.
+pub async fn calculate_shipping_rates(
+    ctx: &AppContext,
+    input: ShippingRatesInput,
+) -> Result<Vec<PluginShippingQuote>> {
+    let active_shipping = plugins_model::Entity::find()
+        .filter(plugins_model::Column::PluginType.eq("shipping"))
+        .filter(plugins_model::Column::IsActive.eq(true))
+        .all(&ctx.db)
+        .await?;
+
+    let mut quotes = Vec::new();
+    for model in active_shipping {
+        let manifest: PluginManifest = serde_json::from_value(model.manifest.clone())
+            .map_err(|e| Error::string(&format!("invalid plugin manifest: {e}")))?;
+        let config = crypto::decrypt_config(&model.config_encrypted)?;
+        let wasm_path = plugins_base_path(ctx).join(&model.slug).join("plugin.wasm");
+
+        let provider = ExtismShippingProvider {
+            slug: model.slug.clone(),
+            wasm_path,
+            allowed_hosts: manifest.permissions,
+        };
+
+        let rates = provider
+            .calculate_rates(
+                input.origin_zip.clone(),
+                input.dest_zip.clone(),
+                input.items.clone(),
+                config,
+            )
+            .await?;
+
+        quotes.push(PluginShippingQuote {
+            plugin_slug: model.slug,
+            plugin_name: model.name,
+            rates,
+        });
+    }
+
+    Ok(quotes)
+}
+
+fn extract_host_from_url(url: &str) -> Option<String> {
+    let without_scheme = url
+        .trim()
+        .strip_prefix("https://")
+        .or_else(|| url.trim().strip_prefix("http://"))?;
+    let host_port = without_scheme.split('/').next()?;
+    let host = host_port.split(':').next()?.trim();
+    if host.is_empty() {
+        None
+    } else {
+        Some(host.to_string())
+    }
+}
+
+fn storage_allowed_hosts(manifest: &PluginManifest, config: &Value) -> Vec<String> {
+    let mut hosts = manifest.permissions.clone();
+    if let Some(endpoint) = config.get("endpoint").and_then(|v| v.as_str()) {
+        if let Some(host) = extract_host_from_url(endpoint) {
+            if !hosts.contains(&host) {
+                hosts.push(host);
+            }
+        }
+    }
+    hosts
+}
+
+/// Resolve o `StorageProvider` ativo: se houver plugin Wasm do tipo `storage` ativo,
+/// usa ele (ex.: `s3-storage`); caso contrário faz fallback automático para `local-storage`.
+pub async fn resolve_active_storage_provider(
+    ctx: &AppContext,
+) -> Result<(Box<dyn StorageProvider>, String, Value)> {
+    let active = plugins_model::Entity::find()
+        .filter(plugins_model::Column::PluginType.eq("storage"))
+        .filter(plugins_model::Column::IsActive.eq(true))
+        .order_by_desc(plugins_model::Column::UpdatedAt)
+        .one(&ctx.db)
+        .await?;
+
+    if let Some(model) = active {
+        let manifest: PluginManifest = serde_json::from_value(model.manifest.clone())
+            .map_err(|e| Error::string(&format!("invalid storage plugin manifest: {e}")))?;
+        let config = crypto::decrypt_config(&model.config_encrypted)?;
+        let wasm_path = plugins_base_path(ctx).join(&model.slug).join("plugin.wasm");
+        let allowed_hosts = storage_allowed_hosts(&manifest, &config);
+
+        return Ok((
+            Box::new(ExtismStorageProvider {
+                slug: model.slug.clone(),
+                wasm_path,
+                allowed_hosts,
+            }),
+            model.slug,
+            config,
+        ));
+    }
+
+    Ok((
+        Box::new(LocalStorageProvider {
+            base_path: catalog::storage_base_path(ctx),
+        }),
+        "local-storage".to_string(),
+        json!({}),
+    ))
+}
+
+/// Resolve um `StorageProvider` específico pelo slug (usado ao deletar mídias antigas).
+pub async fn resolve_storage_provider_by_slug(
+    ctx: &AppContext,
+    slug: &str,
+) -> Result<(Box<dyn StorageProvider>, Value)> {
+    if slug == "local-storage" {
+        return Ok((
+            Box::new(LocalStorageProvider {
+                base_path: catalog::storage_base_path(ctx),
+            }),
+            json!({}),
+        ));
+    }
+
+    let model = plugins_model::Entity::find()
+        .filter(plugins_model::Column::Slug.eq(slug))
+        .filter(plugins_model::Column::PluginType.eq("storage"))
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::BadRequest(format!("storage plugin '{slug}' not found")))?;
+
+    let manifest: PluginManifest = serde_json::from_value(model.manifest.clone())
+        .map_err(|e| Error::string(&format!("invalid storage plugin manifest: {e}")))?;
+    let config = crypto::decrypt_config(&model.config_encrypted)?;
+    let wasm_path = plugins_base_path(ctx).join(&model.slug).join("plugin.wasm");
+    let allowed_hosts = storage_allowed_hosts(&manifest, &config);
+
+    Ok((
+        Box::new(ExtismStorageProvider {
+            slug: model.slug,
+            wasm_path,
+            allowed_hosts,
+        }),
+        config,
+    ))
+}

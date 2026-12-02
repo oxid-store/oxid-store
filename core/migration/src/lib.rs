@@ -1,0 +1,40 @@
+pub use sea_orm_migration::prelude::*;
+
+mod m20250101_000001_users;
+mod m20250101_000002_products;
+mod m20250101_000003_product_variants;
+mod m20250102_000004_product_images;
+mod m20250102_000005_carts;
+mod m20250102_000006_cart_items;
+mod m20250103_000007_orders;
+mod m20250103_000008_order_items;
+mod m20250104_000009_plugins;
+mod m20250105_000010_media_assets;
+mod m20250106_000011_collections;
+mod m20250106_000012_collection_products;
+mod m20250106_000013_enrich_catalog;
+mod m20250107_000014_discounts;
+
+pub struct Migrator;
+
+#[async_trait::async_trait]
+impl MigratorTrait for Migrator {
+    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+        vec![
+            Box::new(m20250101_000001_users::Migration),
+            Box::new(m20250101_000002_products::Migration),
+            Box::new(m20250101_000003_product_variants::Migration),
+            Box::new(m20250102_000004_product_images::Migration),
+            Box::new(m20250102_000005_carts::Migration),
+            Box::new(m20250102_000006_cart_items::Migration),
+            Box::new(m20250103_000007_orders::Migration),
+            Box::new(m20250103_000008_order_items::Migration),
+            Box::new(m20250104_000009_plugins::Migration),
+            Box::new(m20250105_000010_media_assets::Migration),
+            Box::new(m20250106_000011_collections::Migration),
+            Box::new(m20250106_000012_collection_products::Migration),
+            Box::new(m20250106_000013_enrich_catalog::Migration),
+            Box::new(m20250107_000014_discounts::Migration),
+        ]
+    }
+}

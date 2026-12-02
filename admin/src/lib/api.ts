@@ -1,0 +1,272 @@
+const TOKEN_KEY = 'oxidstore_admin_token'
+
+export interface PublicUser {
+  id: string
+  email: string
+  name: string
+  role: string
+  is_active: boolean
+  created_at: string
+}
+
+export interface AuthResponse {
+  token: string
+  token_type: string
+  expires_in: number
+  user: PublicUser
+}
+
+export interface DashboardStats {
+  total_products: number
+  active_products: number
+  total_orders: number
+  pending_payment_orders: number
+  paid_orders: number
+  paid_revenue_cents: number
+  low_stock_variants: number
+}
+
+export interface CollectionModel {
+  id: string
+  name: string
+  slug: string
+  description: string | null
+  position: number
+  created_at: string
+}
+
+export interface DiscountModel {
+  id: string
+  code: string
+  name: string
+  discount_type: 'percentage' | 'fixed_amount' | 'free_shipping'
+  value: number
+  min_order_cents: number
+  max_uses: number | null
+  uses_count: number
+  starts_at: string | null
+  ends_at: string | null
+  is_active: boolean
+  created_at: string
+}
+
+export interface VariantDto {
+  id: string
+  product_id: string
+  sku: string
+  title: string
+  price_cents: number
+  compare_at_price_cents: number | null
+  stock_quantity: number
+  reserved_quantity: number
+  available_stock: number
+  weight_grams: number
+  length_cm: number
+  width_cm: number
+  height_cm: number
+  attributes: Record<string, unknown>
+}
+
+export interface ProductImage {
+  id: string
+  product_id: string
+  url: string
+  position: number
+}
+
+export interface ProductDetail {
+  id: string
+  title: string
+  slug: string
+  description: string | null
+  brand: string | null
+  seo_title: string | null
+  seo_description: string | null
+  status: 'draft' | 'active' | 'archived'
+  metadata: Record<string, unknown>
+  collection_ids: string[]
+  collections: CollectionModel[]
+  variants: VariantDto[]
+  images: ProductImage[]
+  created_at: string
+  updated_at: string
+}
+
+export interface Paginated<T> {
+  items: T[]
+  page: number
+  per_page: number
+  total: number
+}
+
+export interface OrderItem {
+  id: string
+  order_id: string
+  variant_id: string
+  sku_snapshot: string
+  title_snapshot: string
+  quantity: number
+  unit_price_cents: number
+}
+
+export interface OrderDetail {
+  id: string
+  order_number: string
+  customer_id: string | null
+  status: string
+  subtotal_cents: number
+  shipping_cents: number
+  discount_cents: number
+  total_cents: number
+  shipping_address: Record<string, unknown>
+  payment_plugin_id: string | null
+  payment_external_id: string | null
+  payment_payload: Record<string, unknown>
+  reservation_expires_at: string | null
+  items: OrderItem[]
+  created_at: string
+  updated_at: string
+}
+
+export interface PluginConfigField {
+  key: string
+  label: string
+  type: 'text' | 'password' | 'boolean' | 'number' | 'select'
+  required?: boolean
+  secret?: boolean
+  default?: unknown
+  options?: string[]
+  description?: string
+}
+
+export interface PluginManifest {
+  slug: string
+  name: string
+  version: string
+  author: string
+  type: 'payment' | 'shipping' | 'event_hook'
+  permissions: string[]
+  config_schema: PluginConfigField[]
+}
+
+export interface PluginView {
+  id: string
+  slug: string
+  name: string
+  version: string
+  plugin_type: string
+  is_active: boolean
+  manifest: PluginManifest
+  config: Record<string, unknown>
+  created_at: string
+  updated_at: string
+}
+
+export interface MediaAsset {
+  id: string
+  storage_provider: string
+  storage_key: string
+  url: string
+  filename: string
+  mime_type: string
+  size_bytes: number
+  alt_text: string | null
+  created_at: string
+}
+
+export interface PaginatedMedia {
+  active_provider: string
+  items: MediaAsset[]
+  page: number
+  per_page: number
+  total: number
+}
+
+export interface CustomerSummary {
+  id: string
+  name: string
+  email: string
+  is_active: boolean
+  orders_count: number
+  total_spent_cents: number
+  created_at: string
+}
+
+export interface CustomerDetail extends CustomerSummary {
+  orders: OrderDetail[]
+}
+
+export interface UpdateCheckResult {
+  current_version: string
+  latest_version: string | null
+  update_available: boolean
+  release_url: string | null
+  release_notes: string | null
+  github_repo: string | null
+  can_auto_update: boolean
+  message: string | null
+}
+
+export function getToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY)
+}
+
+export function setToken(token: string) {
+  localStorage.setItem(TOKEN_KEY, token)
+}
+
+export function clearToken() {
+  localStorage.removeItem(TOKEN_KEY)
+}
+
+export function formatCents(cents: number): string {
+  return (cents / 100).toLocaleString('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+  })
+}
+
+export async function apiRequest<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const token = getToken()
+  const headers = new Headers(options.headers || {})
+
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`)
+  }
+
+  const isFormData = options.body instanceof FormData
+  if (!isFormData && options.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json')
+  }
+
+  const res = await fetch(path, { ...options, headers })
+
+  if (res.status === 401) {
+    clearToken()
+    if (!window.location.pathname.endsWith('/login')) {
+      window.location.href = '/admin/login'
+    }
+    throw new Error('Sessão expirada ou credenciais inválidas.')
+  }
+
+  if (!res.ok) {
+    let msg = `Erro HTTP ${res.status}`
+    try {
+      const err = await res.json()
+      msg = err.description || err.error || msg
+    } catch {
+      // ignora resposta não-JSON
+    }
+    throw new Error(msg)
+  }
+
+  if (res.status === 204 || res.headers.get('content-length') === '0') {
+    return undefined as T
+  }
+
+  const text = await res.text()
+  return (text ? JSON.parse(text) : undefined) as T
+}

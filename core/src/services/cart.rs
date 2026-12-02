@@ -1,0 +1,396 @@
+use std::collections::HashMap;
+
+use chrono::{Duration, Utc};
+use loco_rs::prelude::*;
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, Set};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::{
+    models::{cart_items, carts, product_variants, products},
+    services::discounts,
+};
+
+const DEFAULT_CART_TTL_DAYS: i64 = 7;
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct CreateCartInput {
+    pub currency: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct AddCartItemInput {
+    pub variant_id: Uuid,
+    pub quantity: i32,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct UpdateCartItemInput {
+    pub quantity: i32,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct CartItemView {
+    pub id: Uuid,
+    pub variant_id: Uuid,
+    pub product_id: Uuid,
+    pub product_title: String,
+    pub product_slug: String,
+    pub sku: String,
+    pub variant_title: String,
+    pub quantity: i32,
+    pub unit_price_cents: i64,
+    pub line_total_cents: i64,
+    pub available_stock: i32,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct ApplyCouponInput {
+    pub code: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct CartView {
+    pub id: Uuid,
+    pub customer_id: Option<Uuid>,
+    pub currency: String,
+    pub expires_at: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub items: Vec<CartItemView>,
+    pub items_count: i32,
+    pub subtotal_cents: i64,
+    pub discount_code: Option<String>,
+    pub discount_cents: i64,
+    pub total_cents: i64,
+    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+}
+
+pub async fn create_cart(
+    ctx: &AppContext,
+    customer_id: Option<Uuid>,
+    input: Option<CreateCartInput>,
+) -> Result<CartView> {
+    let currency = input
+        .and_then(|i| i.currency)
+        .unwrap_or_else(|| "BRL".to_string())
+        .trim()
+        .to_uppercase();
+
+    if currency.len() != 3 {
+        return Err(Error::BadRequest(
+            "currency must be a 3-letter ISO code (e.g. BRL, USD)".to_string(),
+        ));
+    }
+
+    let now = Utc::now().fixed_offset();
+    let expires_at = (Utc::now() + Duration::days(DEFAULT_CART_TTL_DAYS)).fixed_offset();
+
+    let cart = carts::ActiveModel {
+        id: Set(Uuid::new_v4()),
+        customer_id: Set(customer_id),
+        currency: Set(currency),
+        discount_code: Set(None),
+        expires_at: Set(Some(expires_at)),
+        created_at: Set(now),
+        updated_at: Set(now),
+    }
+    .insert(&ctx.db)
+    .await?;
+
+    get_cart(ctx, cart.id).await
+}
+
+pub async fn get_cart(ctx: &AppContext, cart_id: Uuid) -> Result<CartView> {
+    let cart = carts::Entity::find_by_id(cart_id)
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::NotFound)?;
+
+    let raw_items = cart_items::Entity::find()
+        .filter(cart_items::Column::CartId.eq(cart.id))
+        .order_by_asc(cart_items::Column::CreatedAt)
+        .all(&ctx.db)
+        .await?;
+
+    if raw_items.is_empty() {
+        return Ok(CartView {
+            id: cart.id,
+            customer_id: cart.customer_id,
+            currency: cart.currency,
+            expires_at: cart.expires_at,
+            items: vec![],
+            items_count: 0,
+            subtotal_cents: 0,
+            discount_code: cart.discount_code,
+            discount_cents: 0,
+            total_cents: 0,
+            created_at: cart.created_at,
+            updated_at: cart.updated_at,
+        });
+    }
+
+    let variant_ids: Vec<Uuid> = raw_items.iter().map(|i| i.variant_id).collect();
+    let variants = product_variants::Entity::find()
+        .filter(product_variants::Column::Id.is_in(variant_ids))
+        .all(&ctx.db)
+        .await?;
+
+    let product_ids: Vec<Uuid> = variants.iter().map(|v| v.product_id).collect();
+    let prods = products::Entity::find()
+        .filter(products::Column::Id.is_in(product_ids))
+        .all(&ctx.db)
+        .await?;
+
+    let variant_map: HashMap<Uuid, product_variants::Model> =
+        variants.into_iter().map(|v| (v.id, v)).collect();
+    let product_map: HashMap<Uuid, products::Model> =
+        prods.into_iter().map(|p| (p.id, p)).collect();
+
+    let mut items = Vec::with_capacity(raw_items.len());
+    let mut items_count = 0i32;
+    let mut subtotal_cents = 0i64;
+
+    for item in raw_items {
+        let Some(variant) = variant_map.get(&item.variant_id) else {
+            continue;
+        };
+        let Some(product) = product_map.get(&variant.product_id) else {
+            continue;
+        };
+
+        let line_total_cents = item.unit_price_cents * i64::from(item.quantity);
+        items_count += item.quantity;
+        subtotal_cents += line_total_cents;
+
+        items.push(CartItemView {
+            id: item.id,
+            variant_id: item.variant_id,
+            product_id: product.id,
+            product_title: product.title.clone(),
+            product_slug: product.slug.clone(),
+            sku: variant.sku.clone(),
+            variant_title: variant.title.clone(),
+            quantity: item.quantity,
+            unit_price_cents: item.unit_price_cents,
+            line_total_cents,
+            available_stock: variant.available_stock(),
+        });
+    }
+
+    let mut discount_cents = 0i64;
+    if let Some(code) = &cart.discount_code {
+        if let Ok(Some(discount)) = discounts::find_by_code(ctx, code).await {
+            if let Ok(val) = discounts::evaluate_discount(&discount, subtotal_cents, 0) {
+                discount_cents = val;
+            }
+        }
+    }
+    let total_cents = (subtotal_cents - discount_cents).max(0);
+
+    Ok(CartView {
+        id: cart.id,
+        customer_id: cart.customer_id,
+        currency: cart.currency,
+        expires_at: cart.expires_at,
+        items,
+        items_count,
+        subtotal_cents,
+        discount_code: cart.discount_code,
+        discount_cents,
+        total_cents,
+        created_at: cart.created_at,
+        updated_at: cart.updated_at,
+    })
+}
+
+pub async fn apply_coupon(ctx: &AppContext, cart_id: Uuid, raw_code: &str) -> Result<CartView> {
+    let view = get_cart(ctx, cart_id).await?;
+    let code = discounts::normalize_code(raw_code);
+    let discount = discounts::find_by_code(ctx, &code)
+        .await?
+        .ok_or_else(|| Error::BadRequest(format!("coupon '{code}' not found")))?;
+
+    discounts::evaluate_discount(&discount, view.subtotal_cents, 0)?;
+
+    let cart = carts::Entity::find_by_id(cart_id)
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::NotFound)?;
+
+    let mut active: carts::ActiveModel = cart.into();
+    active.discount_code = Set(Some(discount.code));
+    active.updated_at = Set(Utc::now().fixed_offset());
+    active.update(&ctx.db).await?;
+
+    get_cart(ctx, cart_id).await
+}
+
+pub async fn remove_coupon(ctx: &AppContext, cart_id: Uuid) -> Result<CartView> {
+    let cart = carts::Entity::find_by_id(cart_id)
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::NotFound)?;
+
+    let mut active: carts::ActiveModel = cart.into();
+    active.discount_code = Set(None);
+    active.updated_at = Set(Utc::now().fixed_offset());
+    active.update(&ctx.db).await?;
+
+    get_cart(ctx, cart_id).await
+}
+
+pub async fn add_item(
+    ctx: &AppContext,
+    cart_id: Uuid,
+    input: AddCartItemInput,
+) -> Result<CartView> {
+    if input.quantity <= 0 {
+        return Err(Error::BadRequest(
+            "quantity must be greater than zero".to_string(),
+        ));
+    }
+
+    // Garante que o carrinho existe
+    carts::Entity::find_by_id(cart_id)
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::NotFound)?;
+
+    let variant = product_variants::Entity::find_by_id(input.variant_id)
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::BadRequest("variant not found".to_string()))?;
+
+    let product = products::Entity::find_by_id(variant.product_id)
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::BadRequest("product not found".to_string()))?;
+
+    if product.status != "active" {
+        return Err(Error::BadRequest(
+            "product is not active for purchase".to_string(),
+        ));
+    }
+
+    let existing = cart_items::Entity::find()
+        .filter(cart_items::Column::CartId.eq(cart_id))
+        .filter(cart_items::Column::VariantId.eq(variant.id))
+        .one(&ctx.db)
+        .await?;
+
+    let desired_qty = existing
+        .as_ref()
+        .map_or(input.quantity, |item| item.quantity + input.quantity);
+
+    let available = variant.available_stock();
+    if desired_qty > available {
+        return Err(Error::BadRequest(format!(
+            "insufficient stock for SKU '{}': requested {desired_qty}, available {available}",
+            variant.sku
+        )));
+    }
+
+    let now = Utc::now().fixed_offset();
+    if let Some(item) = existing {
+        let mut active: cart_items::ActiveModel = item.into();
+        active.quantity = Set(desired_qty);
+        active.unit_price_cents = Set(variant.price_cents);
+        active.updated_at = Set(now);
+        active.update(&ctx.db).await?;
+    } else {
+        cart_items::ActiveModel {
+            id: Set(Uuid::new_v4()),
+            cart_id: Set(cart_id),
+            variant_id: Set(variant.id),
+            quantity: Set(desired_qty),
+            unit_price_cents: Set(variant.price_cents),
+            created_at: Set(now),
+            updated_at: Set(now),
+        }
+        .insert(&ctx.db)
+        .await?;
+    }
+
+    get_cart(ctx, cart_id).await
+}
+
+pub async fn update_item_quantity(
+    ctx: &AppContext,
+    cart_id: Uuid,
+    item_id: Uuid,
+    input: UpdateCartItemInput,
+) -> Result<CartView> {
+    let item = cart_items::Entity::find_by_id(item_id)
+        .filter(cart_items::Column::CartId.eq(cart_id))
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::NotFound)?;
+
+    if input.quantity <= 0 {
+        cart_items::Entity::delete_by_id(item.id)
+            .exec(&ctx.db)
+            .await?;
+        return get_cart(ctx, cart_id).await;
+    }
+
+    let variant = product_variants::Entity::find_by_id(item.variant_id)
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::NotFound)?;
+
+    let available = variant.available_stock();
+    if input.quantity > available {
+        return Err(Error::BadRequest(format!(
+            "insufficient stock for SKU '{}': requested {}, available {available}",
+            variant.sku, input.quantity
+        )));
+    }
+
+    let mut active: cart_items::ActiveModel = item.into();
+    active.quantity = Set(input.quantity);
+    active.unit_price_cents = Set(variant.price_cents);
+    active.updated_at = Set(Utc::now().fixed_offset());
+    active.update(&ctx.db).await?;
+
+    get_cart(ctx, cart_id).await
+}
+
+pub async fn remove_item(ctx: &AppContext, cart_id: Uuid, item_id: Uuid) -> Result<CartView> {
+    let item = cart_items::Entity::find_by_id(item_id)
+        .filter(cart_items::Column::CartId.eq(cart_id))
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::NotFound)?;
+
+    cart_items::Entity::delete_by_id(item.id)
+        .exec(&ctx.db)
+        .await?;
+
+    get_cart(ctx, cart_id).await
+}
+
+pub async fn attach_cart_to_customer(
+    ctx: &AppContext,
+    cart_id: Uuid,
+    customer_id: Uuid,
+) -> Result<CartView> {
+    let cart = carts::Entity::find_by_id(cart_id)
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::NotFound)?;
+
+    if let Some(owner_id) = cart.customer_id {
+        if owner_id != customer_id {
+            return Err(Error::Unauthorized(
+                "cart already belongs to another customer".to_string(),
+            ));
+        }
+    }
+
+    let mut active: carts::ActiveModel = cart.into();
+    active.customer_id = Set(Some(customer_id));
+    active.updated_at = Set(Utc::now().fixed_offset());
+    active.update(&ctx.db).await?;
+
+    get_cart(ctx, cart_id).await
+}

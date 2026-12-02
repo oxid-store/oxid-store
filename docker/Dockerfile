@@ -1,0 +1,92 @@
+# ==============================================================================
+# OxidStore — Multi-stage Production Dockerfile (Docker-first + cargo-chef)
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# Stage 1a: Admin SPA Builder (Vue 3 + TypeScript -> admin/dist)
+# ------------------------------------------------------------------------------
+FROM node:22-alpine AS admin-builder
+WORKDIR /app/admin
+COPY admin/package*.json ./
+RUN npm ci || npm install
+COPY admin/ ./
+RUN npm run build
+
+# ------------------------------------------------------------------------------
+# Stage 1b: Storefront SPA Builder (Vue 3 + TypeScript -> storefront/dist)
+# ------------------------------------------------------------------------------
+FROM node:22-alpine AS storefront-builder
+WORKDIR /app/storefront
+COPY storefront/package*.json ./
+RUN npm ci || npm install
+COPY storefront/ ./
+RUN npm run build
+
+# ------------------------------------------------------------------------------
+# Stage 2: Base cargo-chef (cache inteligente de dependências Rust)
+# ------------------------------------------------------------------------------
+FROM lukemathwalker/cargo-chef:latest-rust-1-bookworm AS chef
+WORKDIR /app/core
+
+# ------------------------------------------------------------------------------
+# Stage 3: Planner — gera recipe.json a partir dos Cargo.toml / Cargo.lock
+# ------------------------------------------------------------------------------
+FROM chef AS planner
+COPY core/ ./
+RUN cargo chef prepare --recipe-path recipe.json
+
+# ------------------------------------------------------------------------------
+# Stage 4: Builder — compila dependências em cache e depois o binário release
+# ------------------------------------------------------------------------------
+FROM chef AS builder
+COPY --from=planner /app/core/recipe.json recipe.json
+
+# Compila apenas as dependências (camada altamente cacheável)
+RUN cargo chef cook --release --recipe-path recipe.json
+
+# Copia código-fonte do core e estáticos do admin e storefront (para rust-embed)
+COPY core/ ./
+COPY --from=admin-builder /app/admin/dist /app/admin/dist
+COPY --from=storefront-builder /app/storefront/dist /app/storefront/dist
+
+# Compila o binário final otimizado
+RUN cargo build --release --bin oxidstore-cli
+
+# ------------------------------------------------------------------------------
+# Stage 5: Runtime — imagem final enxuta sem toolchain Rust
+# ------------------------------------------------------------------------------
+FROM debian:bookworm-slim AS runtime
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    libssl3 \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Usuário não-root dedicado para segurança em produção
+RUN useradd --create-home --shell /bin/bash --uid 10001 oxidstore
+
+WORKDIR /app
+
+# Diretórios de volumes persistentes (storage e plugins Wasm)
+RUN mkdir -p /data/storage /data/plugins \
+    && chown -R oxidstore:oxidstore /app /data
+
+COPY --from=builder --chown=oxidstore:oxidstore /app/core/target/release/oxidstore-cli /app/oxidstore
+COPY --from=builder --chown=oxidstore:oxidstore /app/core/config /app/config
+
+USER oxidstore
+
+ENV LOCO_ENV=production \
+    APP_PORT=5150 \
+    STORAGE_PATH=/data/storage \
+    PLUGINS_PATH=/data/plugins \
+    RUST_LOG=info
+
+EXPOSE 5150
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD curl -fsS http://localhost:5150/_health || exit 1
+
+ENTRYPOINT ["/app/oxidstore"]
+CMD ["start"]

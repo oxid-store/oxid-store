@@ -236,6 +236,14 @@ export interface StoreSettings {
   updated_at: string
 }
 
+export interface StorefrontThemeStatus {
+  mode: 'custom' | 'default'
+  path: string
+  files_count: number
+  total_bytes: number
+  updated_at: string | null
+}
+
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY)
 }

@@ -35,6 +35,7 @@ export default defineConfig({
       { text: 'Deploy', link: '/DEPLOY_GUIDE' },
       { text: 'Storefront', link: '/STOREFRONT_GUIDE' },
       { text: 'Plugins', link: '/PLUGINS_GUIDE' },
+      { text: 'Security', link: '/SECURITY' },
       { text: 'AI & MCP', link: '/AI_MCP_GUIDE' },
       { text: 'Contribute', link: '/CONTRIBUTING_GUIDE' },
     ],
@@ -45,6 +46,7 @@ export default defineConfig({
         items: [
           { text: 'Documentation Index', link: '/README' },
           { text: 'Core Architecture', link: '/ARCHITECTURE' },
+          { text: 'Security & Hardening', link: '/SECURITY' },
         ],
       },
       {

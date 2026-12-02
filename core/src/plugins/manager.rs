@@ -224,13 +224,28 @@ pub struct PublicPaymentMethod {
     pub is_native: bool,
 }
 
+fn mock_payments_enabled() -> bool {
+    let is_prod = std::env::var("LOCO_ENV")
+        .map(|v| v.eq_ignore_ascii_case("production"))
+        .unwrap_or(false);
+    if !is_prod {
+        return true;
+    }
+    std::env::var("ENABLE_MOCK_PAYMENTS")
+        .map(|v| v.eq_ignore_ascii_case("true") || v == "1")
+        .unwrap_or(false)
+}
+
 /// Lista todos os métodos de pagamento ativos (nativo `pix-mock` + plugins Wasm `payment`).
 pub async fn list_active_payment_methods(ctx: &AppContext) -> Result<Vec<PublicPaymentMethod>> {
-    let mut methods = vec![PublicPaymentMethod {
-        slug: "pix-mock".to_string(),
-        name: "Pix (Mock)".to_string(),
-        is_native: true,
-    }];
+    let mut methods = Vec::new();
+    if mock_payments_enabled() {
+        methods.push(PublicPaymentMethod {
+            slug: "pix-mock".to_string(),
+            name: "Pix (Mock)".to_string(),
+            is_native: true,
+        });
+    }
 
     let active_plugins = plugins_model::Entity::find()
         .filter(plugins_model::Column::PluginType.eq("payment"))
@@ -257,6 +272,12 @@ pub async fn resolve_payment_provider(
     slug: &str,
 ) -> Result<(Box<dyn PaymentProvider>, String, Value)> {
     if slug == "pix-mock" {
+        if !mock_payments_enabled() {
+            return Err(Error::BadRequest(
+                "pix-mock is disabled in production (set ENABLE_MOCK_PAYMENTS=true only for staging)"
+                    .to_string(),
+            ));
+        }
         return Ok((Box::new(PixMockProvider), "pix-mock".to_string(), json!({})));
     }
 

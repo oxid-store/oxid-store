@@ -66,6 +66,7 @@ impl Hooks for App {
             .add_route(controllers::admin::orders::routes())
             .add_route(controllers::admin::plugins::routes())
             .add_route(controllers::admin::mcp::routes())
+            .add_route(controllers::admin::storefront_theme::routes())
             .add_route(controllers::admin::system::routes())
             .add_route(controllers::admin::spa::routes())
     }

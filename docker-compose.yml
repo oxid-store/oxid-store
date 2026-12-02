@@ -43,6 +43,7 @@ services:
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY precisa ser definido no .env}
       STORAGE_PATH: /data/storage
       PLUGINS_PATH: /data/plugins
+      STOREFRONT_PATH: /data/storefront
       RUST_LOG: ${RUST_LOG:-info}
       GITHUB_REPO: ${GITHUB_REPO:-}
       UPDATE_WEBHOOK_URL: ${UPDATE_WEBHOOK_URL:-}
@@ -52,6 +53,7 @@ services:
     volumes:
       - oxidstore_storage:/data/storage
       - oxidstore_plugins:/data/plugins
+      - oxidstore_storefront:/data/storefront
     networks:
       - oxidstore_net
 
@@ -79,6 +81,8 @@ volumes:
     name: oxidstore_storage
   oxidstore_plugins:
     name: oxidstore_plugins
+  oxidstore_storefront:
+    name: oxidstore_storefront
 
 networks:
   oxidstore_net:

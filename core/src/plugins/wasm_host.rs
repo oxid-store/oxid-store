@@ -12,6 +12,13 @@ use crate::plugins::traits::{
 };
 
 const WASM_EXEC_TIMEOUT_MS: u64 = 10_000;
+const WASM_MAX_MEMORY_PAGES: u32 = 1024; // 64 MB max linear memory per plugin call
+const BLOCKED_METADATA_HOSTS: [&str; 4] = [
+    "169.254.169.254",
+    "metadata.google.internal",
+    "metadata.goog",
+    "100.100.100.200",
+];
 
 /// Executa uma função exportada em um módulo Wasm/Extism dentro de `spawn_blocking`
 /// com sandbox HTTP restrito aos domínios declarados em `permissions`.
@@ -26,18 +33,19 @@ async fn call_extism_json(
 
     tokio::task::spawn_blocking(move || {
         let mut manifest = Manifest::new([Wasm::file(&wasm_path)])
-            .with_timeout(Duration::from_millis(WASM_EXEC_TIMEOUT_MS));
+            .with_timeout(Duration::from_millis(WASM_EXEC_TIMEOUT_MS))
+            .with_memory_max(WASM_MAX_MEMORY_PAGES);
 
         if !allowed_hosts.is_empty() {
-            // Extism compara apenas o hostname (sem `:porta`), então normalizamos aqui.
-            let normalized = allowed_hosts.into_iter().map(|h| {
-                h.split(':')
-                    .next()
-                    .unwrap_or(&h)
-                    .trim()
-                    .to_string()
-            });
-            manifest = manifest.with_allowed_hosts(normalized);
+            // Extism compara apenas o hostname (sem `:porta`); também bloqueamos hosts de metadata cloud (SSRF).
+            let normalized: Vec<String> = allowed_hosts
+                .into_iter()
+                .map(|h| h.split(':').next().unwrap_or(&h).trim().to_ascii_lowercase())
+                .filter(|h| !h.is_empty() && !BLOCKED_METADATA_HOSTS.contains(&h.as_str()))
+                .collect();
+            if !normalized.is_empty() {
+                manifest = manifest.with_allowed_hosts(normalized.into_iter());
+            }
         }
 
         let mut plugin = Plugin::new(&manifest, [], true)

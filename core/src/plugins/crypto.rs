@@ -8,20 +8,37 @@ use rand::RngCore;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-fn derive_key() -> [u8; 32] {
-    let raw = std::env::var("ENCRYPTION_KEY")
-        .unwrap_or_else(|_| "dev_encryption_key_32_bytes_minimum!".to_string());
+fn derive_key() -> Result<[u8; 32]> {
+    let is_prod = std::env::var("LOCO_ENV")
+        .map(|v| v.eq_ignore_ascii_case("production"))
+        .unwrap_or(false);
+
+    let raw = match std::env::var("ENCRYPTION_KEY") {
+        Ok(val) if val.trim().len() >= 16 => val,
+        Ok(_) if is_prod => {
+            return Err(Error::string(
+                "ENCRYPTION_KEY must be at least 16 characters in production",
+            ));
+        }
+        Err(_) if is_prod => {
+            return Err(Error::string(
+                "ENCRYPTION_KEY environment variable is required in production",
+            ));
+        }
+        _ => "dev_encryption_key_32_bytes_minimum!".to_string(),
+    };
+
     let mut hasher = Sha256::new();
     hasher.update(raw.as_bytes());
     let digest = hasher.finalize();
     let mut key = [0u8; 32];
     key.copy_from_slice(&digest);
-    key
+    Ok(key)
 }
 
 /// Criptografa a configuração JSON do plugin com AES-256-GCM (nonce aleatório de 96 bits).
 pub fn encrypt_config(value: &Value) -> Result<String> {
-    let key = derive_key();
+    let key = derive_key()?;
     let cipher = Aes256Gcm::new_from_slice(&key)
         .map_err(|e| Error::string(&format!("cipher init error: {e}")))?;
 
@@ -58,7 +75,7 @@ pub fn decrypt_config(encoded: &str) -> Result<Value> {
     }
 
     let (nonce_bytes, ciphertext) = combined.split_at(12);
-    let key = derive_key();
+    let key = derive_key()?;
     let cipher = Aes256Gcm::new_from_slice(&key)
         .map_err(|e| Error::string(&format!("cipher init error: {e}")))?;
 

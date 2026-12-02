@@ -1,0 +1,77 @@
+# Security Architecture & Hardening Guide
+
+Security in an e-commerce platform is non-negotiable. This document explains how **OxidStore** protects your **Storefront**, **WebAssembly Plugins**, **Payments/Webhooks**, **AI MCP Tokens**, and **Production Infrastructure** — and lists the exact responsibilities of store owners, storefront developers, and plugin authors.
+
+---
+
+## 1. Storefront Security (`.zip` Uploads & Headless Frontends)
+
+### Built-in Protections
+- **Admin-Only Uploads:** `POST /api/v1/admin/storefront/theme/upload` and `DELETE /api/v1/admin/storefront/theme` require a valid **Admin JWT** (`AuthAdmin` extractor).
+- **ZIP-Slip & Path Traversal Prevention:** Every file path inside an uploaded `.zip` is sanitized component-by-component; `..`, absolute paths, `__MACOSX`, and drive prefixes are rejected before anything touches disk.
+- **ZIP-Bomb Protection:** Uploads are strictly bounded at **50 MB compressed**, **25 MB per file**, **100 MB total uncompressed**, and **2,000 files max**, extracted into an isolated staging directory before replacing `/data/storefront`.
+- **Reserved Route Protection:** The Storefront wildcard handler (`spa.rs`) explicitly refuses to shadow `/api/*`, `/admin*`, `/media/*`, `/_ping`, and `/_health`.
+- **Security Headers:** All served Storefront responses include:
+  - `X-Content-Type-Options: nosniff` (blocks MIME-sniffing XSS)
+  - `Referrer-Policy: strict-origin-when-cross-origin`
+  - `X-Frame-Options: SAMEORIGIN` on HTML responses (blocks clickjacking)
+
+### Important Trust Boundary for Custom Storefronts
+> **Warning:** A Storefront `.zip` served on the **same origin** as `/admin` runs JavaScript in the same browser origin. **Never upload an untrusted third-party `.zip` theme** without reviewing its source code first. If you want strict origin isolation between your Storefront and `/admin`, host your Storefront on a separate domain (e.g., `shop.yourdomain.com`) pointing to `api.yourdomain.com`.
+
+---
+
+## 2. WebAssembly Plugin Sandbox (`.oxid`)
+
+Every third-party plugin executes inside an isolated **Extism WebAssembly sandbox** — plugins have **zero** access to your host filesystem, PostgreSQL connection, environment variables, or memory outside their linear Wasm heap.
+
+### Built-in Protections
+- **Strict Resource Limits:**
+  - **Execution Timeout:** `10 seconds` max per invocation (`WASM_EXEC_TIMEOUT_MS`).
+  - **Linear Memory Cap:** `64 MB` max per invocation (`1024` Wasm pages) to prevent OOM DoS attacks.
+- **Default-Deny Network Allowlist (`allowed_hosts`):**
+  - If a plugin declares no hosts, **all outbound HTTP requests are blocked**.
+  - Cloud metadata endpoints (`169.254.169.254`, `metadata.google.internal`, `metadata.goog`, `100.100.100.200`) are **unconditionally blocked** to prevent AWS/GCP/Azure SSRF credential theft.
+- **Encrypted Secrets at Rest (`AES-256-GCM`):**
+  - All plugin configurations (API keys, S3 secrets, webhook secrets) are encrypted in PostgreSQL with **AES-256-GCM** using a random 96-bit nonce per save.
+  - In `LOCO_ENV=production`, OxidStore **refuses** to encrypt or decrypt if `ENCRYPTION_KEY` is missing or shorter than 16 characters.
+
+### Rules for Payment Plugin Authors (Webhooks)
+- **Always verify webhook signatures inside `handle_webhook`!** The Core passes raw `headers` and raw `body` bytes + your encrypted `config` (containing your webhook signing secret) to your Wasm plugin. Verify HMAC-SHA256 / Stripe-Signature / MercadoPago signature before returning `WebhookAction::MarkPaid`.
+- **Never trust unauthenticated webhooks in production:** OxidStore automatically disables the built-in `pix-mock` provider whenever `LOCO_ENV=production` (unless explicitly overridden with `ENABLE_MOCK_PAYMENTS=true` for staging).
+
+---
+
+## 3. Authentication, Passwords & AI MCP Tokens
+
+- **Password Hashing:** User and Admin passwords are hashed with **Argon2id**.
+- **Session Tokens:** Signed **JWT HS512** using a Base64-encoded `JWT_SECRET` (24h expiration in production).
+- **MCP API Tokens (`oxid_mcp_...`):**
+  - Generated with cryptographically secure randomness, displayed **only once** at creation, and stored in PostgreSQL exclusively as **SHA-256 hashes**.
+  - Enforced **least-privilege scopes** per tool (`catalog`, `orders`, `customers`, `discounts`, `plugins`). Revoke any token immediately at `/admin/ai`.
+  - Destructive bulk operations (like deleting products or wiping data) are intentionally excluded from default MCP tools.
+
+---
+
+## 4. Database & Checkout Integrity
+
+- **Parameterized Queries:** SeaORM uses parameterized SQL queries everywhere — eliminating SQL injection.
+- **ACID Stock & Coupon Locking:** Checkout locks `product_variants` and `discounts` rows with `SELECT ... FOR UPDATE` inside a single PostgreSQL transaction, preventing overselling and coupon race conditions.
+- **Integer Cents (`i64`):** All prices and totals are server-computed in integer cents from database rows — client-supplied prices are never trusted.
+
+---
+
+## 5. Production Security Checklist
+
+Before opening your store to real customers:
+
+1. **Set `LOCO_ENV=production`** — disables `pix-mock`, disables SQL query logging, enforces strong `ENCRYPTION_KEY`, and hides debug backtraces.
+2. **Generate unique random secrets in `.env`:**
+   - `JWT_SECRET=$(openssl rand -base64 32)`
+   - `ENCRYPTION_KEY=$(openssl rand -hex 24)`
+   - `POSTGRES_PASSWORD=$(openssl rand -hex 24)`
+3. **Terminate TLS/HTTPS at a reverse proxy** (Caddy, Traefik, Nginx, Coolify, or Cloudflare) — never serve Admin or checkout over plain HTTP.
+4. **Restrict CORS in `core/config/production.yaml`** (or at your reverse proxy) to your exact storefront domain(s) instead of `*` when running an external frontend.
+5. **Keep PostgreSQL private** — do not expose port `5432` to the public internet (the default `docker-compose.yml` already keeps Postgres strictly on the internal Docker network).
+6. **Review `.oxid` plugins and `.zip` storefronts** before installing them in production.
+7. **Grant minimal MCP scopes** — e.g., give a catalog-writing AI agent only the `catalog` scope, not `orders` or `plugins`.

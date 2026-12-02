@@ -100,6 +100,7 @@ Browse the full documentation portal on [**GitHub Pages (satodu.github.io/oxid-s
 - [**Documentation Index**](./docs/README.md) — Overview of all 4 user journeys (Store Owner, Storefront Dev, Plugin Author, Core Contributor).
 - [**Production Deploy Guide**](./docs/DEPLOY_GUIDE.md) — 3-minute VPS/Coolify/Portainer deploy using the pre-built GHCR image, HTTPS, backups, and updates.
 - [**Core Architecture**](./docs/ARCHITECTURE.md) — Data flow, single-binary embedding, ACID checkout, security, and Docker profiles.
+- [**Security & Hardening Guide**](./docs/SECURITY.md) — Storefront `.zip` upload safety, Extism Wasm sandbox limits, webhook verification, MCP scopes, and production checklist.
 - [**Storefront Guide (Headless API)**](./docs/STOREFRONT_GUIDE.md) — Public REST contracts, store settings, auth, carts, coupons, and checkout.
 - [**WebAssembly Plugins Guide (`.oxid`)**](./docs/PLUGINS_GUIDE.md) — How to build, compile, and package payment, shipping, and storage plugins.
 - [**AI & MCP Administration Guide**](./docs/AI_MCP_GUIDE.md) — Client setup, scoped tokens, tools, and MCP resources.

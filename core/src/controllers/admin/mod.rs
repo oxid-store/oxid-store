@@ -8,6 +8,7 @@ pub mod orders;
 pub mod plugins;
 pub mod products;
 pub mod spa;
+pub mod storefront_theme;
 pub mod system;
 
 use loco_rs::prelude::*;

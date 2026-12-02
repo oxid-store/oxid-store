@@ -79,5 +79,22 @@ This guide documents every rule, endpoint contract, and best practice for buildi
 
 ---
 
-## 3. Live Reference Implementation
+## 3. Deploying & Updating Your Custom Storefront
+
+You have **two ways** to deploy and update a custom storefront on an already-running OxidStore instance — without touching your database, orders, plugins, or `/admin`:
+
+### Option A — Upload a `.zip` directly in Admin (Static Builds: Vue, React, Vite, Astro, Svelte)
+1. Build your storefront locally (`npm run build` → `dist/`).
+2. Zip the `dist/` folder (must include `index.html` at root or inside a single top-level folder like `dist/index.html`).
+3. Open **Admin → Storefront** (`/admin/storefront`) and upload the `.zip` archive.
+4. OxidStore extracts it into `/data/storefront` and serves it live at `/` immediately — zero restart, zero downtime, and OxidStore Core updates never overwrite it. You can also click **Reset to Default** at any time.
+
+### Option B — Host Externally via Headless API (SSR: Next.js, Nuxt, Remix, Mobile)
+1. Keep OxidStore running at `https://api.yourstore.com` (serving `/api/v1/*` and `/admin`).
+2. Deploy your custom storefront to **Vercel, Cloudflare Pages, Netlify**, or its own Docker container pointing to `https://api.yourstore.com`.
+3. Every `git push` to your storefront repo updates your storefront independently of OxidStore Core.
+
+---
+
+## 4. Live Reference Implementation
 See the built-in reference Storefront in `storefront/` (Vue 3 + TypeScript + Tailwind CSS).

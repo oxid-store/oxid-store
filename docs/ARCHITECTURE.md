@@ -45,6 +45,11 @@ flowchart LR
   - Address lookup (`address` plugins behind `GET /api/v1/storefront/address/{zip}`)
   - `StorageProvider` (media upload/delete; native `local-storage` fallback or S3/R2/MinIO Wasm plugin)
 
-### 5. GitHub Releases Updates
+### 5. Immutable Audit Log & Stock History
+- Administrative, MCP, customer, plugin, and system writes are recorded in `audit_logs` (`actor_type`, `actor_id`, `actor_label`, `action`, `entity_type`, `entity_id`, `changes` JSONB diff of changed fields only, `ip`, `created_at`).
+- Stock mutations (`initial_stock`, `manual_adjustment`, `checkout_reservation`, `payment_confirmed`, `order_canceled`, `reservation_expired`) record delta and reason as `variant.stock_change` events, queryable per variant via `GET /api/v1/admin/variants/{variant_id}/stock-history`.
+- Audit browsing (`GET /api/v1/admin/audit-logs`) is strictly read-only and restricted to the `admin` role. Passwords, API tokens, and plugin secrets are never stored.
+
+### 6. GitHub Releases Updates
 - In **Settings (`/admin/settings`)**, the Admin checks the latest GitHub Release (including pre-release fallback) via `GET /api/v1/admin/system/update-check`.
 - Optionally, Docker deployments started with `--profile auto-update` (Watchtower sidecar) can trigger a 1-click update via `POST /api/v1/admin/system/update-trigger`.

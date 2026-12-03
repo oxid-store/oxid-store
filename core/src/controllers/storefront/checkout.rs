@@ -1,10 +1,14 @@
-use axum::extract::{Path, Query};
+use axum::{
+    extract::{Path, Query},
+    http::HeaderMap,
+};
 use loco_rs::prelude::*;
 use uuid::Uuid;
 
 use crate::{
     plugins::manager::{self as plugin_manager, ShippingRatesInput},
     services::{
+        audit::{self, AuditActor},
         auth::{AuthUser, OptionalAuthUser},
         checkout::{self, CheckoutInput, ListOrdersFilter, OrderDetail},
         order_messages::{self, NewMessageInput},
@@ -14,13 +18,19 @@ use crate::{
 async fn create_order(
     OptionalAuthUser(user): OptionalAuthUser,
     State(ctx): State<AppContext>,
+    headers: HeaderMap,
     Json(mut input): Json<CheckoutInput>,
 ) -> Result<Response> {
     if input.customer_email.is_none() {
         input.customer_email = user.as_ref().map(|u| u.email.clone());
     }
+    let ip = audit::extract_ip(&headers);
+    let actor = match &user {
+        Some(u) => AuditActor::customer(u, ip),
+        None => AuditActor::guest_customer(input.customer_email.as_deref(), ip),
+    };
     let customer_id = user.map(|u| u.id);
-    let order = checkout::checkout_from_cart(&ctx, input, customer_id).await?;
+    let order = checkout::checkout_from_cart(&ctx, input, customer_id, &actor).await?;
     format::json(order)
 }
 
@@ -69,7 +79,9 @@ async fn cancel_my_order(
     Path(id): Path<Uuid>,
 ) -> Result<Response> {
     own_order(&ctx, &auth, id).await?;
-    format::json(checkout::cancel_pending_order(&ctx, id).await?)
+    format::json(
+        checkout::cancel_pending_order(&ctx, id, "order_canceled", &auth.audit_actor()).await?,
+    )
 }
 
 async fn list_my_messages(

@@ -6,11 +6,15 @@ use sea_orm::{
     ColumnTrait, Condition, EntityTrait, Order, PaginatorTrait, QueryFilter, QueryOrder, Set,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use uuid::Uuid;
 
 use crate::{
     models::{orders, users},
-    services::checkout::{self, ListOrdersFilter, OrderDetail},
+    services::{
+        audit::{self, AuditActor},
+        checkout::{self, ListOrdersFilter, OrderDetail},
+    },
 };
 
 #[derive(Clone, Debug, Deserialize)]
@@ -221,6 +225,7 @@ pub async fn toggle_customer(
     ctx: &AppContext,
     id: Uuid,
     is_active: bool,
+    actor: &AuditActor,
 ) -> Result<CustomerSummary> {
     let user = users::Entity::find_by_id(id)
         .filter(users::Column::Role.eq("customer"))
@@ -228,10 +233,27 @@ pub async fn toggle_customer(
         .await?
         .ok_or_else(|| Error::NotFound)?;
 
+    let was_active = user.is_active;
+    let email = user.email.clone();
     let mut active: users::ActiveModel = user.into();
     active.is_active = Set(is_active);
     active.updated_at = Set(Utc::now().fixed_offset());
     let updated = active.update(&ctx.db).await?;
+
+    if was_active != updated.is_active {
+        audit::record(
+            &ctx.db,
+            actor,
+            "customer.toggle",
+            "customer",
+            updated.id.to_string(),
+            json!({
+                "email": email,
+                "is_active": { "before": was_active, "after": updated.is_active },
+            }),
+        )
+        .await?;
+    }
 
     let detail = get_customer_detail(ctx, updated.id).await?;
     Ok(CustomerSummary {

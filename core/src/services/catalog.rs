@@ -7,7 +7,7 @@ use sea_orm::{
     TransactionTrait,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::{
@@ -15,7 +15,10 @@ use crate::{
         cart_items, collection_products, collections, media_assets, order_items, product_images,
         product_variants, products,
     },
-    services::media,
+    services::{
+        audit::{self, AuditActor, StockChangeEntry},
+        media,
+    },
 };
 
 const ALLOWED_STATUSES: [&str; 3] = ["draft", "active", "archived"];
@@ -156,6 +159,8 @@ pub struct UpdateVariantInput {
     pub height_cm: Option<i32>,
     pub image_url: Option<String>,
     pub attributes: Option<Value>,
+    /// Motivo opcional da alteração de estoque (padrão `manual_adjustment`).
+    pub stock_reason: Option<String>,
 }
 
 pub fn storage_base_path(ctx: &AppContext) -> PathBuf {
@@ -403,7 +408,41 @@ pub async fn get_active_product_by_slug(ctx: &AppContext, slug: &str) -> Result<
     hydrated.pop().ok_or_else(|| Error::NotFound)
 }
 
-pub async fn create_product(ctx: &AppContext, input: CreateProductInput) -> Result<ProductDetail> {
+fn product_audit_snapshot(p: &ProductDetail) -> Value {
+    json!({
+        "title": p.title,
+        "slug": p.slug,
+        "description": p.description,
+        "brand": p.brand,
+        "seo_title": p.seo_title,
+        "seo_description": p.seo_description,
+        "status": p.status,
+        "metadata": p.metadata,
+        "collection_ids": p.collection_ids,
+    })
+}
+
+fn variant_audit_snapshot(v: &product_variants::Model) -> Value {
+    json!({
+        "sku": v.sku,
+        "title": v.title,
+        "price_cents": v.price_cents,
+        "compare_at_price_cents": v.compare_at_price_cents,
+        "stock_quantity": v.stock_quantity,
+        "weight_grams": v.weight_grams,
+        "length_cm": v.length_cm,
+        "width_cm": v.width_cm,
+        "height_cm": v.height_cm,
+        "image_url": v.image_url,
+        "attributes": v.attributes,
+    })
+}
+
+pub async fn create_product(
+    ctx: &AppContext,
+    input: CreateProductInput,
+    actor: &AuditActor,
+) -> Result<ProductDetail> {
     let title = input.title.trim().to_string();
     if title.is_empty() {
         return Err(Error::BadRequest("title is required".to_string()));
@@ -449,14 +488,30 @@ pub async fn create_product(ctx: &AppContext, input: CreateProductInput) -> Resu
         sync_product_collections(&ctx.db, model.id, col_ids).await?;
     }
 
-    get_product_by_id(ctx, model.id).await
+    let detail = get_product_by_id(ctx, model.id).await?;
+    let changes = audit::diff_objects(&json!({}), &product_audit_snapshot(&detail));
+    audit::record(
+        &ctx.db,
+        actor,
+        "product.create",
+        "product",
+        detail.id.to_string(),
+        changes,
+    )
+    .await?;
+
+    Ok(detail)
 }
 
 pub async fn update_product(
     ctx: &AppContext,
     id: Uuid,
     input: UpdateProductInput,
+    actor: &AuditActor,
 ) -> Result<ProductDetail> {
+    let before_detail = get_product_by_id(ctx, id).await?;
+    let before_snap = product_audit_snapshot(&before_detail);
+
     let existing = products::Entity::find_by_id(id)
         .one(&ctx.db)
         .await?
@@ -521,7 +576,21 @@ pub async fn update_product(
         sync_product_collections(&ctx.db, id, col_ids).await?;
     }
 
-    get_product_by_id(ctx, id).await
+    let detail = get_product_by_id(ctx, id).await?;
+    let diff = audit::diff_objects(&before_snap, &product_audit_snapshot(&detail));
+    if diff.as_object().is_some_and(|m| !m.is_empty()) {
+        audit::record(
+            &ctx.db,
+            actor,
+            "product.update",
+            "product",
+            id.to_string(),
+            diff,
+        )
+        .await?;
+    }
+
+    Ok(detail)
 }
 
 /// Prepares variants for deletion. Order history is permanent, so it blocks the deletion;
@@ -548,8 +617,13 @@ async fn release_variants(
     Ok(())
 }
 
-pub async fn delete_product(ctx: &AppContext, id: Uuid) -> Result<()> {
+pub async fn delete_product(ctx: &AppContext, id: Uuid, actor: &AuditActor) -> Result<()> {
     let txn = ctx.db.begin().await?;
+
+    let existing = products::Entity::find_by_id(id)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| Error::NotFound)?;
 
     let variant_ids = product_variants::Entity::find()
         .filter(product_variants::Column::ProductId.eq(id))
@@ -569,6 +643,21 @@ pub async fn delete_product(ctx: &AppContext, id: Uuid) -> Result<()> {
     if result.rows_affected == 0 {
         return Err(Error::NotFound);
     }
+
+    audit::record(
+        &txn,
+        actor,
+        "product.delete",
+        "product",
+        id.to_string(),
+        json!({
+            "title": { "before": existing.title, "after": Value::Null },
+            "slug": { "before": existing.slug, "after": Value::Null },
+            "status": { "before": existing.status, "after": Value::Null },
+        }),
+    )
+    .await?;
+
     txn.commit().await?;
     Ok(())
 }
@@ -577,6 +666,7 @@ pub async fn create_variant(
     ctx: &AppContext,
     product_id: Uuid,
     input: CreateVariantInput,
+    actor: &AuditActor,
 ) -> Result<VariantDto> {
     // Garante que o produto pai existe
     products::Entity::find_by_id(product_id)
@@ -609,6 +699,7 @@ pub async fn create_variant(
         return Err(Error::BadRequest(format!("sku '{sku}' already exists")));
     }
 
+    let txn = ctx.db.begin().await?;
     let now = Utc::now().fixed_offset();
     let variant = product_variants::ActiveModel {
         id: Set(Uuid::new_v4()),
@@ -628,9 +719,43 @@ pub async fn create_variant(
         created_at: Set(now),
         updated_at: Set(now),
     }
-    .insert(&ctx.db)
+    .insert(&txn)
     .await?;
 
+    let mut changes = audit::diff_objects(&json!({}), &variant_audit_snapshot(&variant));
+    if let Some(obj) = changes.as_object_mut() {
+        obj.insert("product_id".to_string(), json!(product_id));
+    }
+    audit::record(
+        &txn,
+        actor,
+        "variant.create",
+        "variant",
+        variant.id.to_string(),
+        changes,
+    )
+    .await?;
+
+    if variant.stock_quantity > 0 {
+        audit::record_stock_change(
+            &txn,
+            actor,
+            StockChangeEntry {
+                variant_id: variant.id,
+                product_id,
+                sku: &variant.sku,
+                reason: "initial_stock",
+                stock_before: 0,
+                stock_after: variant.stock_quantity,
+                reserved_before: 0,
+                reserved_after: 0,
+                order_id: None,
+            },
+        )
+        .await?;
+    }
+
+    txn.commit().await?;
     Ok(variant.into())
 }
 
@@ -639,13 +764,17 @@ pub async fn update_variant(
     product_id: Uuid,
     variant_id: Uuid,
     input: UpdateVariantInput,
+    actor: &AuditActor,
 ) -> Result<VariantDto> {
+    let txn = ctx.db.begin().await?;
     let existing = product_variants::Entity::find_by_id(variant_id)
         .filter(product_variants::Column::ProductId.eq(product_id))
-        .one(&ctx.db)
+        .one(&txn)
         .await?
         .ok_or_else(|| Error::NotFound)?;
 
+    let before_snap = variant_audit_snapshot(&existing);
+    let stock_before = existing.stock_quantity;
     let reserved = existing.reserved_quantity;
     let mut active: product_variants::ActiveModel = existing.into();
 
@@ -657,7 +786,7 @@ pub async fn update_variant(
         let conflict = product_variants::Entity::find()
             .filter(product_variants::Column::Sku.eq(&sku))
             .filter(product_variants::Column::Id.ne(variant_id))
-            .one(&ctx.db)
+            .one(&txn)
             .await?;
         if conflict.is_some() {
             return Err(Error::BadRequest(format!("sku '{sku}' already exists")));
@@ -716,12 +845,61 @@ pub async fn update_variant(
     }
 
     active.updated_at = Set(Utc::now().fixed_offset());
-    let updated = active.update(&ctx.db).await?;
+    let updated = active.update(&txn).await?;
 
+    let mut diff = audit::diff_objects(&before_snap, &variant_audit_snapshot(&updated));
+    if diff.as_object().is_some_and(|m| !m.is_empty()) {
+        if let Some(obj) = diff.as_object_mut() {
+            obj.insert("product_id".to_string(), json!(product_id));
+            obj.entry("sku".to_string())
+                .or_insert_with(|| json!(updated.sku));
+        }
+        audit::record(
+            &txn,
+            actor,
+            "variant.update",
+            "variant",
+            updated.id.to_string(),
+            diff,
+        )
+        .await?;
+    }
+
+    if updated.stock_quantity != stock_before {
+        let reason = input
+            .stock_reason
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("manual_adjustment");
+        audit::record_stock_change(
+            &txn,
+            actor,
+            StockChangeEntry {
+                variant_id: updated.id,
+                product_id,
+                sku: &updated.sku,
+                reason,
+                stock_before,
+                stock_after: updated.stock_quantity,
+                reserved_before: reserved,
+                reserved_after: updated.reserved_quantity,
+                order_id: None,
+            },
+        )
+        .await?;
+    }
+
+    txn.commit().await?;
     Ok(updated.into())
 }
 
-pub async fn delete_variant(ctx: &AppContext, product_id: Uuid, variant_id: Uuid) -> Result<()> {
+pub async fn delete_variant(
+    ctx: &AppContext,
+    product_id: Uuid,
+    variant_id: Uuid,
+    actor: &AuditActor,
+) -> Result<()> {
     let existing = product_variants::Entity::find_by_id(variant_id)
         .filter(product_variants::Column::ProductId.eq(product_id))
         .one(&ctx.db)
@@ -738,6 +916,23 @@ pub async fn delete_variant(ctx: &AppContext, product_id: Uuid, variant_id: Uuid
     product_variants::Entity::delete_by_id(existing.id)
         .exec(&txn)
         .await?;
+
+    audit::record(
+        &txn,
+        actor,
+        "variant.delete",
+        "variant",
+        existing.id.to_string(),
+        json!({
+            "product_id": product_id,
+            "sku": { "before": existing.sku, "after": Value::Null },
+            "title": { "before": existing.title, "after": Value::Null },
+            "price_cents": { "before": existing.price_cents, "after": Value::Null },
+            "stock_quantity": { "before": existing.stock_quantity, "after": Value::Null },
+        }),
+    )
+    .await?;
+
     txn.commit().await?;
     Ok(())
 }

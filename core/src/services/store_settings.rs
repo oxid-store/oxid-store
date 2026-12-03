@@ -2,9 +2,12 @@ use chrono::Utc;
 use loco_rs::prelude::*;
 use sea_orm::{ActiveModelTrait, EntityTrait, Set};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{json, Value};
 
-use crate::models::store_settings;
+use crate::{
+    models::store_settings,
+    services::audit::{self, AuditActor},
+};
 
 const DEFAULT_ID: &str = "default";
 
@@ -95,11 +98,30 @@ pub async fn get_settings(ctx: &AppContext) -> Result<StoreSettingsDto> {
     Ok(row.into())
 }
 
+fn settings_snapshot(dto: &StoreSettingsDto) -> Value {
+    json!({
+        "store_name": dto.store_name,
+        "store_description": dto.store_description,
+        "support_email": dto.support_email,
+        "default_locale": dto.default_locale,
+        "default_currency": dto.default_currency,
+        "accepted_currencies": dto.accepted_currencies,
+        "country_code": dto.country_code,
+        "timezone": dto.timezone,
+        "weight_unit": dto.weight_unit,
+        "dimension_unit": dto.dimension_unit,
+        "shipping_origin_zip": dto.shipping_origin_zip,
+    })
+}
+
 pub async fn update_settings(
     ctx: &AppContext,
     input: UpdateStoreSettingsInput,
+    actor: &AuditActor,
 ) -> Result<StoreSettingsDto> {
     let existing = ensure_row(ctx).await?;
+    let before_dto: StoreSettingsDto = existing.clone().into();
+    let before_snap = settings_snapshot(&before_dto);
     let mut current_default_currency = existing.default_currency.clone();
     let mut current_accepted =
         serde_json::from_value::<Vec<String>>(existing.accepted_currencies.clone())
@@ -230,5 +252,20 @@ pub async fn update_settings(
 
     active.updated_at = Set(Utc::now().fixed_offset());
     let updated = active.update(&ctx.db).await?;
-    Ok(updated.into())
+    let dto: StoreSettingsDto = updated.into();
+
+    let diff = audit::diff_objects(&before_snap, &settings_snapshot(&dto));
+    if diff.as_object().is_some_and(|m| !m.is_empty()) {
+        audit::record(
+            &ctx.db,
+            actor,
+            "settings.update",
+            "settings",
+            DEFAULT_ID,
+            diff,
+        )
+        .await?;
+    }
+
+    Ok(dto)
 }

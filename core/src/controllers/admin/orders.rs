@@ -32,12 +32,13 @@ async fn get_one(
 }
 
 async fn update_status(
-    _admin: AuthAdmin,
+    admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
     Json(input): Json<UpdateOrderStatusInput>,
 ) -> Result<Response> {
-    let order = checkout::update_order_status(&ctx, id, input.status).await?;
+    let order =
+        checkout::update_order_status(&ctx, id, input.status, &admin.audit_actor()).await?;
     format::json(order)
 }
 

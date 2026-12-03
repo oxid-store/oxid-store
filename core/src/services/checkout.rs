@@ -21,7 +21,10 @@ use crate::{
         manager::PluginShippingQuote,
         traits::{OrderPaymentContext, ShippingItem},
     },
-    services::{discounts, store_settings},
+    services::{
+        audit::{self, AuditActor, StockChangeEntry},
+        discounts, store_settings,
+    },
 };
 
 const RESERVATION_TTL_MINUTES: i64 = 30;
@@ -267,6 +270,7 @@ pub async fn checkout_from_cart(
     ctx: &AppContext,
     input: CheckoutInput,
     authenticated_customer_id: Option<Uuid>,
+    actor: &AuditActor,
 ) -> Result<OrderDetail> {
     let provider_slug = input
         .payment_plugin_id
@@ -377,6 +381,7 @@ pub async fn checkout_from_cart(
     }
 
     let now = Utc::now().fixed_offset();
+    let order_id = Uuid::new_v4();
     let mut subtotal_cents: i64 = 0;
     let mut snapshots: Vec<(Uuid, String, String, i32, i64)> = Vec::with_capacity(raw_items.len());
 
@@ -408,15 +413,35 @@ pub async fn checkout_from_cart(
             )));
         }
 
-        let new_reserved = variant.reserved_quantity + item.quantity;
+        let stock_qty = variant.stock_quantity;
+        let reserved_before = variant.reserved_quantity;
+        let new_reserved = reserved_before + item.quantity;
         let unit_price_cents = variant.price_cents;
         let title_snapshot = format!("{} - {}", product.title, variant.title);
         let sku_snapshot = variant.sku.clone();
+        let product_id = variant.product_id;
 
         let mut active_variant: product_variants::ActiveModel = variant.into();
         active_variant.reserved_quantity = Set(new_reserved);
         active_variant.updated_at = Set(now);
         active_variant.update(&txn).await?;
+
+        audit::record_stock_change(
+            &txn,
+            actor,
+            StockChangeEntry {
+                variant_id: item.variant_id,
+                product_id,
+                sku: &sku_snapshot,
+                reason: "checkout_reservation",
+                stock_before: stock_qty,
+                stock_after: stock_qty,
+                reserved_before,
+                reserved_after: new_reserved,
+                order_id: Some(order_id),
+            },
+        )
+        .await?;
 
         subtotal_cents += unit_price_cents * i64::from(item.quantity);
         snapshots.push((
@@ -462,7 +487,6 @@ pub async fn checkout_from_cart(
     }
 
     let total_cents = compute_checkout_total(subtotal_cents, shipping_cents, applied_discount_cents);
-    let order_id = Uuid::new_v4();
     let order_number = generate_order_number();
     let customer_id = authenticated_customer_id.or(cart.customer_id);
     let expires_at = (Utc::now() + Duration::minutes(RESERVATION_TTL_MINUTES)).fixed_offset();
@@ -475,7 +499,7 @@ pub async fn checkout_from_cart(
         subtotal_cents: Set(subtotal_cents),
         shipping_cents: Set(shipping_cents),
         discount_cents: Set(applied_discount_cents),
-        discount_code: Set(applied_discount_code),
+        discount_code: Set(applied_discount_code.clone()),
         total_cents: Set(total_cents),
         shipping_address: Set(input.shipping_address),
         payment_plugin_id: Set(Some(canonical_slug)),
@@ -502,6 +526,24 @@ pub async fn checkout_from_cart(
         .insert(&txn)
         .await?;
     }
+
+    audit::record(
+        &txn,
+        actor,
+        "order.create",
+        "order",
+        order_id.to_string(),
+        json!({
+            "order_number": order_number,
+            "status": { "before": Value::Null, "after": "pending_payment" },
+            "subtotal_cents": subtotal_cents,
+            "shipping_cents": shipping_cents,
+            "discount_cents": applied_discount_cents,
+            "discount_code": applied_discount_code,
+            "total_cents": total_cents,
+        }),
+    )
+    .await?;
 
     // Limpa os itens e o cupom do carrinho após gerar o pedido
     cart_items::Entity::delete_many()
@@ -606,6 +648,7 @@ pub async fn resume_payment(
 pub async fn confirm_payment_by_external_id(
     ctx: &AppContext,
     external_id: &str,
+    actor: &AuditActor,
 ) -> Result<OrderDetail> {
     let txn = ctx.db.begin().await?;
 
@@ -644,38 +687,89 @@ pub async fn confirm_payment_by_external_id(
             .one(&txn)
             .await?
         {
-            let new_stock = (variant.stock_quantity - item.quantity).max(0);
-            let new_reserved = (variant.reserved_quantity - item.quantity).max(0);
+            let stock_before = variant.stock_quantity;
+            let reserved_before = variant.reserved_quantity;
+            let new_stock = (stock_before - item.quantity).max(0);
+            let new_reserved = (reserved_before - item.quantity).max(0);
+            let product_id = variant.product_id;
+            let sku = variant.sku.clone();
             let mut active: product_variants::ActiveModel = variant.into();
             active.stock_quantity = Set(new_stock);
             active.reserved_quantity = Set(new_reserved);
             active.updated_at = Set(now);
             active.update(&txn).await?;
+
+            audit::record_stock_change(
+                &txn,
+                actor,
+                StockChangeEntry {
+                    variant_id: item.variant_id,
+                    product_id,
+                    sku: &sku,
+                    reason: "payment_confirmed",
+                    stock_before,
+                    stock_after: new_stock,
+                    reserved_before,
+                    reserved_after: new_reserved,
+                    order_id: Some(order_id),
+                },
+            )
+            .await?;
         }
     }
 
+    let prev_status = order.status.clone();
+    let order_number = order.order_number.clone();
     let mut active_order: orders::ActiveModel = order.into();
     active_order.status = Set("paid".to_string());
     active_order.reservation_expires_at = Set(None);
     active_order.updated_at = Set(now);
     active_order.update(&txn).await?;
 
+    audit::record(
+        &txn,
+        actor,
+        "order.status_change",
+        "order",
+        order_id.to_string(),
+        json!({
+            "order_number": order_number,
+            "status": { "before": prev_status, "after": "paid" },
+        }),
+    )
+    .await?;
+
     txn.commit().await?;
     get_order_by_id(ctx, order_id).await
 }
 
 /// Cancela um pedido e, se ainda estava aguardando pagamento, libera o estoque reservado.
-pub async fn cancel_order_by_id(ctx: &AppContext, order_id: Uuid) -> Result<OrderDetail> {
-    cancel_order(ctx, order_id, false).await
+pub async fn cancel_order_by_id(
+    ctx: &AppContext,
+    order_id: Uuid,
+    actor: &AuditActor,
+) -> Result<OrderDetail> {
+    cancel_order(ctx, order_id, false, "order_canceled", actor).await
 }
 
 /// Cancela apenas se o pedido ainda aguarda pagamento (cliente e expiração automática).
 /// A checagem roda com a linha travada, então um pagamento confirmado no meio não é desfeito.
-pub async fn cancel_pending_order(ctx: &AppContext, order_id: Uuid) -> Result<OrderDetail> {
-    cancel_order(ctx, order_id, true).await
+pub async fn cancel_pending_order(
+    ctx: &AppContext,
+    order_id: Uuid,
+    reason: &str,
+    actor: &AuditActor,
+) -> Result<OrderDetail> {
+    cancel_order(ctx, order_id, true, reason, actor).await
 }
 
-async fn cancel_order(ctx: &AppContext, order_id: Uuid, only_pending: bool) -> Result<OrderDetail> {
+async fn cancel_order(
+    ctx: &AppContext,
+    order_id: Uuid,
+    only_pending: bool,
+    stock_reason: &str,
+    actor: &AuditActor,
+) -> Result<OrderDetail> {
     let txn = ctx.db.begin().await?;
 
     let order = orders::Entity::find_by_id(order_id)
@@ -711,20 +805,56 @@ async fn cancel_order(ctx: &AppContext, order_id: Uuid, only_pending: bool) -> R
                 .one(&txn)
                 .await?
             {
-                let new_reserved = (variant.reserved_quantity - item.quantity).max(0);
+                let stock_qty = variant.stock_quantity;
+                let reserved_before = variant.reserved_quantity;
+                let new_reserved = (reserved_before - item.quantity).max(0);
+                let product_id = variant.product_id;
+                let sku = variant.sku.clone();
                 let mut active: product_variants::ActiveModel = variant.into();
                 active.reserved_quantity = Set(new_reserved);
                 active.updated_at = Set(now);
                 active.update(&txn).await?;
+
+                audit::record_stock_change(
+                    &txn,
+                    actor,
+                    StockChangeEntry {
+                        variant_id: item.variant_id,
+                        product_id,
+                        sku: &sku,
+                        reason: stock_reason,
+                        stock_before: stock_qty,
+                        stock_after: stock_qty,
+                        reserved_before,
+                        reserved_after: new_reserved,
+                        order_id: Some(order_id),
+                    },
+                )
+                .await?;
             }
         }
     }
 
+    let prev_status = order.status.clone();
+    let order_number = order.order_number.clone();
     let mut active_order: orders::ActiveModel = order.into();
     active_order.status = Set("canceled".to_string());
     active_order.reservation_expires_at = Set(None);
     active_order.updated_at = Set(now);
     active_order.update(&txn).await?;
+
+    audit::record(
+        &txn,
+        actor,
+        "order.status_change",
+        "order",
+        order_id.to_string(),
+        json!({
+            "order_number": order_number,
+            "status": { "before": prev_status, "after": "canceled" },
+        }),
+    )
+    .await?;
 
     txn.commit().await?;
     get_order_by_id(ctx, order_id).await
@@ -733,6 +863,7 @@ async fn cancel_order(ctx: &AppContext, order_id: Uuid, only_pending: bool) -> R
 pub async fn cancel_order_by_external_id(
     ctx: &AppContext,
     external_id: &str,
+    actor: &AuditActor,
 ) -> Result<OrderDetail> {
     let order = orders::Entity::find()
         .filter(orders::Column::PaymentExternalId.eq(external_id))
@@ -740,7 +871,7 @@ pub async fn cancel_order_by_external_id(
         .await?
         .ok_or_else(|| Error::NotFound)?;
 
-    cancel_order_by_id(ctx, order.id).await
+    cancel_order_by_id(ctx, order.id, actor).await
 }
 
 /// Libera reservas de estoque de pedidos `pending_payment` expirados.
@@ -752,9 +883,13 @@ pub async fn release_expired_reservations(ctx: &AppContext) -> Result<u64> {
         .all(&ctx.db)
         .await?;
 
+    let system_actor = AuditActor::system("reservation_reaper");
     let mut released = 0u64;
     for order in expired {
-        if cancel_pending_order(ctx, order.id).await.is_ok() {
+        if cancel_pending_order(ctx, order.id, "reservation_expired", &system_actor)
+            .await
+            .is_ok()
+        {
             released += 1;
         }
     }
@@ -881,6 +1016,7 @@ pub async fn update_order_status(
     ctx: &AppContext,
     order_id: Uuid,
     new_status: String,
+    actor: &AuditActor,
 ) -> Result<OrderDetail> {
     if !ALLOWED_ADMIN_STATUSES.contains(&new_status.as_str()) {
         return Err(Error::BadRequest(format!(
@@ -889,7 +1025,7 @@ pub async fn update_order_status(
     }
 
     if new_status == "canceled" {
-        return cancel_order_by_id(ctx, order_id).await;
+        return cancel_order_by_id(ctx, order_id, actor).await;
     }
 
     let order = orders::Entity::find_by_id(order_id)
@@ -899,14 +1035,34 @@ pub async fn update_order_status(
 
     if new_status == "paid" && order.status == "pending_payment" {
         if let Some(ext_id) = order.payment_external_id.clone() {
-            return confirm_payment_by_external_id(ctx, &ext_id).await;
+            return confirm_payment_by_external_id(ctx, &ext_id, actor).await;
         }
     }
 
+    let prev_status = order.status.clone();
+    let order_number = order.order_number.clone();
+
+    let txn = ctx.db.begin().await?;
     let mut active: orders::ActiveModel = order.into();
-    active.status = Set(new_status);
+    active.status = Set(new_status.clone());
     active.updated_at = Set(Utc::now().fixed_offset());
-    active.update(&ctx.db).await?;
+    active.update(&txn).await?;
+
+    if prev_status != new_status {
+        audit::record(
+            &txn,
+            actor,
+            "order.status_change",
+            "order",
+            order_id.to_string(),
+            json!({
+                "order_number": order_number,
+                "status": { "before": prev_status, "after": new_status },
+            }),
+        )
+        .await?;
+    }
+    txn.commit().await?;
 
     get_order_by_id(ctx, order_id).await
 }

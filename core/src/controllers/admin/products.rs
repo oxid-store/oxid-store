@@ -21,11 +21,11 @@ async fn list(
 }
 
 async fn create(
-    _admin: AuthAdmin,
+    admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Json(input): Json<CreateProductInput>,
 ) -> Result<Response> {
-    let product = catalog::create_product(&ctx, input).await?;
+    let product = catalog::create_product(&ctx, input, &admin.audit_actor()).await?;
     format::json(product)
 }
 
@@ -39,50 +39,51 @@ async fn get_one(
 }
 
 async fn update(
-    _admin: AuthAdmin,
+    admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
     Json(input): Json<UpdateProductInput>,
 ) -> Result<Response> {
-    let product = catalog::update_product(&ctx, id, input).await?;
+    let product = catalog::update_product(&ctx, id, input, &admin.audit_actor()).await?;
     format::json(product)
 }
 
 async fn remove(
-    _admin: AuthAdmin,
+    admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
 ) -> Result<Response> {
-    catalog::delete_product(&ctx, id).await?;
+    catalog::delete_product(&ctx, id, &admin.audit_actor()).await?;
     format::empty()
 }
 
 async fn create_variant(
-    _admin: AuthAdmin,
+    admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
     Json(input): Json<CreateVariantInput>,
 ) -> Result<Response> {
-    let variant = catalog::create_variant(&ctx, id, input).await?;
+    let variant = catalog::create_variant(&ctx, id, input, &admin.audit_actor()).await?;
     format::json(variant)
 }
 
 async fn update_variant(
-    _admin: AuthAdmin,
+    admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path((id, variant_id)): Path<(Uuid, Uuid)>,
     Json(input): Json<UpdateVariantInput>,
 ) -> Result<Response> {
-    let variant = catalog::update_variant(&ctx, id, variant_id, input).await?;
+    let variant =
+        catalog::update_variant(&ctx, id, variant_id, input, &admin.audit_actor()).await?;
     format::json(variant)
 }
 
 async fn delete_variant(
-    _admin: AuthAdmin,
+    admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path((id, variant_id)): Path<(Uuid, Uuid)>,
 ) -> Result<Response> {
-    catalog::delete_variant(&ctx, id, variant_id).await?;
+    catalog::delete_variant(&ctx, id, variant_id, &admin.audit_actor()).await?;
     format::empty()
 }
 

@@ -325,6 +325,39 @@ export interface StorefrontThemeStatus {
   change: 'new' | 'update' | 'downgrade' | 'reinstall' | null
 }
 
+export interface AuditLogEntry {
+  id: string
+  actor_type: 'admin_user' | 'api_token' | 'customer' | 'system' | 'plugin' | string
+  actor_id: string | null
+  actor_label: string
+  action: string
+  entity_type: string
+  entity_id: string
+  changes: Record<string, unknown>
+  ip: string | null
+  created_at: string
+}
+
+export interface StockHistoryEntry {
+  id: string
+  variant_id: string
+  product_id: string | null
+  sku: string | null
+  reason: string
+  delta: number
+  reserved_delta: number
+  stock_before: number
+  stock_after: number
+  reserved_before: number
+  reserved_after: number
+  order_id: string | null
+  actor_type: string
+  actor_id: string | null
+  actor_label: string
+  ip: string | null
+  created_at: string
+}
+
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY)
 }

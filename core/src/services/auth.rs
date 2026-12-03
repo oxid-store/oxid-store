@@ -1,15 +1,18 @@
 use axum::{
     extract::{FromRef, FromRequestParts},
-    http::{header::AUTHORIZATION, request::Parts},
+    http::{header::AUTHORIZATION, request::Parts, StatusCode},
 };
 use chrono::Utc;
-use loco_rs::{auth::jwt::JWT, hash, prelude::*};
+use loco_rs::{auth::jwt::JWT, controller::ErrorDetail, hash, prelude::*};
 use sea_orm::Set;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
-use crate::models::users::{self, PublicUser};
+use crate::{
+    models::users::{self, PublicUser},
+    services::audit::{self, AuditActor},
+};
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct RegisterInput {
@@ -198,6 +201,13 @@ async fn extract_authenticated_user(parts: &Parts, ctx: &AppContext) -> Result<u
 #[derive(Clone, Debug)]
 pub struct AuthUser {
     pub user: users::Model,
+    pub ip: Option<String>,
+}
+
+impl AuthUser {
+    pub fn audit_actor(&self) -> AuditActor {
+        AuditActor::customer(&self.user, self.ip.clone())
+    }
 }
 
 impl<S> FromRequestParts<S> for AuthUser
@@ -213,7 +223,8 @@ where
     ) -> std::result::Result<Self, Self::Rejection> {
         let ctx = AppContext::from_ref(state);
         let user = extract_authenticated_user(parts, &ctx).await?;
-        Ok(Self { user })
+        let ip = audit::extract_ip(&parts.headers);
+        Ok(Self { user, ip })
     }
 }
 
@@ -221,6 +232,13 @@ where
 #[derive(Clone, Debug)]
 pub struct AuthAdmin {
     pub user: users::Model,
+    pub ip: Option<String>,
+}
+
+impl AuthAdmin {
+    pub fn audit_actor(&self) -> AuditActor {
+        AuditActor::admin(&self.user, self.ip.clone())
+    }
 }
 
 impl<S> FromRequestParts<S> for AuthAdmin
@@ -243,7 +261,41 @@ where
             ));
         }
 
-        Ok(Self { user })
+        let ip = audit::extract_ip(&parts.headers);
+        Ok(Self { user, ip })
+    }
+}
+
+/// Axum Extractor restrito exclusivamente ao papel `admin` (nega `operator` e `customer` com 403).
+#[derive(Clone, Debug)]
+pub struct AuthAdminOnly {
+    pub user: users::Model,
+    pub ip: Option<String>,
+}
+
+impl<S> FromRequestParts<S> for AuthAdminOnly
+where
+    AppContext: FromRef<S>,
+    S: Send + Sync,
+{
+    type Rejection = Error;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &S,
+    ) -> std::result::Result<Self, Self::Rejection> {
+        let ctx = AppContext::from_ref(state);
+        let user = extract_authenticated_user(parts, &ctx).await?;
+
+        if user.role != "admin" {
+            return Err(Error::CustomError(
+                StatusCode::FORBIDDEN,
+                ErrorDetail::new("forbidden", "admin role required"),
+            ));
+        }
+
+        let ip = audit::extract_ip(&parts.headers);
+        Ok(Self { user, ip })
     }
 }
 

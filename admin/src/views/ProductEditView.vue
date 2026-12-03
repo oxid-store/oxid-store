@@ -15,6 +15,7 @@ import { deleteOrArchiveProduct } from '../composables/useProductDelete'
 import FeedbackBar from '../components/FeedbackBar.vue'
 import MoneyInput from '../components/MoneyInput.vue'
 import MediaPickerModal from '../components/MediaPickerModal.vue'
+import EntityAuditHistory from '../components/EntityAuditHistory.vue'
 
 type Tab = 'general' | 'variants' | 'media'
 
@@ -40,6 +41,11 @@ const activeTab = ref<Tab>('general')
 const loading = ref(true)
 const saving = ref(false)
 const pickerTarget = ref<{ kind: 'product' } | { kind: 'variant'; variantId: string } | null>(null)
+const historyRef = ref<InstanceType<typeof EntityAuditHistory> | null>(null)
+
+const auditEntityIds = computed(() =>
+  product.value ? [product.value.id, ...product.value.variants.map((v) => v.id)] : [],
+)
 
 const form = reactive({
   title: '',
@@ -228,6 +234,7 @@ async function saveProduct() {
     })
     product.value = updated
     resetGeneral()
+    historyRef.value?.reload()
     showSuccess(t('pe.saved'))
   } catch (err) {
     showError(err)
@@ -264,6 +271,7 @@ async function saveVariant(variantId: string) {
       body: JSON.stringify({ ...variantPayload(v), compare_at_price_cents: v.compare ?? 0 }),
     })
     await refreshProduct([variantId])
+    historyRef.value?.reload()
     showSuccess(t('pe.skuSaved', { sku: v.sku }))
   } catch (err) {
     showError(err)
@@ -286,6 +294,7 @@ async function addVariant() {
     newVariant.title = ''
     newVariant.compare = null
     await refreshProduct()
+    historyRef.value?.reload()
     showSuccess(t('pe.skuCreated'))
   } catch (err) {
     showError(err)
@@ -300,6 +309,7 @@ async function deleteVariant(variantId: string) {
       method: 'DELETE',
     })
     await refreshProduct()
+    historyRef.value?.reload()
     showSuccess(t('pe.skuDeleted'))
   } catch (err) {
     showError(err)
@@ -767,6 +777,14 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
             </div>
           </article>
         </div>
+      </div>
+
+      <div style="margin-top: 24px">
+        <EntityAuditHistory
+          ref="historyRef"
+          :entity-ids="auditEntityIds"
+          :title="t('audit.productHistory')"
+        />
       </div>
     </div>
 

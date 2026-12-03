@@ -2,9 +2,16 @@ use chrono::Utc;
 use loco_rs::prelude::*;
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, Set};
 use serde::Deserialize;
+use serde_json::{json, Value};
 use uuid::Uuid;
 
-use crate::{models::collections, services::catalog};
+use crate::{
+    models::collections,
+    services::{
+        audit::{self, AuditActor},
+        catalog,
+    },
+};
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct CreateCollectionInput {
@@ -31,9 +38,19 @@ pub async fn list_collections(ctx: &AppContext) -> Result<Vec<collections::Model
     Ok(items)
 }
 
+fn collection_snapshot(c: &collections::Model) -> Value {
+    json!({
+        "name": c.name,
+        "slug": c.slug,
+        "description": c.description,
+        "position": c.position,
+    })
+}
+
 pub async fn create_collection(
     ctx: &AppContext,
     input: CreateCollectionInput,
+    actor: &AuditActor,
 ) -> Result<collections::Model> {
     let name = input.name.trim().to_string();
     if name.is_empty() {
@@ -70,6 +87,17 @@ pub async fn create_collection(
     .insert(&ctx.db)
     .await?;
 
+    let changes = audit::diff_objects(&json!({}), &collection_snapshot(&created));
+    audit::record(
+        &ctx.db,
+        actor,
+        "collection.create",
+        "collection",
+        created.id.to_string(),
+        changes,
+    )
+    .await?;
+
     Ok(created)
 }
 
@@ -77,12 +105,14 @@ pub async fn update_collection(
     ctx: &AppContext,
     id: Uuid,
     input: UpdateCollectionInput,
+    actor: &AuditActor,
 ) -> Result<collections::Model> {
     let existing = collections::Entity::find_by_id(id)
         .one(&ctx.db)
         .await?
         .ok_or_else(|| Error::NotFound)?;
 
+    let before_snap = collection_snapshot(&existing);
     let mut active: collections::ActiveModel = existing.into();
 
     if let Some(name) = input.name {
@@ -119,13 +149,45 @@ pub async fn update_collection(
 
     active.updated_at = Set(Utc::now().fixed_offset());
     let updated = active.update(&ctx.db).await?;
+
+    let diff = audit::diff_objects(&before_snap, &collection_snapshot(&updated));
+    if diff.as_object().is_some_and(|m| !m.is_empty()) {
+        audit::record(
+            &ctx.db,
+            actor,
+            "collection.update",
+            "collection",
+            id.to_string(),
+            diff,
+        )
+        .await?;
+    }
+
     Ok(updated)
 }
 
-pub async fn delete_collection(ctx: &AppContext, id: Uuid) -> Result<()> {
+pub async fn delete_collection(ctx: &AppContext, id: Uuid, actor: &AuditActor) -> Result<()> {
+    let existing = collections::Entity::find_by_id(id)
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::NotFound)?;
+    let before_snap = collection_snapshot(&existing);
+
     let res = collections::Entity::delete_by_id(id).exec(&ctx.db).await?;
     if res.rows_affected == 0 {
         return Err(Error::NotFound);
     }
+
+    let changes = audit::diff_objects(&before_snap, &json!({}));
+    audit::record(
+        &ctx.db,
+        actor,
+        "collection.delete",
+        "collection",
+        id.to_string(),
+        changes,
+    )
+    .await?;
+
     Ok(())
 }

@@ -29,7 +29,7 @@ features:
     link: /STOREFRONT_GUIDE
     linkText: Read Storefront Guide →
   - title: 03 · Plugin Author (Wasm .oxid)
-    details: Build sandboxed payment gateways, shipping calculators, or S3/R2/MinIO storage drivers in Rust, Go, or TypeScript using Extism — packaged as .oxid ZIPs with AES-256-GCM encrypted secrets.
+    details: Build sandboxed payment gateways, shipping calculators, address lookups, or S3/R2/MinIO storage drivers in Rust, Go, or TypeScript using Extism — packaged as .oxid ZIPs with AES-256-GCM encrypted secrets.
     link: /PLUGINS_GUIDE
     linkText: Read Plugins Guide →
   - title: 04 · Core Contributor (System Dev)

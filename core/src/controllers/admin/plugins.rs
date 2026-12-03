@@ -50,6 +50,23 @@ async fn upload(
     format::json(manager::install_plugin_package(&ctx, bytes).await?)
 }
 
+async fn detail(
+    _admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    Path(slug): Path<String>,
+) -> Result<Response> {
+    format::json(manager::get_plugin_detail(&ctx, &slug).await?)
+}
+
+async fn test(
+    _admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    Path(slug): Path<String>,
+    Json(input): Json<Value>,
+) -> Result<Response> {
+    format::json(manager::test_plugin(&ctx, &slug, input).await?)
+}
+
 async fn toggle(
     _admin: AuthAdmin,
     State(ctx): State<AppContext>,
@@ -87,5 +104,7 @@ pub fn routes() -> Routes {
         .add("/upload", post(upload))
         .add("/{slug}/toggle", patch(toggle))
         .add("/{slug}/config", put(update_config))
+        .add("/{slug}", get(detail))
         .add("/{slug}", delete(remove))
+        .add("/{slug}/test", post(test))
 }

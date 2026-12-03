@@ -30,7 +30,12 @@ pub struct PluginView {
     pub plugin_type: String,
     pub is_active: bool,
     pub manifest: PluginManifest,
+    /// Configuração com os segredos mascarados.
     pub config: Value,
+    /// Campos obrigatórios ainda vazios. O plugin não pode ser ativado enquanto houver algum.
+    pub missing_config: Vec<String>,
+    /// Só para `storage` e `address`, em que um único plugin ativo responde.
+    pub in_use: bool,
     pub created_at: chrono::DateTime<chrono::FixedOffset>,
     pub updated_at: chrono::DateTime<chrono::FixedOffset>,
 }
@@ -67,6 +72,8 @@ fn to_plugin_view(model: plugins_model::Model) -> Result<PluginView> {
     let manifest: PluginManifest = serde_json::from_value(model.manifest.clone())
         .map_err(|e| Error::string(&format!("corrupted plugin manifest in db: {e}")))?;
     let config = crypto::decrypt_config(&model.config_encrypted)?;
+    let missing_config = manifest.missing_required(&config);
+    let config = manifest.mask_secrets(config);
 
     Ok(PluginView {
         id: model.id,
@@ -77,6 +84,8 @@ fn to_plugin_view(model: plugins_model::Model) -> Result<PluginView> {
         is_active: model.is_active,
         manifest,
         config,
+        missing_config,
+        in_use: false,
         created_at: model.created_at,
         updated_at: model.updated_at,
     })
@@ -140,9 +149,14 @@ pub async fn inspect_plugin_package(ctx: &AppContext, zip_bytes: Vec<u8>) -> Res
         required_exports: required.iter().map(|s| (*s).to_string()).collect(),
         missing_exports,
         new_permissions: added_permissions(existing.as_ref(), &pkg.manifest),
-        will_deactivate: existing
-            .as_ref()
-            .is_some_and(|m| m.is_active && needs_reactivation(m, &pkg.manifest)),
+        will_deactivate: match existing.as_ref() {
+            Some(m) if m.is_active => {
+                let saved = crypto::decrypt_config(&m.config_encrypted)?;
+                needs_reactivation(m, &pkg.manifest)
+                    || !pkg.manifest.missing_required(&saved).is_empty()
+            }
+            _ => false,
+        },
         installed: existing.map(|m| InstalledSummary {
             version: m.version,
             plugin_type: m.plugin_type,
@@ -194,7 +208,9 @@ pub async fn install_plugin_package(ctx: &AppContext, zip_bytes: Vec<u8>) -> Res
         .await?;
 
     let saved = if let Some(model) = existing {
-        let deactivate = needs_reactivation(&model, &pkg.manifest);
+        let saved_config = crypto::decrypt_config(&model.config_encrypted)?;
+        let deactivate = needs_reactivation(&model, &pkg.manifest)
+            || !pkg.manifest.missing_required(&saved_config).is_empty();
         let mut active: plugins_model::ActiveModel = model.into();
         if deactivate {
             active.is_active = Set(false);
@@ -240,7 +256,132 @@ pub async fn list_plugins(ctx: &AppContext) -> Result<Vec<PluginView>> {
         .all(&ctx.db)
         .await?;
 
-    rows.into_iter().map(to_plugin_view).collect()
+    let mut views = rows
+        .into_iter()
+        .map(to_plugin_view)
+        .collect::<Result<Vec<_>>>()?;
+    mark_in_use(&mut views);
+    Ok(views)
+}
+
+/// Espelha a escolha de `resolve_active_storage_provider` e `lookup_address`:
+/// entre os ativos do tipo, vale o atualizado por último.
+fn mark_in_use(views: &mut [PluginView]) {
+    for kind in ["storage", "address"] {
+        let current = views
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| v.is_active && v.plugin_type == kind)
+            .max_by_key(|(_, v)| v.updated_at)
+            .map(|(i, _)| i);
+        if let Some(i) = current {
+            views[i].in_use = true;
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PluginDetail {
+    #[serde(flatten)]
+    pub plugin: PluginView,
+    pub wasm_size: usize,
+    pub sha256: String,
+    pub required_exports: Vec<String>,
+    pub missing_exports: Vec<String>,
+}
+
+async fn find_plugin(ctx: &AppContext, slug: &str) -> Result<plugins_model::Model> {
+    plugins_model::Entity::find()
+        .filter(plugins_model::Column::Slug.eq(slug))
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::NotFound)
+}
+
+pub async fn get_plugin_detail(ctx: &AppContext, slug: &str) -> Result<PluginDetail> {
+    let plugin = list_plugins(ctx)
+        .await?
+        .into_iter()
+        .find(|p| p.slug == slug)
+        .ok_or_else(|| Error::NotFound)?;
+    let wasm = tokio::fs::read(plugins_base_path(ctx).join(&plugin.slug).join("plugin.wasm"))
+        .await
+        .map_err(|e| Error::string(&format!("failed to read plugin.wasm: {e}")))?;
+    let wasm_size = wasm.len();
+    let sha256 = format!("{:x}", Sha256::digest(&wasm));
+    let required = required_exports(&plugin.plugin_type);
+    let missing_exports = wasm_host::missing_exports(wasm, required).await?;
+
+    Ok(PluginDetail {
+        plugin,
+        wasm_size,
+        sha256,
+        required_exports: required.iter().map(|s| (*s).to_string()).collect(),
+        missing_exports,
+    })
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PluginTestResult {
+    pub ok: bool,
+    pub function: String,
+    pub duration_ms: u128,
+    pub output: Option<Value>,
+    pub error: Option<String>,
+}
+
+/// Executa a função do plugin com a configuração salva, mesmo inativo.
+/// Só tipos de consulta: testar `payment` ou `storage` criaria cobranças ou objetos reais.
+pub async fn test_plugin(ctx: &AppContext, slug: &str, mut input: Value) -> Result<PluginTestResult> {
+    let model = find_plugin(ctx, slug).await?;
+    let function = match model.plugin_type.as_str() {
+        "address" => "lookup_address",
+        "shipping" => "calculate_rates",
+        other => {
+            return Err(Error::BadRequest(format!(
+                "plugins of type '{other}' cannot be tested from the Admin"
+            )))
+        }
+    };
+    let manifest: PluginManifest = serde_json::from_value(model.manifest.clone())
+        .map_err(|e| Error::string(&format!("invalid plugin manifest: {e}")))?;
+    let config = crypto::decrypt_config(&model.config_encrypted)?;
+    input
+        .as_object_mut()
+        .ok_or_else(|| Error::BadRequest("test input must be a JSON object".to_string()))?
+        .insert("config".to_string(), config);
+
+    let started = std::time::Instant::now();
+    let outcome = wasm_host::call_extism_json(
+        plugins_base_path(ctx).join(&model.slug).join("plugin.wasm"),
+        manifest.permissions,
+        function.to_string(),
+        input,
+    )
+    .await;
+    let duration_ms = started.elapsed().as_millis();
+    let (output, error) = match outcome {
+        Ok(value) => (Some(value), None),
+        Err(err) => (None, Some(err.to_string())),
+    };
+
+    Ok(PluginTestResult {
+        ok: error.is_none(),
+        function: function.to_string(),
+        duration_ms,
+        output,
+        error,
+    })
+}
+
+fn require_complete(missing: &[String]) -> Result<()> {
+    if missing.is_empty() {
+        return Ok(());
+    }
+    Err(Error::BadRequest(format!(
+        "fill the required settings first: {}",
+        missing.join(", ")
+    )))
 }
 
 pub async fn toggle_plugin(
@@ -253,6 +394,11 @@ pub async fn toggle_plugin(
         .one(&ctx.db)
         .await?
         .ok_or_else(|| Error::NotFound)?;
+
+    if is_active {
+        let view = to_plugin_view(model.clone())?;
+        require_complete(&view.missing_config)?;
+    }
 
     let mut active: plugins_model::ActiveModel = model.into();
     active.is_active = Set(is_active);
@@ -279,6 +425,13 @@ pub async fn update_plugin_config(
         .await?
         .ok_or_else(|| Error::NotFound)?;
 
+    let manifest: PluginManifest = serde_json::from_value(model.manifest.clone())
+        .map_err(|e| Error::string(&format!("invalid plugin manifest: {e}")))?;
+    let saved = crypto::decrypt_config(&model.config_encrypted)?;
+    let config = manifest.restore_secrets(config, &saved);
+    if model.is_active {
+        require_complete(&manifest.missing_required(&config))?;
+    }
     let encrypted = crypto::encrypt_config(&config)?;
 
     let mut active: plugins_model::ActiveModel = model.into();

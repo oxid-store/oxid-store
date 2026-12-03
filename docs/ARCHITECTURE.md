@@ -33,13 +33,15 @@ flowchart LR
 - **MCP & Automation:** Dedicated API tokens prefixed with `oxid_mcp_...`, stored in PostgreSQL strictly as **SHA-256** hashes with granular scopes (`catalog`, `orders`, `customers`, `discounts`, `plugins`).
 
 ### 4. WebAssembly Plugin Engine (`.oxid`)
-- Plugins are standard ZIP archives (`.oxid`) containing `manifest.json` + `plugin.wasm`.
+- Plugins are standard ZIP archives (`.oxid`) containing `manifest.json` + `plugin.wasm`, plus an optional `AGENTS.md`.
+- Packages are reviewed before install: required exports per type are validated, and updates that change type, add domains or leave required settings empty disable the plugin.
 - Executed inside an **Extism** sandbox with:
   - Explicit network allowlisting (`allowed_hosts`, normalized without ports).
   - Sensitive configuration values (API keys, S3 secrets) encrypted at rest in PostgreSQL using **AES-256-GCM** (`PLUGIN_ENCRYPTION_KEY`).
 - Supported interfaces:
   - `PaymentProvider` (checkout + webhooks at `/api/v1/webhooks/plugins/{slug}`)
   - `ShippingProvider` (shipping rate quotes)
+  - Address lookup (`address` plugins behind `GET /api/v1/storefront/address/{zip}`)
   - `StorageProvider` (media upload/delete; native `local-storage` fallback or S3/R2/MinIO Wasm plugin)
 
 ### 5. GitHub Releases Updates

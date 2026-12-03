@@ -22,7 +22,7 @@ const BLOCKED_METADATA_HOSTS: [&str; 4] = [
 
 /// Executa uma função exportada em um módulo Wasm/Extism dentro de `spawn_blocking`
 /// com sandbox HTTP restrito aos domínios declarados em `permissions`.
-async fn call_extism_json(
+pub(crate) async fn call_extism_json(
     wasm_path: PathBuf,
     allowed_hosts: Vec<String>,
     function_name: String,

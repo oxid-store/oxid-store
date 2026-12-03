@@ -418,13 +418,13 @@ fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "get_store_settings",
             "catalog",
-            "Returns general store settings (store name, default currency, accepted currencies, default locale, country, timezone, and measurement units).",
+            "Returns general store settings (store name, default currency, accepted currencies, default locale, country, timezone, measurement units, and shipping origin postal code).",
             json!({ "type": "object", "properties": {} }),
         ),
         tool_def(
             "update_store_settings",
             "catalog",
-            "Updates general store settings (store name, support email, default locale, default currency, accepted currencies, country, timezone, and measurement units).",
+            "Updates general store settings (store name, support email, default locale, default currency, accepted currencies, country, timezone, measurement units, and shipping origin postal code).",
             json!({
                 "type": "object",
                 "properties": {
@@ -437,7 +437,8 @@ fn all_tools() -> Vec<(String, Value)> {
                     "country_code": { "type": "string", "description": "ISO-3166 alpha-2 code (e.g. US, BR, PT)" },
                     "timezone": { "type": "string", "description": "IANA timezone (e.g. UTC, America/Sao_Paulo)" },
                     "weight_unit": { "type": "string", "enum": ["g", "kg", "lb", "oz"] },
-                    "dimension_unit": { "type": "string", "enum": ["cm", "mm", "in"] }
+                    "dimension_unit": { "type": "string", "enum": ["cm", "mm", "in"] },
+                    "shipping_origin_zip": { "type": "string", "description": "Store dispatch postal code used by shipping plugins" }
                 }
             }),
         ),

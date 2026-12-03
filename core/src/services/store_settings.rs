@@ -20,6 +20,7 @@ pub struct StoreSettingsDto {
     pub timezone: String,
     pub weight_unit: String,
     pub dimension_unit: String,
+    pub shipping_origin_zip: Option<String>,
     pub updated_at: chrono::DateTime<chrono::FixedOffset>,
 }
 
@@ -35,6 +36,7 @@ pub struct UpdateStoreSettingsInput {
     pub timezone: Option<String>,
     pub weight_unit: Option<String>,
     pub dimension_unit: Option<String>,
+    pub shipping_origin_zip: Option<String>,
 }
 
 impl From<store_settings::Model> for StoreSettingsDto {
@@ -52,6 +54,7 @@ impl From<store_settings::Model> for StoreSettingsDto {
             timezone: m.timezone,
             weight_unit: m.weight_unit,
             dimension_unit: m.dimension_unit,
+            shipping_origin_zip: m.shipping_origin_zip,
             updated_at: m.updated_at,
         }
     }
@@ -78,6 +81,7 @@ async fn ensure_row(ctx: &AppContext) -> Result<store_settings::Model> {
         timezone: Set("America/Sao_Paulo".to_string()),
         weight_unit: Set("g".to_string()),
         dimension_unit: Set("cm".to_string()),
+        shipping_origin_zip: Set(None),
         updated_at: Set(now),
     }
     .insert(&ctx.db)
@@ -204,6 +208,24 @@ pub async fn update_settings(
             ));
         }
         active.dimension_unit = Set(u);
+    }
+
+    if let Some(origin_zip) = input.shipping_origin_zip {
+        let trimmed = origin_zip.trim().to_string();
+        if trimmed.is_empty() {
+            active.shipping_origin_zip = Set(None);
+        } else {
+            let valid = trimmed.len() <= 20
+                && trimmed
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == ' ');
+            if !valid {
+                return Err(Error::BadRequest(
+                    "invalid shipping_origin_zip".to_string(),
+                ));
+            }
+            active.shipping_origin_zip = Set(Some(trimmed));
+        }
     }
 
     active.updated_at = Set(Utc::now().fixed_offset());

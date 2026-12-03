@@ -310,6 +310,7 @@ export interface StoreSettings {
   timezone: string
   weight_unit: string
   dimension_unit: string
+  shipping_origin_zip: string | null
   updated_at: string
 }
 

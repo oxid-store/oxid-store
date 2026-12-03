@@ -19,7 +19,7 @@ use crate::{
         traits::{AddressLookup, PaymentProvider, ShippingItem, ShippingProvider, ShippingRate, StorageProvider},
         wasm_host::{self, ExtismPaymentProvider, ExtismShippingProvider, ExtismStorageProvider},
     },
-    services::{catalog, versioning},
+    services::{catalog, store_settings, versioning},
 };
 
 #[derive(Clone, Debug, Serialize)]
@@ -48,7 +48,8 @@ pub struct TogglePluginInput {
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct ShippingRatesInput {
-    pub origin_zip: String,
+    #[serde(default)]
+    pub origin_zip: Option<String>,
     pub dest_zip: String,
     pub items: Vec<ShippingItem>,
 }
@@ -612,17 +613,25 @@ pub async fn resolve_payment_provider(
     Ok((Box::new(provider), model.slug, config))
 }
 
-/// Executa todos os plugins ativos do tipo `shipping` via Extism/Wasm.
-pub async fn calculate_shipping_rates(
-    ctx: &AppContext,
-    input: ShippingRatesInput,
-) -> Result<Vec<PluginShippingQuote>> {
-    let active_shipping = plugins_model::Entity::find()
-        .filter(plugins_model::Column::PluginType.eq("shipping"))
-        .filter(plugins_model::Column::IsActive.eq(true))
-        .all(&ctx.db)
-        .await?;
+/// Prefere o CEP de origem configurado na loja; só cai para o enviado pelo cliente se não houver configuração.
+pub fn resolve_origin_zip(
+    store_origin_zip: Option<&str>,
+    client_origin_zip: Option<&str>,
+) -> Option<String> {
+    store_origin_zip
+        .map(str::trim)
+        .filter(|z| !z.is_empty())
+        .or_else(|| client_origin_zip.map(str::trim).filter(|z| !z.is_empty()))
+        .map(str::to_string)
+}
 
+async fn run_shipping_plugins(
+    ctx: &AppContext,
+    active_shipping: Vec<plugins_model::Model>,
+    origin_zip: &str,
+    dest_zip: &str,
+    items: Vec<ShippingItem>,
+) -> Result<Vec<PluginShippingQuote>> {
     let mut quotes = Vec::new();
     for model in active_shipping {
         let manifest: PluginManifest = serde_json::from_value(model.manifest.clone())
@@ -638,9 +647,9 @@ pub async fn calculate_shipping_rates(
 
         let rates = provider
             .calculate_rates(
-                input.origin_zip.clone(),
-                input.dest_zip.clone(),
-                input.items.clone(),
+                origin_zip.to_string(),
+                dest_zip.to_string(),
+                items.clone(),
                 config,
             )
             .await?;
@@ -653,6 +662,74 @@ pub async fn calculate_shipping_rates(
     }
 
     Ok(quotes)
+}
+
+/// Indica se existe ao menos um plugin de frete ativo.
+pub async fn has_active_shipping_plugins(ctx: &AppContext) -> Result<bool> {
+    let active = plugins_model::Entity::find()
+        .filter(plugins_model::Column::PluginType.eq("shipping"))
+        .filter(plugins_model::Column::IsActive.eq(true))
+        .one(&ctx.db)
+        .await?;
+    Ok(active.is_some())
+}
+
+/// Executa todos os plugins ativos do tipo `shipping` via Extism/Wasm.
+/// Prefere o CEP de origem configurado em `store_settings` sobre o `origin_zip` enviado pelo cliente.
+pub async fn calculate_shipping_rates(
+    ctx: &AppContext,
+    input: ShippingRatesInput,
+) -> Result<Vec<PluginShippingQuote>> {
+    let active_shipping = plugins_model::Entity::find()
+        .filter(plugins_model::Column::PluginType.eq("shipping"))
+        .filter(plugins_model::Column::IsActive.eq(true))
+        .all(&ctx.db)
+        .await?;
+
+    if active_shipping.is_empty() {
+        return Ok(vec![]);
+    }
+
+    let settings = store_settings::get_settings(ctx).await?;
+    let origin_zip = resolve_origin_zip(
+        settings.shipping_origin_zip.as_deref(),
+        input.origin_zip.as_deref(),
+    )
+    .ok_or_else(|| {
+        Error::BadRequest("shipping origin postal code is not configured".to_string())
+    })?;
+
+    run_shipping_plugins(ctx, active_shipping, &origin_zip, &input.dest_zip, input.items).await
+}
+
+/// Recalcula cotações de frete no checkout usando exclusivamente o CEP de origem salvo na loja.
+pub async fn calculate_shipping_rates_for_checkout(
+    ctx: &AppContext,
+    dest_zip: &str,
+    items: Vec<ShippingItem>,
+) -> Result<(bool, Vec<PluginShippingQuote>)> {
+    let active_shipping = plugins_model::Entity::find()
+        .filter(plugins_model::Column::PluginType.eq("shipping"))
+        .filter(plugins_model::Column::IsActive.eq(true))
+        .all(&ctx.db)
+        .await?;
+
+    if active_shipping.is_empty() {
+        return Ok((false, vec![]));
+    }
+
+    let settings = store_settings::get_settings(ctx).await?;
+    let origin_zip = settings
+        .shipping_origin_zip
+        .as_deref()
+        .map(str::trim)
+        .filter(|z| !z.is_empty())
+        .ok_or_else(|| {
+            Error::BadRequest("store shipping_origin_zip is not configured".to_string())
+        })?;
+
+    let quotes = run_shipping_plugins(ctx, active_shipping, origin_zip, dest_zip, items).await?;
+    Ok((true, quotes))
 }
 
 /// Busca um endereço no plugin `address` ativo mais recente.

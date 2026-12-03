@@ -398,17 +398,7 @@ async function copyPix() {
               />
             </div>
 
-            <div>
-              <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Destinatário</label>
-              <input v-model="address.recipient_name" required maxlength="150" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900" />
-            </div>
-
-            <div>
-              <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Telefone</label>
-              <input v-model="address.phone" type="tel" maxlength="32" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900" />
-            </div>
-
-            <div>
+            <div class="sm:col-span-2">
               <div class="flex items-center justify-between mb-1.5">
                 <label class="block text-xs font-mono uppercase text-stone-500">CEP</label>
                 <span v-if="lookingUpZip" class="text-[11px] font-mono text-stone-400">Buscando...</span>
@@ -423,16 +413,6 @@ async function copyPix() {
               />
             </div>
 
-            <div>
-              <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Número</label>
-              <input
-                v-model="address.number"
-                required
-                placeholder="1000"
-                class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900"
-              />
-            </div>
-
             <div class="sm:col-span-2">
               <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Rua / Avenida</label>
               <input
@@ -444,11 +424,21 @@ async function copyPix() {
             </div>
 
             <div>
+              <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Número</label>
+              <input
+                v-model="address.number"
+                required
+                placeholder="1000"
+                class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900"
+              />
+            </div>
+
+            <div>
               <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Complemento</label>
               <input v-model="address.complement" maxlength="120" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900" />
             </div>
 
-            <div>
+            <div class="sm:col-span-2">
               <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Bairro</label>
               <input
                 v-model="address.neighborhood"
@@ -475,6 +465,16 @@ async function copyPix() {
                 placeholder="SP"
                 class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900"
               />
+            </div>
+
+            <div>
+              <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Destinatário</label>
+              <input v-model="address.recipient_name" required maxlength="150" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Telefone</label>
+              <input v-model="address.phone" type="tel" maxlength="32" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900" />
             </div>
           </div>
 

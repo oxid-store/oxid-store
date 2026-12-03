@@ -62,20 +62,12 @@ async function submit() {
 <template>
   <form class="grid grid-cols-1 sm:grid-cols-6 gap-4" @submit.prevent="submit">
     <label class="sm:col-span-3">
-      <span class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Identificação</span>
-      <input v-model="form.label" maxlength="60" placeholder="Casa, Trabalho..." class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900" />
-    </label>
-    <label class="sm:col-span-3">
-      <span class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Destinatário</span>
-      <input v-model="form.recipient_name" required maxlength="150" autocomplete="name" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900" />
-    </label>
-    <label class="sm:col-span-3">
       <span class="block text-xs font-mono uppercase text-stone-500 mb-1.5">CEP {{ lookingUp ? '· buscando...' : '' }}</span>
       <input v-model="form.zip" required maxlength="20" autocomplete="postal-code" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900" @input="onZipInput" />
     </label>
     <label class="sm:col-span-3">
-      <span class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Telefone</span>
-      <input v-model="form.phone" type="tel" maxlength="32" autocomplete="tel" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900" />
+      <span class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Identificação</span>
+      <input v-model="form.label" maxlength="60" placeholder="Casa, Trabalho..." class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900" />
     </label>
     <label class="sm:col-span-4">
       <span class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Rua / Avenida</span>
@@ -100,6 +92,14 @@ async function submit() {
     <label class="sm:col-span-2">
       <span class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Estado</span>
       <input v-model="form.state" required maxlength="60" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900" />
+    </label>
+    <label class="sm:col-span-3">
+      <span class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Destinatário</span>
+      <input v-model="form.recipient_name" required maxlength="150" autocomplete="name" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900" />
+    </label>
+    <label class="sm:col-span-3">
+      <span class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Telefone</span>
+      <input v-model="form.phone" type="tel" maxlength="32" autocomplete="tel" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900" />
     </label>
 
     <label v-if="!address?.is_default" class="sm:col-span-6 flex items-center gap-2 text-sm text-stone-700">

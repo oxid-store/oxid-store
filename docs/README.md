@@ -13,6 +13,7 @@ Welcome to the **OxidStore** documentation hub. Every guide lives alongside the 
 
 ## Core References
 
+- [**Roadmap**](./ROADMAP.md) — Planned work: foundations, SEO and GEO, privacy, after-sales and integration plugins.
 - [**Core Architecture**](./ARCHITECTURE.md) — Single-binary design, ACID checkout, stock reservation reaper, AES-256-GCM plugin secrets, and GitHub Releases updater.
 - [**Security & Hardening Guide**](./SECURITY.md) — Storefront `.zip` protections, Wasm sandbox limits, webhook verification, MCP token security, and production checklist.
 - [**AI Administration (Native MCP)**](./AI_MCP_GUIDE.md) — Generating scoped `oxid_mcp_...` tokens and managing your store from Antigravity, Claude Code, or OpenCode.

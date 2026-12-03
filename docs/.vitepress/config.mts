@@ -46,6 +46,7 @@ export default defineConfig({
         items: [
           { text: 'Documentation Index', link: '/README' },
           { text: 'Core Architecture', link: '/ARCHITECTURE' },
+          { text: 'Roadmap', link: '/ROADMAP' },
           { text: 'Security & Hardening', link: '/SECURITY' },
         ],
       },

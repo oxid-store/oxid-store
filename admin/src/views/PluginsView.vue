@@ -2,17 +2,18 @@
 import { onMounted, reactive, ref } from 'vue'
 import { apiRequest, type PluginView } from '../lib/api'
 import { t } from '../lib/i18n'
+import { useFeedback } from '../composables/useFeedback'
+import FeedbackBar from '../components/FeedbackBar.vue'
 
 const plugins = ref<PluginView[]>([])
 const configDrafts = reactive<Record<string, Record<string, unknown>>>({})
 const loading = ref(true)
 const uploading = ref(false)
-const error = ref('')
-const feedback = ref('')
+const { error, feedback, showError, showSuccess, clear } = useFeedback()
 
 async function loadPlugins() {
   loading.value = true
-  error.value = ''
+  clear()
   try {
     const res = await apiRequest<PluginView[]>('/api/v1/admin/plugins')
     plugins.value = res
@@ -26,7 +27,7 @@ async function loadPlugins() {
       configDrafts[p.slug] = draft
     }
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    showError(err)
   } finally {
     loading.value = false
   }
@@ -38,8 +39,7 @@ async function uploadPackage(event: Event) {
   if (!file) return
 
   uploading.value = true
-  error.value = ''
-  feedback.value = ''
+  clear()
   const fd = new FormData()
   fd.append('file', file)
 
@@ -49,61 +49,60 @@ async function uploadPackage(event: Event) {
       body: fd,
     })
     input.value = ''
-    feedback.value = t('plugins.installed', {
+    showSuccess(t('plugins.installed', {
       name: installed.name,
       version: installed.version,
       slug: installed.slug,
-    })
+    }))
     await loadPlugins()
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    showError(err)
   } finally {
     uploading.value = false
   }
 }
 
 async function togglePlugin(plugin: PluginView) {
-  error.value = ''
-  feedback.value = ''
+  clear()
   try {
     await apiRequest(`/api/v1/admin/plugins/${plugin.slug}/toggle`, {
       method: 'PATCH',
       body: JSON.stringify({ is_active: !plugin.is_active }),
     })
-    feedback.value = !plugin.is_active
-      ? t('plugins.toggledOn', { name: plugin.name })
-      : t('plugins.toggledOff', { name: plugin.name })
+    showSuccess(
+      !plugin.is_active
+        ? t('plugins.toggledOn', { name: plugin.name })
+        : t('plugins.toggledOff', { name: plugin.name }),
+    )
     await loadPlugins()
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    showError(err)
   }
 }
 
 async function saveConfig(slug: string) {
-  error.value = ''
-  feedback.value = ''
+  clear()
   try {
     await apiRequest(`/api/v1/admin/plugins/${slug}/config`, {
       method: 'PUT',
       body: JSON.stringify(configDrafts[slug] || {}),
     })
-    feedback.value = t('plugins.configSaved', { slug })
+    showSuccess(t('plugins.configSaved', { slug }))
     await loadPlugins()
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    showError(err)
   }
 }
 
 async function removePlugin(plugin: PluginView) {
   if (!confirm(t('plugins.confirmRemove', { name: plugin.name }))) return
-  error.value = ''
-  feedback.value = ''
+  clear()
   try {
     await apiRequest(`/api/v1/admin/plugins/${plugin.slug}`, { method: 'DELETE' })
-    feedback.value = t('plugins.removed', { name: plugin.name })
+    showSuccess(t('plugins.removed', { name: plugin.name }))
     await loadPlugins()
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    showError(err)
   }
 }
 
@@ -118,26 +117,19 @@ onMounted(loadPlugins)
         <h1 class="display display--md">{{ t('plugins.title') }}</h1>
       </div>
 
-      <label class="btn btn--primary">
+      <label class="btn btn--primary btn--file">
         {{ uploading ? t('plugins.installing') : t('plugins.installBtn') }}
         <input
           type="file"
           accept=".zip,.oxid"
-          style="display: none"
+          class="sr-only"
           :disabled="uploading"
           @change="uploadPackage"
         />
       </label>
     </header>
 
-    <div v-if="error" class="toast">
-      <span class="toast__key">{{ t('common.error') }}</span>
-      <span>{{ error }}</span>
-    </div>
-    <div v-if="feedback" class="toast">
-      <span class="toast__key">WASM</span>
-      <span>{{ feedback }}</span>
-    </div>
+    <FeedbackBar :error="error" :feedback="feedback" />
 
     <section class="card">
       <div class="card__head">
@@ -151,7 +143,7 @@ onMounted(loadPlugins)
             {{ t('plugins.nativeDesc') }}
           </span>
         </div>
-        <span class="tag">BUILT-IN</span>
+        <span class="tag">{{ t('plugins.builtIn') }}</span>
       </div>
     </section>
 
@@ -181,7 +173,7 @@ onMounted(loadPlugins)
               class="toggle"
               role="switch"
               :aria-checked="plugin.is_active"
-              :aria-label="plugin.name"
+              :aria-label="`${plugin.name} · ${plugin.is_active ? t('common.active') : t('common.inactive')}`"
               @click="togglePlugin(plugin)"
             ></button>
             <button type="button" class="btn btn--ghost btn--sm" @click="removePlugin(plugin)">
@@ -218,7 +210,9 @@ onMounted(loadPlugins)
                   type="button"
                   class="toggle"
                   role="switch"
+                  :id="`${plugin.slug}-${field.key}`"
                   :aria-checked="Boolean(configDrafts[plugin.slug][field.key])"
+                  :aria-label="field.label"
                   @click="configDrafts[plugin.slug][field.key] = !configDrafts[plugin.slug][field.key]"
                 ></button>
                 <span class="muted" style="font-size: 14px">{{ field.description || t('plugins.enabled') }}</span>
@@ -252,6 +246,6 @@ onMounted(loadPlugins)
       </section>
     </template>
 
-    <div class="cross">+ + + + + + + + + + + +</div>
+    <div class="cross" aria-hidden="true">+ + + + + + + + + + + +</div>
   </div>
 </template>

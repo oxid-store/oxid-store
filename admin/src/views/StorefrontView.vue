@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { apiRequest, type StorefrontThemeStatus } from '../lib/api'
+import { formatDateTime, t } from '../lib/i18n'
+import { useFeedback } from '../composables/useFeedback'
+import FeedbackBar from '../components/FeedbackBar.vue'
 
 const status = ref<StorefrontThemeStatus | null>(null)
 const loading = ref(false)
 const uploading = ref(false)
 const resetting = ref(false)
 const selectedFile = ref<File | null>(null)
-const feedback = ref('')
-const error = ref('')
+const { error, feedback, showError, showSuccess, clear } = useFeedback()
 
 const apiBaseUrl = `${window.location.origin}/api/v1/storefront`
 
@@ -19,11 +21,6 @@ function formatBytes(bytes: number): string {
   return `${(bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1)} ${units[i]}`
 }
 
-function formatDate(iso: string | null): string {
-  if (!iso) return '—'
-  return new Date(iso).toLocaleString()
-}
-
 function onFileChange(event: Event) {
   const input = event.target as HTMLInputElement
   selectedFile.value = input.files?.[0] || null
@@ -31,11 +28,11 @@ function onFileChange(event: Event) {
 
 async function loadStatus() {
   loading.value = true
-  error.value = ''
+  clear()
   try {
     status.value = await apiRequest<StorefrontThemeStatus>('/api/v1/admin/storefront/theme')
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Failed to load storefront status'
+    showError(err instanceof Error ? err : t('sf.loadFail'))
   } finally {
     loading.value = false
   }
@@ -44,8 +41,7 @@ async function loadStatus() {
 async function uploadTheme() {
   if (!selectedFile.value) return
   uploading.value = true
-  error.value = ''
-  feedback.value = ''
+  clear()
   try {
     const form = new FormData()
     form.append('file', selectedFile.value)
@@ -54,28 +50,25 @@ async function uploadTheme() {
       body: form,
     })
     selectedFile.value = null
-    feedback.value = 'Custom storefront deployed! Changes are live at / immediately.'
+    showSuccess(t('sf.deployed'))
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Upload failed'
+    showError(err instanceof Error ? err : t('sf.uploadFail'))
   } finally {
     uploading.value = false
   }
 }
 
 async function resetToDefault() {
-  if (!confirm('Remove custom storefront files and revert to the built-in OxidStore storefront?')) {
-    return
-  }
+  if (!confirm(t('sf.confirmReset'))) return
   resetting.value = true
-  error.value = ''
-  feedback.value = ''
+  clear()
   try {
     status.value = await apiRequest<StorefrontThemeStatus>('/api/v1/admin/storefront/theme', {
       method: 'DELETE',
     })
-    feedback.value = 'Reverted to the built-in default storefront.'
+    showSuccess(t('sf.resetDone'))
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Failed to reset storefront'
+    showError(err instanceof Error ? err : t('sf.resetFail'))
   } finally {
     resetting.value = false
   }
@@ -88,69 +81,57 @@ onMounted(loadStatus)
   <div class="ob-page enter">
     <header class="ob-header">
       <div>
-        <div class="label" style="margin-bottom: 8px">08 / STOREFRONT &amp; HEADLESS</div>
-        <h1 class="display display--md">Storefront</h1>
+        <div class="label" style="margin-bottom: 8px">{{ t('sf.eyebrow') }}</div>
+        <h1 class="display display--md">{{ t('nav.storefront') }}</h1>
       </div>
       <div class="ob-row">
         <a href="/" target="_blank" rel="noopener noreferrer" class="btn btn--sm">
-          Open Storefront ↗
+          {{ t('sf.open') }}
         </a>
         <span class="label" lang="ja">店頭 · TENTŌ</span>
       </div>
     </header>
 
-    <div v-if="error" class="toast">
-      <span class="toast__key">ERR</span>
-      <span>{{ error }}</span>
-    </div>
-    <div v-if="feedback" class="toast">
-      <span class="toast__key">OK</span>
-      <span>{{ feedback }}</span>
-    </div>
+    <FeedbackBar :error="error" :feedback="feedback" />
 
     <div class="bento">
-      <!-- 01 · Active Storefront Status -->
       <section class="card col-5" style="display: grid; gap: 18px; align-content: start">
         <div class="card__head" style="margin-bottom: 0">
-          <span>ACTIVE STOREFRONT</span>
-          <span>01</span>
+          <span>{{ t('sf.activeCard') }}</span>
         </div>
 
         <div v-if="loading" class="loader"><i></i><i></i><i></i><i></i><i></i><i></i></div>
 
         <template v-else-if="status">
           <div class="ob-row" style="justify-content: space-between">
-            <span
-              class="tag"
-              :class="{ 'tag--primary': status.mode === 'custom' }"
-            >
-              {{ status.mode === 'custom' ? 'CUSTOM THEME (.ZIP)' : 'BUILT-IN DEFAULT' }}
+            <span class="tag" :class="{ 'tag--primary': status.mode === 'custom' }">
+              {{ status.mode === 'custom' ? t('sf.modeCustom') : t('sf.modeDefault') }}
             </span>
-            <span class="status status--on">LIVE AT /</span>
+            <span class="status status--on">{{ t('sf.liveAt') }}</span>
           </div>
 
           <ul class="list">
             <li>
-              <span class="muted">Mode</span>
+              <span class="muted">{{ t('sf.mode') }}</span>
               <span class="mono">{{ status.mode }}</span>
             </li>
             <li>
-              <span class="muted">Volume Path</span>
+              <span class="muted">{{ t('sf.volumePath') }}</span>
               <span class="mono" style="font-size: 12px">{{ status.path }}</span>
             </li>
             <li v-if="status.mode === 'custom'">
-              <span class="muted">Files</span>
+              <span class="muted">{{ t('sf.files') }}</span>
               <span class="mono">{{ status.files_count }} ({{ formatBytes(status.total_bytes) }})</span>
             </li>
             <li v-if="status.updated_at">
-              <span class="muted">Deployed At</span>
-              <span class="mono" style="font-size: 12px">{{ formatDate(status.updated_at) }}</span>
+              <span class="muted">{{ t('sf.deployedAt') }}</span>
+              <span class="mono" style="font-size: 12px">{{ formatDateTime(status.updated_at) }}</span>
             </li>
           </ul>
 
           <div class="ob-row" style="justify-content: space-between; padding-top: 6px">
             <a href="/" target="_blank" rel="noopener noreferrer" class="btn btn--sm">
-              Preview / ↗
+              {{ t('sf.preview') }}
             </a>
             <button
               v-if="status.mode === 'custom'"
@@ -159,29 +140,26 @@ onMounted(loadStatus)
               :disabled="resetting"
               @click="resetToDefault"
             >
-              {{ resetting ? 'Resetting...' : 'Reset to Default' }}
+              {{ resetting ? t('sf.resetting') : t('sf.reset') }}
             </button>
           </div>
         </template>
       </section>
 
-      <!-- 02 · Upload Custom Static Storefront (.zip) -->
       <section class="card col-7" style="display: grid; gap: 18px; align-content: start">
         <div class="card__head" style="margin-bottom: 0">
-          <span>DEPLOY STATIC STOREFRONT (.ZIP)</span>
-          <span>02</span>
+          <span>{{ t('sf.deployCard') }}</span>
         </div>
 
         <p class="muted" style="margin: 0; font-size: 14px; line-height: 1.65">
-          Built a custom storefront with <strong>Vue, React, Vite, Astro, or Svelte</strong>?
-          Run <code class="mono">npm run build</code>, zip your <code class="mono">dist/</code> folder (max 50 MB, must include <code class="mono">index.html</code>), and upload it here.
-          OxidStore serves it live at <code class="mono">/</code> immediately — zero restart, and core updates never overwrite it.
+          {{ t('sf.deployIntro') }}
         </p>
 
         <form style="display: grid; gap: 16px" @submit.prevent="uploadTheme">
           <div class="field-wrap">
-            <label class="label">Storefront Build Archive (.zip)</label>
+            <label class="label" for="sf-file">{{ t('sf.archiveLabel') }}</label>
             <input
+              id="sf-file"
               type="file"
               accept=".zip,application/zip"
               class="field"
@@ -193,46 +171,39 @@ onMounted(loadStatus)
 
           <div class="ob-row" style="justify-content: space-between">
             <span class="mono muted" style="font-size: 12px">
-              {{ selectedFile ? `${selectedFile.name} (${formatBytes(selectedFile.size)})` : 'Accepts root index.html or dist/index.html inside ZIP' }}
+              {{ selectedFile ? `${selectedFile.name} (${formatBytes(selectedFile.size)})` : t('sf.archiveHint') }}
             </span>
-            <button
-              type="submit"
-              class="btn btn--primary"
-              :disabled="!selectedFile || uploading"
-            >
-              {{ uploading ? 'Deploying...' : 'Upload & Go Live' }}
+            <button type="submit" class="btn btn--primary" :disabled="!selectedFile || uploading">
+              {{ uploading ? t('sf.deploying') : t('sf.upload') }}
             </button>
           </div>
         </form>
       </section>
 
-      <!-- 03 · External Headless Mode (Next.js / Nuxt / Vercel / Cloudflare) -->
       <section class="card col-12" style="display: grid; gap: 16px">
         <div class="card__head" style="margin-bottom: 0">
-          <span>EXTERNAL HEADLESS MODE (NEXT.JS · NUXT · MOBILE)</span>
-          <span>03</span>
+          <span>{{ t('sf.headlessCard') }}</span>
         </div>
 
         <p class="muted" style="margin: 0; font-size: 14px; line-height: 1.65">
-          Prefer SSR or hosting your frontend externally on <strong>Vercel, Cloudflare Pages, or Netlify</strong>?
-          Point your frontend directly to the public Headless API below — your database, checkout, plugins, and Admin stay untouched.
+          {{ t('sf.headlessIntro') }}
         </p>
 
         <ul class="list">
           <li>
-            <span class="muted">Public API Base URL</span>
+            <span class="muted">{{ t('sf.apiBase') }}</span>
             <span class="mono">{{ apiBaseUrl }}</span>
           </li>
           <li>
-            <span class="muted">Store Settings (Name, Currency, Locale)</span>
+            <span class="muted">{{ t('sf.rowSettings') }}</span>
             <span class="mono">GET /api/v1/storefront/settings</span>
           </li>
           <li>
-            <span class="muted">Catalog &amp; Collections</span>
+            <span class="muted">{{ t('sf.rowCatalog') }}</span>
             <span class="mono">GET /api/v1/storefront/products · /collections</span>
           </li>
           <li>
-            <span class="muted">Cart &amp; ACID Checkout</span>
+            <span class="muted">{{ t('sf.rowCart') }}</span>
             <span class="mono">POST /api/v1/storefront/carts · /checkout</span>
           </li>
         </ul>
@@ -244,7 +215,7 @@ onMounted(loadStatus)
             rel="noopener noreferrer"
             class="btn btn--sm"
           >
-            Read Headless Storefront Guide ↗
+            {{ t('sf.guide') }}
           </a>
         </div>
       </section>

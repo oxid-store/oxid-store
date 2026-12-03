@@ -1,3 +1,6 @@
+import { ref } from 'vue'
+import { t } from './i18n'
+
 const TOKEN_KEY = 'oxidstore_admin_token'
 
 export interface PublicUser {
@@ -250,17 +253,55 @@ export function getToken(): string | null {
 
 export function setToken(token: string) {
   localStorage.setItem(TOKEN_KEY, token)
+  void loadStoreFormat()
 }
 
 export function clearToken() {
   localStorage.removeItem(TOKEN_KEY)
 }
 
+// Store money format: loaded once from the admin settings, pt-BR/BRL until then.
+export const storeLocale = ref('pt-BR')
+export const storeCurrency = ref('BRL')
+
+export function applyStoreFormat(settings: Pick<StoreSettings, 'default_locale' | 'default_currency'>) {
+  if (settings.default_locale) storeLocale.value = settings.default_locale
+  if (settings.default_currency) storeCurrency.value = settings.default_currency
+}
+
+let storeFormatLoaded = false
+
+export async function loadStoreFormat(force = false): Promise<void> {
+  if ((storeFormatLoaded && !force) || !getToken()) return
+  storeFormatLoaded = true
+  try {
+    applyStoreFormat(await apiRequest<StoreSettings>('/api/v1/admin/settings'))
+  } catch {
+    storeFormatLoaded = false
+  }
+}
+
+export function currencySymbol(): string {
+  try {
+    const parts = new Intl.NumberFormat(storeLocale.value, {
+      style: 'currency',
+      currency: storeCurrency.value,
+    }).formatToParts(0)
+    return parts.find((p) => p.type === 'currency')?.value ?? storeCurrency.value
+  } catch {
+    return storeCurrency.value
+  }
+}
+
 export function formatCents(cents: number): string {
-  return (cents / 100).toLocaleString('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  })
+  try {
+    return (cents / 100).toLocaleString(storeLocale.value, {
+      style: 'currency',
+      currency: storeCurrency.value,
+    })
+  } catch {
+    return (cents / 100).toFixed(2)
+  }
 }
 
 export async function apiRequest<T>(
@@ -286,11 +327,13 @@ export async function apiRequest<T>(
     if (!window.location.pathname.endsWith('/login')) {
       window.location.href = '/admin/login'
     }
-    throw new Error('Sessão expirada ou credenciais inválidas.')
+    throw new Error(
+      window.location.pathname.endsWith('/login') ? t('login.invalid') : t('api.sessionExpired'),
+    )
   }
 
   if (!res.ok) {
-    let msg = `Erro HTTP ${res.status}`
+    let msg = t('api.httpError', { status: res.status })
     try {
       const err = await res.json()
       msg = err.description || err.error || msg
@@ -307,3 +350,5 @@ export async function apiRequest<T>(
   const text = await res.text()
   return (text ? JSON.parse(text) : undefined) as T
 }
+
+if (getToken()) void loadStoreFormat()

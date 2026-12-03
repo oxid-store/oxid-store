@@ -16,6 +16,11 @@ async fn list(
     format::json(orders)
 }
 
+async fn counts(_admin: AuthAdmin, State(ctx): State<AppContext>) -> Result<Response> {
+    let counts = checkout::order_status_counts(&ctx).await?;
+    format::json(counts)
+}
+
 async fn get_one(
     _admin: AuthAdmin,
     State(ctx): State<AppContext>,
@@ -45,6 +50,7 @@ pub fn routes() -> Routes {
         .prefix("/api/v1/admin")
         .add("/dashboard", get(dashboard))
         .add("/orders", get(list))
+        .add("/orders/counts", get(counts))
         .add("/orders/{id}", get(get_one))
         .add("/orders/{id}/status", patch(update_status))
 }

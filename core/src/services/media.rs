@@ -2,7 +2,10 @@ use std::path::Path;
 
 use chrono::Utc;
 use loco_rs::prelude::*;
-use sea_orm::{EntityTrait, PaginatorTrait, QueryOrder, Set};
+use sea_orm::{
+    sea_query::{Expr, Func},
+    EntityTrait, Order, PaginatorTrait, QueryFilter, QueryOrder, Set,
+};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -14,6 +17,12 @@ const ALLOWED_IMAGE_EXTS: [&str; 6] = ["jpg", "jpeg", "png", "webp", "gif", "avi
 pub struct ListMediaFilter {
     pub page: Option<u64>,
     pub per_page: Option<u64>,
+    /// Busca parcial (sem diferenciar maiúsculas) no nome do arquivo.
+    pub search: Option<String>,
+    /// created_at (padrão), size_bytes, filename.
+    pub sort: Option<String>,
+    /// `asc` ou `desc` (padrão `desc`).
+    pub order: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -42,7 +51,34 @@ pub async fn list_media(ctx: &AppContext, filter: ListMediaFilter) -> Result<Pag
 
     let (_provider, active_provider, _cfg) = manager::resolve_active_storage_provider(ctx).await?;
 
-    let query = media_assets::Entity::find().order_by_desc(media_assets::Column::CreatedAt);
+    let mut query = media_assets::Entity::find();
+
+    if let Some(term) = filter.search.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+        use sea_orm::ExprTrait;
+        let escaped = term
+            .to_lowercase()
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_");
+        query = query.filter(
+            Expr::expr(Func::lower(Expr::col(media_assets::Column::Filename)))
+                .like(format!("%{escaped}%")),
+        );
+    }
+
+    let direction = match filter.order.as_deref() {
+        Some("asc") => Order::Asc,
+        _ => Order::Desc,
+    };
+    query = match filter.sort.as_deref() {
+        Some("size_bytes") => query
+            .order_by(media_assets::Column::SizeBytes, direction)
+            .order_by_desc(media_assets::Column::CreatedAt),
+        Some("filename") => query
+            .order_by(media_assets::Column::Filename, direction)
+            .order_by_desc(media_assets::Column::CreatedAt),
+        _ => query.order_by(media_assets::Column::CreatedAt, direction),
+    };
     let paginator = query.paginate(&ctx.db, per_page);
     let total = paginator.num_items().await?;
     let items = paginator.fetch_page(page - 1).await?;

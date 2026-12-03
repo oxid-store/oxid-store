@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { apiRequest, type MediaAsset, type PaginatedMedia } from '../lib/api'
 import { t } from '../lib/i18n'
+import { useFeedback } from '../composables/useFeedback'
+import FeedbackBar from './FeedbackBar.vue'
 
 const emit = defineEmits<{
   (e: 'select', asset: MediaAsset): void
@@ -12,17 +14,17 @@ const items = ref<MediaAsset[]>([])
 const activeProvider = ref('local-storage')
 const loading = ref(true)
 const uploading = ref(false)
-const error = ref('')
+const { error, showError, clear } = useFeedback()
 
 async function loadMedia() {
   loading.value = true
-  error.value = ''
+  clear()
   try {
     const res = await apiRequest<PaginatedMedia>('/api/v1/admin/media?per_page=60')
     items.value = res.items
     activeProvider.value = res.active_provider
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    showError(err)
   } finally {
     loading.value = false
   }
@@ -34,7 +36,7 @@ async function uploadAndSelect(event: Event) {
   if (!file) return
 
   uploading.value = true
-  error.value = ''
+  clear()
   const fd = new FormData()
   fd.append('file', file)
 
@@ -47,18 +49,29 @@ async function uploadAndSelect(event: Event) {
     items.value = [created, ...items.value]
     emit('select', created)
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    showError(err)
   } finally {
     uploading.value = false
   }
 }
 
-onMounted(loadMedia)
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') emit('close')
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+  loadMedia()
+})
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
   <div
     class="overlay"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="media-picker-title"
     style="position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px"
     @click.self="emit('close')"
   >
@@ -68,22 +81,22 @@ onMounted(loadMedia)
     >
       <div class="card__head" style="margin-bottom: 0">
         <div class="ob-row">
-          <span>{{ t('media.pickerTitle') }}</span>
+          <span id="media-picker-title">{{ t('media.pickerTitle') }}</span>
           <span class="status status--on">{{ activeProvider }}</span>
         </div>
 
         <div class="ob-row">
-          <label class="btn btn--primary btn--sm">
+          <label class="btn btn--primary btn--sm btn--file">
             {{ uploading ? t('media.uploading') : t('media.uploadBtn') }}
             <input
               type="file"
               accept="image/*"
-              style="display: none"
+              class="sr-only"
               :disabled="uploading"
               @change="uploadAndSelect"
             />
           </label>
-          <button type="button" class="btn btn--ghost btn--sm" @click="emit('close')">
+          <button type="button" class="btn btn--ghost btn--sm" :aria-label="t('ax.close')" @click="emit('close')">
             {{ t('media.pickerClose') }}
           </button>
         </div>
@@ -91,10 +104,7 @@ onMounted(loadMedia)
 
       <p class="muted" style="margin: 0; font-size: 13px">{{ t('media.pickerHint') }}</p>
 
-      <div v-if="error" class="toast">
-        <span class="toast__key">{{ t('common.error') }}</span>
-        <span>{{ error }}</span>
-      </div>
+      <FeedbackBar :error="error" />
 
       <div v-if="loading" style="padding: 24px 0">
         <div class="loader"><i></i><i></i><i></i><i></i><i></i><i></i></div>

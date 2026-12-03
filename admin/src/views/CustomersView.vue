@@ -1,124 +1,174 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { apiRequest, formatCents, type CustomerSummary, type Paginated } from '../lib/api'
 import { formatDateTime, t } from '../lib/i18n'
+import type { SortOrder } from '../lib/orderStatus'
+import { useFeedback } from '../composables/useFeedback'
+import FeedbackBar from '../components/FeedbackBar.vue'
+import SortTh from '../components/SortTh.vue'
+import PagerBar from '../components/PagerBar.vue'
+
+const PER_PAGE = 25
 
 const customers = ref<CustomerSummary[]>([])
+const total = ref(0)
+const page = ref(1)
 const search = ref('')
+const sort = ref('created_at')
+const order = ref<SortOrder>('desc')
 const loading = ref(true)
-const error = ref('')
+const { error, feedback, showError, showSuccess, clear } = useFeedback()
+
+let seq = 0
+let debounce: ReturnType<typeof setTimeout> | null = null
 
 async function loadCustomers() {
+  const mine = ++seq
   loading.value = true
-  error.value = ''
   try {
-    const qs = search.value.trim()
-      ? `?search=${encodeURIComponent(search.value.trim())}&per_page=50`
-      : '?per_page=50'
-    const res = await apiRequest<Paginated<CustomerSummary>>(`/api/v1/admin/customers${qs}`)
+    const qs = new URLSearchParams({
+      per_page: String(PER_PAGE),
+      page: String(page.value),
+      sort: sort.value,
+      order: order.value,
+    })
+    if (search.value.trim()) qs.set('search', search.value.trim())
+    const res = await apiRequest<Paginated<CustomerSummary>>(`/api/v1/admin/customers?${qs}`)
+    if (mine !== seq) return
     customers.value = res.items
+    total.value = res.total
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    if (mine === seq) showError(err)
   } finally {
-    loading.value = false
+    if (mine === seq) loading.value = false
   }
 }
 
+function toggleSort(column: string) {
+  if (sort.value === column) {
+    order.value = order.value === 'asc' ? 'desc' : 'asc'
+  } else {
+    sort.value = column
+    order.value = column === 'name' || column === 'email' ? 'asc' : 'desc'
+  }
+  page.value = 1
+  loadCustomers()
+}
+
+function changePage(p: number) {
+  page.value = p
+  loadCustomers()
+}
+
+watch(search, () => {
+  if (debounce) clearTimeout(debounce)
+  debounce = setTimeout(() => {
+    page.value = 1
+    loadCustomers()
+  }, 300)
+})
+
 async function toggleActive(c: CustomerSummary) {
-  error.value = ''
+  clear()
   try {
     await apiRequest(`/api/v1/admin/customers/${c.id}/toggle`, {
       method: 'PATCH',
       body: JSON.stringify({ is_active: !c.is_active }),
     })
+    showSuccess(t(c.is_active ? 'customers.deactivated' : 'customers.activated', { name: c.name }))
     await loadCustomers()
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    showError(err)
   }
 }
 
 onMounted(loadCustomers)
+onBeforeUnmount(() => {
+  if (debounce) clearTimeout(debounce)
+})
 </script>
 
 <template>
   <div class="ob-page enter">
     <header class="ob-header">
       <div>
-        <div class="label" style="margin-bottom: 8px">06 / BASE DE CLIENTES</div>
+        <div class="label" style="margin-bottom: 8px">{{ t('customers.eyebrow') }}</div>
         <h1 class="display display--md">{{ t('nav.customers') }}</h1>
       </div>
+      <span class="label mono">{{ total }} {{ t('common.records') }}</span>
+    </header>
 
-      <form class="ob-row" @submit.prevent="loadCustomers">
+    <FeedbackBar :error="error" :feedback="feedback" />
+
+    <section class="card">
+      <div class="cus-tools">
         <input
           v-model="search"
           type="search"
-          placeholder="Buscar nome ou e-mail..."
           class="field"
-          style="width: 240px"
+          :placeholder="t('customers.search')"
+          :aria-label="t('customers.search')"
         />
-        <button type="submit" class="btn btn--primary">Buscar</button>
-      </form>
-    </header>
-
-    <div v-if="error" class="toast">
-      <span class="toast__key">{{ t('common.error') }}</span>
-      <span>{{ error }}</span>
-    </div>
-
-    <div v-if="loading" class="card">
-      <div class="loader"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-    </div>
-
-    <section v-else-if="customers.length === 0" class="card ob-ma">
-      <span class="label">NENHUM CLIENTE ENCONTRADO</span>
-    </section>
-
-    <section v-else class="card">
-      <div class="card__head">
-        <span>CLIENTES CADASTRADOS</span>
-        <span>{{ customers.length }} {{ t('common.records') }}</span>
       </div>
 
-      <table class="table">
-        <thead>
-          <tr>
-            <th>Nome</th>
-            <th>E-mail</th>
-            <th class="num">Pedidos</th>
-            <th class="num">Total Gasto</th>
-            <th>Cadastro</th>
-            <th>Ativo</th>
-            <th class="num">Perfil</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="c in customers" :key="c.id">
-            <td>
-              <router-link :to="`/customers/${c.id}`" style="color: var(--color-white); text-decoration: none">
-                {{ c.name }}
-              </router-link>
-            </td>
-            <td class="mono muted" style="font-size: 13px">{{ c.email }}</td>
-            <td class="num">{{ c.orders_count }}</td>
-            <td class="num">{{ formatCents(c.total_spent_cents) }}</td>
-            <td class="mono muted" style="font-size: 12px">{{ formatDateTime(c.created_at) }}</td>
-            <td>
-              <button
-                type="button"
-                class="toggle"
-                role="switch"
-                :aria-checked="c.is_active"
-                @click="toggleActive(c)"
-              ></button>
-            </td>
-            <td class="num">
-              <router-link :to="`/customers/${c.id}`" class="btn btn--sm">Ver →</router-link>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </section>
+      <div v-if="loading && customers.length === 0" class="loader"><i></i><i></i><i></i><i></i><i></i><i></i></div>
 
-    <div class="cross">+ + + + + + + + + + + +</div>
+      <div v-else-if="customers.length === 0" class="ob-ma">
+        <span class="label">{{ t('customers.empty') }}</span>
+      </div>
+
+      <div v-else class="cus-scroll" :aria-busy="loading">
+        <table class="table">
+          <thead>
+            <tr>
+              <SortTh :label="t('customers.colName')" column="name" :sort="sort" :order="order" @sort="toggleSort" />
+              <SortTh :label="t('customers.colEmail')" column="email" :sort="sort" :order="order" @sort="toggleSort" />
+              <SortTh :label="t('customers.colOrders')" column="orders_count" :sort="sort" :order="order" num @sort="toggleSort" />
+              <SortTh :label="t('customers.colSpent')" column="total_spent_cents" :sort="sort" :order="order" num @sort="toggleSort" />
+              <SortTh :label="t('customers.colCreated')" column="created_at" :sort="sort" :order="order" @sort="toggleSort" />
+              <th>{{ t('common.active') }}</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="c in customers" :key="c.id">
+              <td>
+                <router-link :to="`/customers/${c.id}`" class="cus-link">{{ c.name }}</router-link>
+              </td>
+              <td class="mono muted cus-small">{{ c.email }}</td>
+              <td class="num">{{ c.orders_count }}</td>
+              <td class="num">{{ formatCents(c.total_spent_cents) }}</td>
+              <td class="mono muted cus-small">{{ formatDateTime(c.created_at) }}</td>
+              <td>
+                <button
+                  type="button"
+                  class="toggle"
+                  role="switch"
+                  :aria-checked="c.is_active"
+                  :aria-label="t('customers.toggleActive', { name: c.name })"
+                  @click="toggleActive(c)"
+                ></button>
+              </td>
+              <td class="num">
+                <router-link :to="`/customers/${c.id}`" class="btn btn--sm">{{ t('customers.view') }}</router-link>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <PagerBar :page="page" :per-page="PER_PAGE" :total="total" @update:page="changePage" />
+    </section>
   </div>
 </template>
+
+<style scoped>
+.cus-tools { margin-bottom: 12px; }
+.cus-tools .field { max-width: 320px; }
+.cus-scroll { overflow-x: auto; }
+.cus-link { color: var(--color-white); text-decoration: none; }
+.cus-link:hover { color: var(--color-primary); }
+.cus-small { font-size: 12px; }
+.table th.num, .table td.num { padding-right: 28px; white-space: nowrap; }
+@media (max-width: 640px) { .cus-tools .field { max-width: none; } }
+</style>

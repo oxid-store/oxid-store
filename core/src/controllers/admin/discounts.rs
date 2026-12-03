@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::services::{
     auth::AuthAdmin,
-    discounts::{self, CreateDiscountInput, ToggleDiscountInput},
+    discounts::{self, CreateDiscountInput, ToggleDiscountInput, UpdateDiscountInput},
 };
 
 async fn list(_admin: AuthAdmin, State(ctx): State<AppContext>) -> Result<Response> {
@@ -18,6 +18,16 @@ async fn create(
     Json(input): Json<CreateDiscountInput>,
 ) -> Result<Response> {
     let item = discounts::create_discount(&ctx, input).await?;
+    format::json(item)
+}
+
+async fn update(
+    _admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    Path(id): Path<Uuid>,
+    Json(input): Json<UpdateDiscountInput>,
+) -> Result<Response> {
+    let item = discounts::update_discount(&ctx, id, input).await?;
     format::json(item)
 }
 
@@ -46,5 +56,6 @@ pub fn routes() -> Routes {
         .add("/", get(list))
         .add("/", post(create))
         .add("/{id}/toggle", patch(toggle))
+        .add("/{id}", put(update))
         .add("/{id}", delete(remove))
 }

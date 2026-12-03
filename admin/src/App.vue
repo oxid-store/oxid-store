@@ -39,34 +39,34 @@ const navGroups = computed(() => [
   {
     key: 'overview',
     title: t('nav.group.overview'),
-    items: [{ to: '/', idx: '01', label: t('nav.dashboard') }],
+    items: [{ to: '/', label: t('nav.dashboard') }],
   },
   {
     key: 'catalog',
     title: t('nav.group.catalog'),
     items: [
-      { to: '/products', idx: '02', label: t('nav.products') },
-      { to: '/collections', idx: '03', label: t('nav.collections') },
-      { to: '/media', idx: '04', label: t('nav.media') },
+      { to: '/products', label: t('nav.products') },
+      { to: '/collections', label: t('nav.collections') },
+      { to: '/media', label: t('nav.media') },
     ],
   },
   {
     key: 'sales',
     title: t('nav.group.sales'),
     items: [
-      { to: '/orders', idx: '05', label: t('nav.orders') },
-      { to: '/customers', idx: '06', label: t('nav.customers') },
-      { to: '/discounts', idx: '07', label: t('nav.discounts') },
+      { to: '/orders', label: t('nav.orders') },
+      { to: '/customers', label: t('nav.customers') },
+      { to: '/discounts', label: t('nav.discounts') },
     ],
   },
   {
     key: 'system',
     title: t('nav.group.system'),
     items: [
-      { to: '/storefront', idx: '08', label: 'Storefront' },
-      { to: '/plugins', idx: '09', label: t('nav.plugins') },
-      { to: '/ai', idx: '10', label: t('nav.ai') },
-      { to: '/settings', idx: '11', label: t('nav.settings') },
+      { to: '/storefront', label: t('nav.storefront') },
+      { to: '/plugins', label: t('nav.plugins') },
+      { to: '/ai', label: t('nav.ai') },
+      { to: '/settings', label: t('nav.settings') },
     ],
   },
 ])
@@ -98,10 +98,12 @@ function logout() {
             <button
               type="button"
               class="ob-collapse-btn"
-              :title="railCollapsed ? 'Expandir menu' : 'Recolher menu'"
+              :title="railCollapsed ? t('nav.expand') : t('nav.collapse')"
+              :aria-label="railCollapsed ? t('nav.expand') : t('nav.collapse')"
+              :aria-expanded="!railCollapsed"
               @click="toggleRail"
             >
-              {{ railCollapsed ? '»' : '«' }}
+              <span aria-hidden="true">{{ railCollapsed ? '»' : '«' }}</span>
             </button>
           </div>
           <a
@@ -125,7 +127,7 @@ function logout() {
               @click="toggleGroup(group.key)"
             >
               <span>{{ group.title }}</span>
-              <span>{{ collapsedGroups[group.key] ? '[+]' : '[-]' }}</span>
+              <span aria-hidden="true">{{ collapsedGroups[group.key] ? '[+]' : '[-]' }}</span>
             </button>
 
             <template v-if="railCollapsed || !collapsedGroups[group.key]">
@@ -134,12 +136,13 @@ function logout() {
                 :key="item.to"
                 :to="item.to"
                 :title="item.label"
+                :aria-label="railCollapsed ? item.label : undefined"
                 class="ob-nav__item"
                 :class="{ 'ob-nav__item--active': isActive(item.to) }"
                 :style="railCollapsed ? 'justify-content: center; padding: 0' : ''"
               >
                 <span v-if="!railCollapsed">{{ item.label }}</span>
-                <span class="ob-nav__idx">{{ item.idx }}</span>
+                <span v-if="railCollapsed" class="ob-nav__idx" aria-hidden="true">{{ item.label.slice(0, 2) }}</span>
               </router-link>
             </template>
           </div>
@@ -147,7 +150,7 @@ function logout() {
       </div>
 
       <div v-if="!railCollapsed" class="ob-rail__foot">
-        <div class="ob-row" style="gap: 6px">
+        <div class="ob-row" style="gap: 6px" role="group" :aria-label="t('nav.language')">
           <button
             v-for="loc in AVAILABLE_LOCALES"
             :key="loc.code"
@@ -155,6 +158,9 @@ function logout() {
             class="tag"
             :class="{ 'tag--primary': currentLocale === loc.code }"
             style="cursor: pointer; background: transparent"
+            :aria-pressed="currentLocale === loc.code"
+            :aria-label="loc.label"
+            :lang="loc.code"
             @click="setLocale(loc.code)"
           >
             {{ loc.short }}

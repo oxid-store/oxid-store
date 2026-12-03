@@ -2,7 +2,9 @@ use std::collections::HashMap;
 
 use chrono::Utc;
 use loco_rs::prelude::*;
-use sea_orm::{ColumnTrait, Condition, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, Set};
+use sea_orm::{
+    ColumnTrait, Condition, EntityTrait, Order, PaginatorTrait, QueryFilter, QueryOrder, Set,
+};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -16,6 +18,10 @@ pub struct ListCustomersFilter {
     pub search: Option<String>,
     pub page: Option<u64>,
     pub per_page: Option<u64>,
+    /// name, email, created_at (padrão), orders_count, total_spent_cents.
+    pub sort: Option<String>,
+    /// `asc` ou `desc` (padrão `desc`).
+    pub order: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -61,9 +67,15 @@ pub async fn list_customers(
     let page = filter.page.unwrap_or(1).max(1);
     let per_page = filter.per_page.unwrap_or(25).clamp(1, 100);
 
-    let mut query = users::Entity::find()
-        .filter(users::Column::Role.eq("customer"))
-        .order_by_desc(users::Column::CreatedAt);
+    let direction = match filter.order.as_deref() {
+        Some("asc") => Order::Asc,
+        _ => Order::Desc,
+    };
+    let sort = filter.sort.as_deref().unwrap_or("created_at");
+    // Colunas agregadas (pedidos / total gasto) são ordenadas em memória.
+    let aggregate_sort = matches!(sort, "orders_count" | "total_spent_cents");
+
+    let mut query = users::Entity::find().filter(users::Column::Role.eq("customer"));
 
     if let Some(search) = filter.search {
         let term = search.trim();
@@ -77,9 +89,21 @@ pub async fn list_customers(
         }
     }
 
-    let paginator = query.paginate(&ctx.db, per_page);
-    let total = paginator.num_items().await?;
-    let rows = paginator.fetch_page(page - 1).await?;
+    query = match sort {
+        "name" => query.order_by(users::Column::Name, direction.clone()),
+        "email" => query.order_by(users::Column::Email, direction.clone()),
+        _ => query.order_by(users::Column::CreatedAt, direction.clone()),
+    };
+
+    let (rows, total) = if aggregate_sort {
+        let all = query.all(&ctx.db).await?;
+        let total = all.len() as u64;
+        (all, total)
+    } else {
+        let paginator = query.paginate(&ctx.db, per_page);
+        let total = paginator.num_items().await?;
+        (paginator.fetch_page(page - 1).await?, total)
+    };
 
     if rows.is_empty() {
         return Ok(PaginatedCustomers {
@@ -111,7 +135,7 @@ pub async fn list_customers(
         }
     }
 
-    let items = rows
+    let mut items: Vec<CustomerSummary> = rows
         .into_iter()
         .map(|u| {
             let (orders_count, total_spent_cents) = stats_map.get(&u.id).copied().unwrap_or((0, 0));
@@ -126,6 +150,20 @@ pub async fn list_customers(
             }
         })
         .collect();
+
+    if aggregate_sort {
+        let desc = matches!(direction, Order::Desc);
+        items.sort_by(|a, b| {
+            let ord = if sort == "orders_count" {
+                a.orders_count.cmp(&b.orders_count)
+            } else {
+                a.total_spent_cents.cmp(&b.total_spent_cents)
+            };
+            if desc { ord.reverse() } else { ord }
+        });
+        let start = ((page - 1) * per_page) as usize;
+        items = items.into_iter().skip(start).take(per_page as usize).collect();
+    }
 
     Ok(PaginatedCustomers {
         items,
@@ -149,6 +187,7 @@ pub async fn get_customer_detail(ctx: &AppContext, id: Uuid) -> Result<CustomerD
             status: None,
             page: Some(1),
             per_page: Some(50),
+            ..Default::default()
         },
     )
     .await?;

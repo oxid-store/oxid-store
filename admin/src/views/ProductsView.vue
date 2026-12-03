@@ -1,125 +1,125 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
-import { apiRequest, formatCents, type MediaAsset, type Paginated, type ProductDetail } from '../lib/api'
-import { t } from '../lib/i18n'
-import MediaPickerModal from '../components/MediaPickerModal.vue'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { apiRequest, formatCents, type Paginated, type ProductDetail } from '../lib/api'
+import { statusLabel, t } from '../lib/i18n'
+import { useFeedback } from '../composables/useFeedback'
+import { deleteOrArchiveProduct } from '../composables/useProductDelete'
+import FeedbackBar from '../components/FeedbackBar.vue'
 
+type Status = 'active' | 'draft' | 'archived'
+const TABS: (Status | 'all')[] = ['active', 'draft', 'archived', 'all']
+
+const router = useRouter()
 const products = ref<ProductDetail[]>([])
 const loading = ref(true)
-const error = ref('')
-const feedback = ref('')
-const pickerProductId = ref<string | null>(null)
+const { error, feedback, showError, showSuccess, clear } = useFeedback()
+const tab = ref<Status | 'all'>('active')
+const search = ref('')
 
-const newProduct = reactive({
-  title: '',
-  description: '',
-  status: 'active' as 'draft' | 'active' | 'archived',
+type SortKey = 'title' | 'price' | 'stock' | 'status'
+const sortKey = ref<SortKey>('title')
+const sortDir = ref<'asc' | 'desc'>('asc')
+
+function sortBy(key: SortKey) {
+  if (sortKey.value === key) sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
+  else {
+    sortKey.value = key
+    sortDir.value = 'asc'
+  }
+}
+
+function ariaSort(key: SortKey): 'ascending' | 'descending' | 'none' {
+  if (sortKey.value !== key) return 'none'
+  return sortDir.value === 'asc' ? 'ascending' : 'descending'
+}
+
+const newProduct = reactive({ title: '', status: 'active' as Status })
+
+const count = (status: Status | 'all') =>
+  status === 'all' ? products.value.length : products.value.filter((p) => p.status === status).length
+
+const rows = computed(() => {
+  const term = search.value.trim().toLowerCase()
+  return products.value
+    .filter((p) => tab.value === 'all' || p.status === tab.value)
+    .filter(
+      (p) =>
+        !term ||
+        [p.title, p.slug, ...p.variants.map((v) => v.sku)].some((text) => text.toLowerCase().includes(term)),
+    )
+    .map((p) => {
+      const prices = p.variants.map((v) => v.price_cents)
+      return {
+        product: p,
+        image: p.images[0]?.url || p.variants.find((v) => v.image_url)?.image_url,
+        price: prices.length ? Math.min(...prices) : null,
+        hasRange: new Set(prices).size > 1,
+        stock: p.variants.reduce((sum, v) => sum + v.available_stock, 0),
+      }
+    })
+    .sort((a, b) => {
+      const dir = sortDir.value === 'asc' ? 1 : -1
+      switch (sortKey.value) {
+        case 'price':
+          // Products without variants always sink to the bottom.
+          if (a.price === null || b.price === null) return a.price === b.price ? 0 : a.price === null ? 1 : -1
+          return (a.price - b.price) * dir
+        case 'stock':
+          return (a.stock - b.stock) * dir
+        case 'status':
+          return statusLabel(a.product.status).localeCompare(statusLabel(b.product.status)) * dir
+        default:
+          return a.product.title.localeCompare(b.product.title) * dir
+      }
+    })
 })
-
-const variantForms = reactive<Record<string, { sku: string; title: string; priceBrl: string; stock: number }>>({})
 
 async function loadProducts() {
   loading.value = true
-  error.value = ''
+  clear()
   try {
-    const res = await apiRequest<Paginated<ProductDetail>>('/api/v1/admin/products?per_page=50')
-    products.value = res.items
-    for (const p of res.items) {
-      if (!variantForms[p.id]) {
-        variantForms[p.id] = { sku: '', title: '', priceBrl: '99.90', stock: 10 }
-      }
+    const all: ProductDetail[] = []
+    for (let page = 1; ; page++) {
+      const res = await apiRequest<Paginated<ProductDetail>>(`/api/v1/admin/products?per_page=100&page=${page}`)
+      all.push(...res.items)
+      if (!res.items.length || all.length >= res.total) break
     }
+    products.value = all
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    showError(err)
   } finally {
     loading.value = false
   }
 }
 
 async function createProduct() {
-  error.value = ''
-  feedback.value = ''
+  clear()
   try {
-    await apiRequest('/api/v1/admin/products', {
+    const created = await apiRequest<ProductDetail>('/api/v1/admin/products', {
       method: 'POST',
-      body: JSON.stringify({
-        title: newProduct.title,
-        description: newProduct.description || null,
-        status: newProduct.status,
-      }),
+      body: JSON.stringify({ title: newProduct.title, status: newProduct.status }),
     })
-    newProduct.title = ''
-    newProduct.description = ''
-    feedback.value = t('prod.created')
-    await loadProducts()
+    // SKUs and photos are added on the edit screen.
+    router.push(`/products/${created.id}`)
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    showError(err)
   }
 }
 
-async function createVariant(productId: string) {
-  const form = variantForms[productId]
-  if (!form) return
-  error.value = ''
-  feedback.value = ''
-  const priceCents = Math.round(Number(form.priceBrl.replace(',', '.')) * 100)
+async function deleteProduct(product: ProductDetail) {
+  clear()
   try {
-    await apiRequest(`/api/v1/admin/products/${productId}/variants`, {
-      method: 'POST',
-      body: JSON.stringify({
-        sku: form.sku,
-        title: form.title,
-        price_cents: priceCents,
-        stock_quantity: Number(form.stock),
-      }),
-    })
-    form.sku = ''
-    form.title = ''
-    feedback.value = t('prod.skuAdded')
-    await loadProducts()
+    const result = await deleteOrArchiveProduct(product)
+    if (result.outcome === 'deleted') {
+      products.value = products.value.filter((p) => p.id !== product.id)
+      showSuccess(t('prod.deleted'))
+    } else if (result.outcome === 'archived' && result.product) {
+      products.value = products.value.map((p) => (p.id === product.id ? result.product! : p))
+      showSuccess(t('prod.archived'))
+    }
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
-  }
-}
-
-async function handleMediaSelected(asset: MediaAsset) {
-  const productId = pickerProductId.value
-  pickerProductId.value = null
-  if (!productId) return
-
-  error.value = ''
-  feedback.value = ''
-  try {
-    await apiRequest(`/api/v1/admin/products/${productId}/images/attach`, {
-      method: 'POST',
-      body: JSON.stringify({ media_id: asset.id }),
-    })
-    feedback.value = t('media.attached')
-    await loadProducts()
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
-  }
-}
-
-async function deleteImage(productId: string, imageId: string) {
-  error.value = ''
-  feedback.value = ''
-  try {
-    await apiRequest(`/api/v1/admin/products/${productId}/images/${imageId}`, { method: 'DELETE' })
-    await loadProducts()
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
-  }
-}
-
-async function deleteProduct(productId: string) {
-  if (!confirm(t('prod.confirmDelete'))) return
-  try {
-    await apiRequest(`/api/v1/admin/products/${productId}`, { method: 'DELETE' })
-    feedback.value = t('prod.deleted')
-    await loadProducts()
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    showError(err)
   }
 }
 
@@ -136,143 +136,106 @@ onMounted(loadProducts)
       <span class="label mono">{{ products.length }} {{ t('common.items') }}</span>
     </header>
 
-    <div v-if="error" class="toast">
-      <span class="toast__key">{{ t('common.error') }}</span>
-      <span>{{ error }}</span>
-    </div>
-    <div v-if="feedback" class="toast">
-      <span class="toast__key">{{ t('common.sync') }}</span>
-      <span>{{ feedback }}</span>
-    </div>
+    <FeedbackBar :error="error" :feedback="feedback" />
+
+    <form class="card prod-new" @submit.prevent="createProduct">
+      <input
+        v-model="newProduct.title"
+        required
+        class="field"
+        :placeholder="t('prod.placeholderTitle')"
+        :aria-label="t('prod.fieldTitle')"
+      />
+      <select v-model="newProduct.status" class="field" :aria-label="t('prod.fieldStatus')">
+        <option value="active">{{ statusLabel('active') }}</option>
+        <option value="draft">{{ statusLabel('draft') }}</option>
+        <option value="archived">{{ statusLabel('archived') }}</option>
+      </select>
+      <button type="submit" class="btn btn--primary">{{ t('prod.createBtn') }}</button>
+    </form>
 
     <section class="card">
-      <div class="card__head"><span>{{ t('prod.newCard') }}</span><span>01</span></div>
-      <form class="ob-grid-4" style="align-items: end" @submit.prevent="createProduct">
-        <div class="field-wrap" style="grid-column: span 2">
-          <label class="label" for="prod-title">{{ t('prod.fieldTitle') }}</label>
-          <input
-            id="prod-title"
-            v-model="newProduct.title"
-            required
-            :placeholder="t('prod.placeholderTitle')"
-            class="field"
-          />
+      <div class="prod-tools">
+        <div class="tabs" role="tablist">
+          <button v-for="s in TABS" :key="s" type="button" role="tab" class="tab" :aria-selected="tab === s" @click="tab = s">
+            {{ s === 'all' ? t('common.all') : statusLabel(s) }} ({{ count(s) }})
+          </button>
         </div>
+        <input v-model="search" type="search" class="field" :placeholder="t('prod.search')" :aria-label="t('prod.search')" />
+      </div>
 
-        <div class="field-wrap">
-          <label class="label" for="prod-status">{{ t('prod.fieldStatus') }}</label>
-          <select id="prod-status" v-model="newProduct.status" class="field">
-            <option value="active">active</option>
-            <option value="draft">draft</option>
-            <option value="archived">archived</option>
-          </select>
-        </div>
-
-        <button type="submit" class="btn btn--primary">{{ t('prod.createBtn') }}</button>
-      </form>
-    </section>
-
-    <div v-if="loading" class="card">
-      <div class="loader"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-    </div>
-
-    <template v-else>
-      <section v-for="(product, idx) in products" :key="product.id" class="card">
-        <div class="card__head">
-          <div class="ob-row">
-            <span class="mono">{{ String(idx + 1).padStart(2, '0') }}</span>
-            <span class="status" :class="{ 'status--on': product.status === 'active' }">
-              {{ product.status }}
-            </span>
-            <span class="tag">{{ product.slug }}</span>
-          </div>
-
-          <div class="ob-row">
-            <router-link :to="`/products/${product.id}`" class="btn btn--sm">
-              Editar →
-            </router-link>
-            <button type="button" class="btn btn--sm" @click="pickerProductId = product.id">
-              {{ t('prod.addImage') }}
-            </button>
-            <button type="button" class="btn btn--ghost btn--sm" @click="deleteProduct(product.id)">
-              {{ t('common.delete') }}
-            </button>
-          </div>
-        </div>
-
-        <h2 style="margin: 0 0 14px; font-size: 22px; font-weight: 500">{{ product.title }}</h2>
-
-        <div v-if="product.images.length > 0" class="ob-row" style="margin-bottom: 18px">
-          <div v-for="img in product.images" :key="img.id" style="position: relative; display: inline-block">
-            <img :src="img.url" alt="" class="ob-thumb" />
-            <button
-              type="button"
-              :title="t('common.delete')"
-              style="
-                position: absolute;
-                top: -6px;
-                right: -6px;
-                width: 20px;
-                height: 20px;
-                border: 1px solid var(--color-hairline-strong);
-                background: var(--color-canvas);
-                color: var(--color-white);
-                font: 11px var(--font-mono);
-                cursor: pointer;
-                display: grid;
-                place-items: center;
-              "
-              @click="deleteImage(product.id, img.id)"
-            >
-              ×
-            </button>
-          </div>
-        </div>
-
-        <table class="table" style="margin-bottom: 20px">
+      <div v-if="loading" class="loader"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <p v-else-if="!rows.length" class="muted">{{ t('prod.empty') }}</p>
+      <div v-else class="prod-scroll">
+        <table class="table">
           <thead>
             <tr>
-              <th>{{ t('prod.colSku') }}</th>
-              <th>{{ t('prod.colVariant') }}</th>
-              <th class="num">{{ t('prod.colPrice') }}</th>
-              <th class="num">{{ t('prod.colStock') }}</th>
+              <th style="width: 64px"><span class="sr-only">{{ t('prod.fieldTitle') }}</span></th>
+              <th :aria-sort="ariaSort('title')">
+                <button type="button" class="sort-btn" :aria-label="t('ax.sortBy', { col: t('prod.fieldTitle') })" @click="sortBy('title')">
+                  {{ t('prod.fieldTitle') }}<span class="sort-ind" aria-hidden="true">{{ sortKey === 'title' ? (sortDir === 'asc' ? '▲' : '▼') : '' }}</span>
+                </button>
+              </th>
+              <th class="num" :aria-sort="ariaSort('price')">
+                <button type="button" class="sort-btn" :aria-label="t('ax.sortBy', { col: t('prod.colPrice') })" @click="sortBy('price')">
+                  {{ t('prod.colPrice') }}<span class="sort-ind" aria-hidden="true">{{ sortKey === 'price' ? (sortDir === 'asc' ? '▲' : '▼') : '' }}</span>
+                </button>
+              </th>
+              <th class="num" :aria-sort="ariaSort('stock')">
+                <button type="button" class="sort-btn" :aria-label="t('ax.sortBy', { col: t('prod.colAvailable') })" @click="sortBy('stock')">
+                  {{ t('prod.colAvailable') }}<span class="sort-ind" aria-hidden="true">{{ sortKey === 'stock' ? (sortDir === 'asc' ? '▲' : '▼') : '' }}</span>
+                </button>
+              </th>
+              <th :aria-sort="ariaSort('status')">
+                <button type="button" class="sort-btn" :aria-label="t('ax.sortBy', { col: t('prod.fieldStatus') })" @click="sortBy('status')">
+                  {{ t('prod.fieldStatus') }}<span class="sort-ind" aria-hidden="true">{{ sortKey === 'status' ? (sortDir === 'asc' ? '▲' : '▼') : '' }}</span>
+                </button>
+              </th>
+              <th><span class="sr-only">{{ t('ax.actions') }}</span></th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="v in product.variants" :key="v.id">
-              <td class="mono">{{ v.sku }}</td>
-              <td>{{ v.title }}</td>
-              <td class="num">{{ formatCents(v.price_cents) }}</td>
-              <td class="num muted">
-                {{ v.stock_quantity }} ({{ v.available_stock }} / {{ v.reserved_quantity }})
+            <tr v-for="row in rows" :key="row.product.id">
+              <td>
+                <img v-if="row.image" :src="row.image" alt="" class="prod-thumb" loading="lazy" />
+                <span v-else class="prod-thumb"></span>
               </td>
-            </tr>
-            <tr v-if="product.variants.length === 0">
-              <td colspan="4" class="muted">{{ t('prod.noVariants') }}</td>
+              <td>
+                <router-link :to="`/products/${row.product.id}`" class="prod-name">{{ row.product.title }}</router-link>
+                <div class="muted mono prod-sub">{{ row.product.variants.length }} SKU · {{ row.product.slug }}</div>
+              </td>
+              <td class="num">
+                <template v-if="row.price !== null"><span v-if="row.hasRange" class="muted">{{ t('prod.from') }} </span>{{ formatCents(row.price) }}</template>
+                <span v-else class="muted">—</span>
+              </td>
+              <td class="num" :class="{ muted: !row.stock }">{{ row.stock }}</td>
+              <td>
+                <span class="status" :class="{ 'status--on': row.product.status === 'active' }">{{ statusLabel(row.product.status) }}</span>
+              </td>
+              <td>
+                <div class="prod-actions">
+                  <router-link :to="`/products/${row.product.id}`" class="btn btn--sm">{{ t('prod.edit') }}</router-link>
+                  <button type="button" class="btn btn--ghost btn--sm" @click="deleteProduct(row.product)">{{ t('common.delete') }}</button>
+                </div>
+              </td>
             </tr>
           </tbody>
         </table>
-
-        <form
-          v-if="variantForms[product.id]"
-          class="ob-grid-5"
-          @submit.prevent="createVariant(product.id)"
-        >
-          <input v-model="variantForms[product.id].sku" required :placeholder="t('prod.placeholderSku')" class="field" />
-          <input v-model="variantForms[product.id].title" required :placeholder="t('prod.placeholderVariant')" class="field" />
-          <input v-model="variantForms[product.id].priceBrl" required :placeholder="t('prod.placeholderPrice')" class="field" />
-          <input v-model.number="variantForms[product.id].stock" type="number" min="0" required :placeholder="t('prod.placeholderStock')" class="field" />
-          <button type="submit" class="btn">{{ t('prod.addSku') }}</button>
-        </form>
-      </section>
-    </template>
-
-    <div class="cross">+ + + + + + + + + + + +</div>
-
-    <MediaPickerModal
-      v-if="pickerProductId"
-      @select="handleMediaSelected"
-      @close="pickerProductId = null"
-    />
+      </div>
+    </section>
   </div>
 </template>
+
+<style scoped>
+.prod-new { display: grid; grid-template-columns: 1fr 180px auto; gap: 12px; }
+.prod-tools { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 12px; }
+.prod-tools .field { max-width: 320px; }
+.prod-scroll { overflow-x: auto; }
+.prod-thumb { display: block; width: 48px; height: 48px; object-fit: cover; background: var(--color-surface2); border: 1px solid var(--color-hairline); }
+.prod-name { color: var(--color-white); text-decoration: none; font-weight: 500; }
+.prod-name:hover { color: var(--color-primary); }
+.prod-sub { font-size: 12px; margin-top: 2px; }
+.prod-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.table th.num, .table td.num { padding-right: 28px; white-space: nowrap; }
+@media (max-width: 640px) { .prod-new { grid-template-columns: 1fr; } }
+</style>

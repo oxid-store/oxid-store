@@ -1,23 +1,31 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import {
   apiRequest,
+  applyStoreFormat,
   type PublicUser,
   type StoreSettings,
   type UpdateCheckResult,
 } from '../lib/api'
 import { ACCENT_PRESETS, applyPrimaryAccent, currentPrimaryHex, type AccentPreset } from '../lib/theme'
 import { AVAILABLE_LOCALES, currentLocale, setLocale, t } from '../lib/i18n'
+import { useFeedback } from '../composables/useFeedback'
+import FeedbackBar from '../components/FeedbackBar.vue'
 
-const CURRENCY_OPTIONS = [
-  { code: 'BRL', label: 'BRL · Real (R$)' },
-  { code: 'USD', label: 'USD · Dólar ($)' },
-  { code: 'EUR', label: 'EUR · Euro (€)' },
-  { code: 'GBP', label: 'GBP · Libra (£)' },
-  { code: 'JPY', label: 'JPY · Iene (¥)' },
-  { code: 'ARS', label: 'ARS · Peso AR' },
-  { code: 'MXN', label: 'MXN · Peso MX' },
-]
+const CURRENCY_CODES = ['BRL', 'USD', 'EUR', 'GBP', 'JPY', 'ARS', 'MXN']
+
+function currencyName(code: string): string {
+  try {
+    const name = new Intl.DisplayNames([currentLocale.value], { type: 'currency' }).of(code)
+    return `${code} · ${name ?? code}`
+  } catch {
+    return code
+  }
+}
+
+const CURRENCY_OPTIONS = computed(() =>
+  CURRENCY_CODES.map((code) => ({ code, label: currencyName(code) })),
+)
 
 const STORE_LOCALES = [
   { code: 'pt-BR', label: 'Português (Brasil)' },
@@ -41,14 +49,12 @@ const storeForm = reactive({
   dimension_unit: 'cm',
 })
 const savingStore = ref(false)
-const storeFeedback = ref('')
-const storeError = ref('')
+const store = useFeedback()
+const update = useFeedback()
 
 const updateInfo = ref<UpdateCheckResult | null>(null)
 const checkingUpdate = ref(false)
 const triggeringUpdate = ref(false)
-const updateMessage = ref('')
-const updateError = ref('')
 
 function pickAccent(preset: AccentPreset) {
   applyPrimaryAccent(preset.hex, preset.onHex)
@@ -85,14 +91,13 @@ async function loadStoreSettings() {
     storeForm.weight_unit = s.weight_unit
     storeForm.dimension_unit = s.dimension_unit
   } catch (err) {
-    storeError.value = err instanceof Error ? err.message : 'Erro ao carregar dados da loja'
+    store.showError(err instanceof Error ? err : t('set.storeLoadFail'))
   }
 }
 
 async function saveStoreSettings() {
   savingStore.value = true
-  storeFeedback.value = ''
-  storeError.value = ''
+  store.clear()
   try {
     const saved = await apiRequest<StoreSettings>('/api/v1/admin/settings', {
       method: 'PUT',
@@ -110,9 +115,10 @@ async function saveStoreSettings() {
       }),
     })
     storeForm.accepted_currencies = [...saved.accepted_currencies]
-    storeFeedback.value = 'Dados da loja salvos com sucesso.'
+    applyStoreFormat(saved)
+    store.showSuccess(t('set.storeSaved'))
   } catch (err) {
-    storeError.value = err instanceof Error ? err.message : 'Erro ao salvar dados da loja'
+    store.showError(err instanceof Error ? err : t('set.storeSaveFail'))
   } finally {
     savingStore.value = false
   }
@@ -120,27 +126,25 @@ async function saveStoreSettings() {
 
 async function checkUpdate() {
   checkingUpdate.value = true
-  updateError.value = ''
   try {
     updateInfo.value = await apiRequest<UpdateCheckResult>('/api/v1/admin/system/update-check')
   } catch (err) {
-    updateError.value = err instanceof Error ? err.message : 'Erro ao verificar atualizações'
+    update.showError(err instanceof Error ? err : t('set.updateCheckFail'))
   } finally {
     checkingUpdate.value = false
   }
 }
 
 async function triggerUpdate() {
-  if (!confirm('Iniciar atualização do OxidStore agora? O servidor reiniciará brevemente.')) return
+  if (!confirm(t('set.confirmUpdate'))) return
   triggeringUpdate.value = true
-  updateError.value = ''
-  updateMessage.value = ''
+  update.clear()
   try {
     const res = await apiRequest<{ triggered: boolean; message: string }>(
       '/api/v1/admin/system/update-trigger',
       { method: 'POST' },
     )
-    updateMessage.value = res.message
+    update.showSuccess(res.message)
     const poll = setInterval(async () => {
       try {
         const health = await fetch('/_health')
@@ -153,7 +157,7 @@ async function triggerUpdate() {
       }
     }, 3000)
   } catch (err) {
-    updateError.value = err instanceof Error ? err.message : 'Falha ao disparar atualização'
+    update.showError(err instanceof Error ? err : t('set.updateTriggerFail'))
     triggeringUpdate.value = false
   }
 }
@@ -179,35 +183,26 @@ onMounted(async () => {
     </header>
 
     <div class="bento">
-      <!-- 01 · Dados Gerais da Loja (Moedas, Idioma, Região & Unidades) -->
       <section class="card col-12" style="display: grid; gap: 18px">
         <div class="card__head" style="margin-bottom: 0">
-          <span>DADOS DA LOJA · MOEDAS, IDIOMA &amp; REGIÃO</span>
-          <span>01</span>
+          <span>{{ t('set.storeCard') }}</span>
         </div>
 
-        <div v-if="storeError" class="toast">
-          <span class="toast__key">{{ t('common.error') }}</span>
-          <span>{{ storeError }}</span>
-        </div>
-        <div v-if="storeFeedback" class="toast">
-          <span class="toast__key">OK</span>
-          <span>{{ storeFeedback }}</span>
-        </div>
+        <FeedbackBar :error="store.error.value" :feedback="store.feedback.value" />
 
         <form style="display: grid; gap: 18px" @submit.prevent="saveStoreSettings">
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px">
+          <div class="ob-grid-auto">
             <div class="field-wrap">
-              <label class="label">Nome da Loja</label>
-              <input v-model="storeForm.store_name" class="field" required />
+              <label class="label" for="set-name">{{ t('set.storeName') }}</label>
+              <input id="set-name" v-model="storeForm.store_name" class="field" required />
             </div>
             <div class="field-wrap">
-              <label class="label">E-mail de Suporte / Contato</label>
-              <input v-model="storeForm.support_email" type="email" class="field" placeholder="contato@sualoja.com" />
+              <label class="label" for="set-email">{{ t('set.supportEmail') }}</label>
+              <input id="set-email" v-model="storeForm.support_email" type="email" class="field" :placeholder="t('set.supportEmailPh')" />
             </div>
             <div class="field-wrap">
-              <label class="label">Idioma Principal da Loja</label>
-              <select v-model="storeForm.default_locale" class="field">
+              <label class="label" for="set-locale">{{ t('set.storeLocale') }}</label>
+              <select id="set-locale" v-model="storeForm.default_locale" class="field">
                 <option v-for="loc in STORE_LOCALES" :key="loc.code" :value="loc.code">
                   {{ loc.code }} · {{ loc.label }}
                 </option>
@@ -216,18 +211,19 @@ onMounted(async () => {
           </div>
 
           <div class="field-wrap">
-            <label class="label">Descrição Curta da Loja (SEO / Vitrine)</label>
+            <label class="label" for="set-desc">{{ t('set.storeDesc') }}</label>
             <input
+              id="set-desc"
               v-model="storeForm.store_description"
               class="field"
-              placeholder="Ex.: Loja oficial com envio para todo o Brasil."
+              :placeholder="t('set.storeDescPh')"
             />
           </div>
 
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px">
+          <div class="ob-grid-auto ob-grid-auto--sm">
             <div class="field-wrap">
-              <label class="label">Moeda Principal</label>
-              <select v-model="storeForm.default_currency" class="field" @change="onDefaultCurrencyChange">
+              <label class="label" for="set-currency">{{ t('set.currency') }}</label>
+              <select id="set-currency" v-model="storeForm.default_currency" class="field" @change="onDefaultCurrencyChange">
                 <option v-for="cur in CURRENCY_OPTIONS" :key="cur.code" :value="cur.code">
                   {{ cur.label }}
                 </option>
@@ -235,37 +231,32 @@ onMounted(async () => {
             </div>
 
             <div class="field-wrap">
-              <label class="label">País (ISO-2)</label>
-              <input v-model="storeForm.country_code" class="field mono" maxlength="2" placeholder="BR" />
+              <label class="label" for="set-country">{{ t('set.country') }}</label>
+              <input id="set-country" v-model="storeForm.country_code" class="field mono" maxlength="2" placeholder="BR" />
             </div>
 
             <div class="field-wrap">
-              <label class="label">Fuso Horário (IANA)</label>
-              <input v-model="storeForm.timezone" class="field mono" placeholder="America/Sao_Paulo" />
+              <label class="label" for="set-tz">{{ t('set.timezone') }}</label>
+              <input id="set-tz" v-model="storeForm.timezone" class="field mono" placeholder="America/Sao_Paulo" />
             </div>
 
             <div class="field-wrap">
-              <label class="label">Unidade de Peso</label>
-              <select v-model="storeForm.weight_unit" class="field">
-                <option value="g">Gramas (g)</option>
-                <option value="kg">Quilogramas (kg)</option>
-                <option value="lb">Libras (lb)</option>
-                <option value="oz">Onças (oz)</option>
+              <label class="label" for="set-weight">{{ t('set.weightUnit') }}</label>
+              <select id="set-weight" v-model="storeForm.weight_unit" class="field">
+                <option v-for="u in ['g', 'kg', 'lb', 'oz']" :key="u" :value="u">{{ t(`set.unit.${u}`) }}</option>
               </select>
             </div>
 
             <div class="field-wrap">
-              <label class="label">Unidade de Medida</label>
-              <select v-model="storeForm.dimension_unit" class="field">
-                <option value="cm">Centímetros (cm)</option>
-                <option value="mm">Milímetros (mm)</option>
-                <option value="in">Polegadas (in)</option>
+              <label class="label" for="set-dim">{{ t('set.dimUnit') }}</label>
+              <select id="set-dim" v-model="storeForm.dimension_unit" class="field">
+                <option v-for="u in ['cm', 'mm', 'in']" :key="u" :value="u">{{ t(`set.unit.${u}`) }}</option>
               </select>
             </div>
           </div>
 
-          <div class="field-wrap">
-            <label class="label">Moedas Aceitas na Loja (a moeda principal fica sempre ativa)</label>
+          <div class="field-wrap" role="group" aria-labelledby="set-accepted-label">
+            <span id="set-accepted-label" class="label">{{ t('set.acceptedCur') }}</span>
             <div class="ob-row" style="flex-wrap: wrap">
               <button
                 v-for="cur in CURRENCY_OPTIONS"
@@ -276,27 +267,28 @@ onMounted(async () => {
                   'btn--primary': storeForm.accepted_currencies.includes(cur.code),
                 }"
                 :disabled="cur.code === storeForm.default_currency"
+                :aria-pressed="storeForm.accepted_currencies.includes(cur.code)"
                 @click="toggleAcceptedCurrency(cur.code)"
               >
                 {{ cur.code }}
-                <span v-if="cur.code === storeForm.default_currency" style="opacity: 0.75">· padrão</span>
+                <span v-if="cur.code === storeForm.default_currency" style="opacity: 0.75">· {{ t('set.defaultTag') }}</span>
               </button>
             </div>
           </div>
 
           <div class="ob-row" style="justify-content: space-between; padding-top: 6px; border-top: 1px solid var(--color-hairline)">
             <span class="mono muted" style="font-size: 12px">
-              Exposto publicamente em GET /api/v1/storefront/settings
+              {{ t('set.exposed') }}
             </span>
             <button type="submit" class="btn btn--primary" :disabled="savingStore">
-              {{ savingStore ? 'Salvando...' : 'Salvar dados da loja' }}
+              {{ savingStore ? t('ax.saving') : t('set.saveStore') }}
             </button>
           </div>
         </form>
       </section>
 
       <section class="card col-6">
-        <div class="card__head"><span>{{ t('settings.sessionCard') }}</span><span>02</span></div>
+        <div class="card__head"><span>{{ t('settings.sessionCard') }}</span></div>
         <ul v-if="me" class="list">
           <li><span class="muted">{{ t('settings.name') }}</span><span>{{ me.name }}</span></li>
           <li><span class="muted">{{ t('settings.email') }}</span><span class="mono">{{ me.email }}</span></li>
@@ -305,7 +297,7 @@ onMounted(async () => {
       </section>
 
       <section class="card col-6">
-        <div class="card__head"><span>{{ t('settings.languageCard') }}</span><span>03</span></div>
+        <div class="card__head"><span>{{ t('settings.languageCard') }}</span></div>
         <p class="muted" style="margin: 0 0 18px; font-size: 14px">
           {{ t('settings.languageDesc') }}
         </p>
@@ -316,6 +308,7 @@ onMounted(async () => {
             type="button"
             class="btn btn--sm"
             :class="{ 'btn--primary': currentLocale === loc.code }"
+            :aria-pressed="currentLocale === loc.code"
             @click="setLocale(loc.code)"
           >
             {{ loc.short }} · {{ loc.label }}
@@ -324,7 +317,7 @@ onMounted(async () => {
       </section>
 
       <section class="card col-6">
-        <div class="card__head"><span>{{ t('settings.accentCard') }}</span><span>04</span></div>
+        <div class="card__head"><span>{{ t('settings.accentCard') }}</span></div>
         <p class="muted" style="margin: 0 0 18px; font-size: 14px">
           {{ t('settings.accentDesc') }}
         </p>
@@ -340,6 +333,7 @@ onMounted(async () => {
               outlineOffset: '3px',
             }"
             :aria-label="preset.name"
+            :aria-pressed="activeHex === preset.hex"
             :title="preset.name"
             @click="pickAccent(preset)"
           ></button>
@@ -348,7 +342,7 @@ onMounted(async () => {
       </section>
 
       <section class="card col-6">
-        <div class="card__head"><span>{{ t('settings.archCard') }}</span><span>05</span></div>
+        <div class="card__head"><span>{{ t('settings.archCard') }}</span></div>
         <ul class="list">
           <li><span class="muted">Core Engine</span><span class="mono">Rust · Loco.rs 1.4 · SeaORM 2.0</span></li>
           <li><span class="muted">Admin &amp; Store</span><span class="mono">Vue 3 · TypeScript · rust-embed</span></li>
@@ -356,37 +350,28 @@ onMounted(async () => {
         </ul>
       </section>
 
-      <!-- Atualizações via GitHub Releases + Sidecar Watchtower (opcional) -->
       <section class="card col-12" style="display: grid; gap: 16px">
         <div class="card__head" style="margin-bottom: 0">
-          <span>ATUALIZAÇÕES · GITHUB RELEASES</span>
-          <span>06</span>
+          <span>{{ t('set.updateCard') }}</span>
         </div>
 
-        <div v-if="updateError" class="toast">
-          <span class="toast__key">{{ t('common.error') }}</span>
-          <span>{{ updateError }}</span>
-        </div>
-        <div v-if="updateMessage" class="toast">
-          <span class="toast__key">UPDATE</span>
-          <span>{{ updateMessage }}</span>
-        </div>
+        <FeedbackBar :error="update.error.value" :feedback="update.feedback.value" />
 
         <div v-if="updateInfo" class="ob-row" style="justify-content: space-between">
           <div class="ob-row">
-            <span class="tag">ATUAL: v{{ updateInfo.current_version }}</span>
+            <span class="tag">{{ t('set.currentVersion', { version: updateInfo.current_version }) }}</span>
             <span
               v-if="updateInfo.latest_version"
               class="tag"
               :class="{ 'tag--primary': updateInfo.update_available }"
             >
-              ÚLTIMA: v{{ updateInfo.latest_version }}
+              {{ t('set.latestVersion', { version: updateInfo.latest_version }) }}
             </span>
             <span
               class="status"
               :class="{ 'status--on': updateInfo.update_available }"
             >
-              {{ updateInfo.update_available ? 'NOVA VERSÃO DISPONÍVEL' : 'ATUALIZADO' }}
+              {{ updateInfo.update_available ? t('set.newVersion') : t('set.upToDate') }}
             </span>
           </div>
 
@@ -398,10 +383,10 @@ onMounted(async () => {
               rel="noopener noreferrer"
               class="btn btn--sm"
             >
-              Release Notes ↗
+              {{ t('set.releaseNotes') }}
             </a>
             <button type="button" class="btn btn--sm" :disabled="checkingUpdate" @click="checkUpdate">
-              {{ checkingUpdate ? 'Verificando...' : 'Verificar agora' }}
+              {{ checkingUpdate ? t('set.checking') : t('set.checkNow') }}
             </button>
             <button
               v-if="updateInfo.can_auto_update"
@@ -410,7 +395,7 @@ onMounted(async () => {
               :disabled="triggeringUpdate"
               @click="triggerUpdate"
             >
-              {{ triggeringUpdate ? 'Atualizando...' : 'Atualizar agora' }}
+              {{ triggeringUpdate ? t('set.updating') : t('set.updateNow') }}
             </button>
           </div>
         </div>
@@ -424,7 +409,7 @@ onMounted(async () => {
           class="mono muted"
           style="font-size: 12px; padding: 12px 14px; background: var(--color-surface2); border: 1px solid var(--color-hairline); border-radius: var(--radius-control)"
         >
-          Update manual: docker compose pull &amp;&amp; docker compose up -d · Para habilitar o botão de 1 clique, suba com: docker compose --profile auto-update up -d e defina UPDATE_WEBHOOK_URL=http://updater:8080/v1/update no .env
+          {{ t('set.manualUpdate') }}
         </div>
       </section>
     </div>

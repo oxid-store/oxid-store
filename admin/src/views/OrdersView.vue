@@ -1,51 +1,118 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { apiRequest, formatCents, type OrderDetail, type Paginated } from '../lib/api'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { apiRequest, formatCents, type Paginated } from '../lib/api'
 import { formatDateTime, statusLabel, t } from '../lib/i18n'
+import { confirmStatusChange, orderCustomer, ORDER_STATUSES, type AdminOrder, type SortOrder } from '../lib/orderStatus'
+import { useFeedback } from '../composables/useFeedback'
+import FeedbackBar from '../components/FeedbackBar.vue'
+import SortTh from '../components/SortTh.vue'
+import PagerBar from '../components/PagerBar.vue'
 
-const orders = ref<OrderDetail[]>([])
+const PER_PAGE = 20
+
+const orders = ref<AdminOrder[]>([])
+const counts = ref<Record<string, number>>({})
+const total = ref(0)
+const page = ref(1)
 const statusFilter = ref('')
+const search = ref('')
+const sort = ref('created_at')
+const order = ref<SortOrder>('desc')
 const loading = ref(true)
-const error = ref('')
-const feedback = ref('')
+const { error, feedback, showError, showSuccess, clear } = useFeedback()
 
-const statuses = ['pending_payment', 'paid', 'processing', 'shipped', 'delivered', 'canceled']
+let seq = 0
+let debounce: ReturnType<typeof setTimeout> | null = null
 
 async function loadOrders() {
+  const mine = ++seq
   loading.value = true
-  error.value = ''
   try {
-    const qs = statusFilter.value ? `?status=${statusFilter.value}&per_page=50` : '?per_page=50'
-    const res = await apiRequest<Paginated<OrderDetail>>(`/api/v1/admin/orders${qs}`)
+    const qs = new URLSearchParams({
+      per_page: String(PER_PAGE),
+      page: String(page.value),
+      sort: sort.value,
+      order: order.value,
+    })
+    if (statusFilter.value) qs.set('status', statusFilter.value)
+    if (search.value.trim()) qs.set('search', search.value.trim())
+    const res = await apiRequest<Paginated<AdminOrder>>(`/api/v1/admin/orders?${qs}`)
+    if (mine !== seq) return
     orders.value = res.items
+    total.value = res.total
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    if (mine === seq) showError(err)
   } finally {
-    loading.value = false
+    if (mine === seq) loading.value = false
+  }
+}
+
+async function loadCounts() {
+  try {
+    counts.value = await apiRequest<Record<string, number>>('/api/v1/admin/orders/counts')
+  } catch {
+    // counts are decoration; the list still works without them
   }
 }
 
 function selectTab(status: string) {
   statusFilter.value = status
+  page.value = 1
   loadOrders()
 }
 
-async function changeStatus(orderId: string, status: string) {
-  error.value = ''
-  feedback.value = ''
+function toggleSort(column: string) {
+  if (sort.value === column) {
+    order.value = order.value === 'asc' ? 'desc' : 'asc'
+  } else {
+    sort.value = column
+    order.value = column === 'created_at' || column === 'total_cents' ? 'desc' : 'asc'
+  }
+  page.value = 1
+  loadOrders()
+}
+
+function changePage(p: number) {
+  page.value = p
+  loadOrders()
+}
+
+watch(search, () => {
+  if (debounce) clearTimeout(debounce)
+  debounce = setTimeout(() => {
+    page.value = 1
+    loadOrders()
+  }, 300)
+})
+
+async function changeStatus(row: AdminOrder, event: Event) {
+  const select = event.target as HTMLSelectElement
+  const status = select.value
+  if (!confirmStatusChange(row.status, status)) {
+    select.value = row.status
+    return
+  }
+  clear()
   try {
-    await apiRequest(`/api/v1/admin/orders/${orderId}/status`, {
+    await apiRequest(`/api/v1/admin/orders/${row.id}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status }),
     })
-    feedback.value = t('orders.statusUpdated', { status: statusLabel(status) })
-    await loadOrders()
+    showSuccess(t('orders.statusUpdated', { status: statusLabel(status) }))
+    await Promise.all([loadOrders(), loadCounts()])
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    select.value = row.status
+    showError(err)
   }
 }
 
-onMounted(loadOrders)
+onMounted(() => {
+  loadOrders()
+  loadCounts()
+})
+onBeforeUnmount(() => {
+  if (debounce) clearTimeout(debounce)
+})
 </script>
 
 <template>
@@ -55,94 +122,110 @@ onMounted(loadOrders)
         <div class="label" style="margin-bottom: 8px">{{ t('orders.eyebrow') }}</div>
         <h1 class="display display--md">{{ t('orders.title') }}</h1>
       </div>
-      <span class="label mono">{{ orders.length }} {{ t('common.records') }}</span>
+      <span class="label mono">{{ total }} {{ t('common.records') }}</span>
     </header>
 
-    <div class="tabs" role="tablist">
-      <button type="button" class="tab" :aria-selected="statusFilter === ''" @click="selectTab('')">
-        {{ t('common.all') }}
-      </button>
-      <button
-        v-for="s in statuses"
-        :key="s"
-        type="button"
-        class="tab"
-        :aria-selected="statusFilter === s"
-        @click="selectTab(s)"
-      >
-        {{ statusLabel(s) }}
-      </button>
-    </div>
+    <FeedbackBar :error="error" :feedback="feedback" />
 
-    <div v-if="error" class="toast">
-      <span class="toast__key">{{ t('common.error') }}</span>
-      <span>{{ error }}</span>
-    </div>
-    <div v-if="feedback" class="toast">
-      <span class="toast__key">{{ t('common.sync') }}</span>
-      <span>{{ feedback }}</span>
-    </div>
+    <section class="card">
+      <div class="ord-tools">
+        <div class="tabs" role="tablist">
+          <button type="button" role="tab" class="tab" :aria-selected="statusFilter === ''" @click="selectTab('')">
+            {{ t('common.all') }}<template v-if="counts.all !== undefined"> ({{ counts.all }})</template>
+          </button>
+          <button
+            v-for="s in ORDER_STATUSES"
+            :key="s"
+            type="button"
+            role="tab"
+            class="tab"
+            :aria-selected="statusFilter === s"
+            @click="selectTab(s)"
+          >
+            {{ statusLabel(s) }}<template v-if="counts[s] !== undefined"> ({{ counts[s] }})</template>
+          </button>
+        </div>
+        <input
+          v-model="search"
+          type="search"
+          class="field"
+          :placeholder="t('orders.search')"
+          :aria-label="t('orders.search')"
+        />
+      </div>
 
-    <div v-if="loading" class="card">
-      <div class="loader"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-    </div>
+      <div v-if="loading && orders.length === 0" class="loader"><i></i><i></i><i></i><i></i><i></i><i></i></div>
 
-    <section v-else-if="orders.length === 0" class="card ob-ma">
-      <span class="label">{{ t('orders.emptyTitle') }}</span>
-      <span class="muted">{{ t('orders.emptyDesc') }}</span>
+      <div v-else-if="orders.length === 0" class="ob-ma">
+        <span class="label">{{ t('orders.emptyTitle') }}</span>
+        <span class="muted">{{ t('orders.emptyDesc') }}</span>
+      </div>
+
+      <div v-else class="ord-scroll" :aria-busy="loading">
+        <table class="table">
+          <thead>
+            <tr>
+              <SortTh :label="t('orders.colNumber')" column="order_number" :sort="sort" :order="order" @sort="toggleSort" />
+              <SortTh :label="t('orders.colDate')" column="created_at" :sort="sort" :order="order" @sort="toggleSort" />
+              <th>{{ t('orders.colCustomer') }}</th>
+              <th class="num">{{ t('dash.colItems') }}</th>
+              <SortTh :label="t('orders.colTotal')" column="total_cents" :sort="sort" :order="order" num @sort="toggleSort" />
+              <SortTh :label="t('orders.colStatus')" column="status" :sort="sort" :order="order" @sort="toggleSort" />
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in orders" :key="row.id">
+              <td class="mono">
+                <router-link :to="`/orders/${row.id}`" class="ord-link">{{ row.order_number }}</router-link>
+              </td>
+              <td class="mono muted ord-date">{{ formatDateTime(row.created_at) }}</td>
+              <td>
+                <template v-if="orderCustomer(row).name || orderCustomer(row).email">
+                  <div>{{ orderCustomer(row).name || orderCustomer(row).email }}</div>
+                  <div v-if="orderCustomer(row).name && orderCustomer(row).email" class="muted mono ord-sub">
+                    {{ orderCustomer(row).email }}
+                  </div>
+                </template>
+                <span v-else class="muted">{{ t('orderDetail.guest') }}</span>
+              </td>
+              <td class="num">{{ row.items.reduce((n, i) => n + i.quantity, 0) }}</td>
+              <td class="num">{{ formatCents(row.total_cents) }}</td>
+              <td>
+                <select
+                  :value="row.status"
+                  class="field ord-status"
+                  :aria-label="t('orders.changeStatus', { order: row.order_number })"
+                  @change="changeStatus(row, $event)"
+                >
+                  <option v-for="s in ORDER_STATUSES" :key="s" :value="s">{{ statusLabel(s) }}</option>
+                </select>
+              </td>
+              <td>
+                <div class="ord-actions">
+                  <router-link :to="`/orders/${row.id}`" class="btn btn--sm">{{ t('orders.detailsBtn') }}</router-link>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <PagerBar :page="page" :per-page="PER_PAGE" :total="total" @update:page="changePage" />
     </section>
-
-    <template v-else>
-      <section v-for="order in orders" :key="order.id" class="card">
-        <div class="card__head">
-          <div class="ob-row">
-            <router-link
-              :to="`/orders/${order.id}`"
-              class="mono"
-              style="color: var(--color-white); text-decoration: none"
-            >
-              {{ order.order_number }}
-            </router-link>
-            <span class="status" :class="{ 'status--on': order.status === 'paid' || order.status === 'delivered' }">
-              {{ statusLabel(order.status) }}
-            </span>
-            <span class="muted" style="font-size: 12px">{{ formatDateTime(order.created_at) }}</span>
-          </div>
-
-          <div class="ob-row">
-            <span class="mono" style="color: var(--color-white); font-size: 16px">
-              {{ formatCents(order.total_cents) }}
-            </span>
-            <select
-              :value="order.status"
-              class="field"
-              style="width: auto; height: 36px; font-size: 13px"
-              @change="changeStatus(order.id, ($event.target as HTMLSelectElement).value)"
-            >
-              <option v-for="s in statuses" :key="s" :value="s">{{ statusLabel(s) }}</option>
-            </select>
-            <router-link :to="`/orders/${order.id}`" class="btn btn--sm">
-              {{ t('orders.detailsBtn') }}
-            </router-link>
-          </div>
-        </div>
-
-        <div class="label" style="margin-bottom: 14px">
-          GATEWAY: {{ order.payment_plugin_id || '—' }} · EXTERNAL: {{ order.payment_external_id || '—' }}
-        </div>
-
-        <ul class="list">
-          <li v-for="item in order.items" :key="item.id">
-            <div>
-              <span>{{ item.quantity }}× {{ item.title_snapshot }}</span>
-              <span class="tag" style="margin-left: 10px">{{ item.sku_snapshot }}</span>
-            </div>
-            <span class="mono">{{ formatCents(item.unit_price_cents * item.quantity) }}</span>
-          </li>
-        </ul>
-      </section>
-    </template>
-
-    <div class="cross">+ + + + + + + + + + + +</div>
   </div>
 </template>
+
+<style scoped>
+.ord-tools { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 12px; }
+.ord-tools .field { max-width: 320px; }
+.ord-scroll { overflow-x: auto; }
+.ord-link { color: var(--color-white); text-decoration: none; }
+.ord-link:hover { color: var(--color-primary); }
+.ord-date { font-size: 12px; white-space: nowrap; }
+.ord-sub { font-size: 12px; margin-top: 2px; }
+.ord-status { width: auto; height: 36px; font-size: 13px; }
+.ord-actions { display: flex; justify-content: flex-end; }
+.table th.num, .table td.num { padding-right: 28px; white-space: nowrap; }
+@media (max-width: 640px) { .ord-tools .field { max-width: none; width: 100%; } }
+</style>

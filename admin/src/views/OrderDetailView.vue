@@ -1,17 +1,24 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { apiRequest, formatCents, type OrderDetail } from '../lib/api'
+import { apiRequest, formatCents } from '../lib/api'
 import { formatDateTime, statusLabel, t } from '../lib/i18n'
+import { confirmStatusChange, orderCustomer, ORDER_STATUSES, type AdminOrder } from '../lib/orderStatus'
+import { useFeedback } from '../composables/useFeedback'
+import FeedbackBar from '../components/FeedbackBar.vue'
 
 const route = useRoute()
-const order = ref<OrderDetail | null>(null)
+const order = ref<AdminOrder | null>(null)
 const loading = ref(true)
-const error = ref('')
-const feedback = ref('')
+const { error, feedback, showError, showSuccess, clear } = useFeedback()
 const copiedPix = ref(false)
 
-const statuses = ['pending_payment', 'paid', 'processing', 'shipped', 'delivered', 'canceled']
+const customer = computed(() => (order.value ? orderCustomer(order.value) : { name: '', email: '' }))
+
+function humanize(key: string): string {
+  const text = key.replace(/_/g, ' ')
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
 
 const shippingEntries = computed(() => {
   if (!order.value || !order.value.shipping_address) return []
@@ -27,29 +34,35 @@ const pixCopyPaste = computed(() => {
 
 async function loadOrder() {
   loading.value = true
-  error.value = ''
+  clear()
   try {
     const id = String(route.params.id)
-    order.value = await apiRequest<OrderDetail>(`/api/v1/admin/orders/${id}`)
+    order.value = await apiRequest<AdminOrder>(`/api/v1/admin/orders/${id}`)
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    showError(err)
   } finally {
     loading.value = false
   }
 }
 
-async function changeStatus(newStatus: string) {
+async function changeStatus(event: Event) {
   if (!order.value) return
-  error.value = ''
-  feedback.value = ''
+  const select = event.target as HTMLSelectElement
+  const newStatus = select.value
+  if (!confirmStatusChange(order.value.status, newStatus)) {
+    select.value = order.value.status
+    return
+  }
+  clear()
   try {
-    order.value = await apiRequest<OrderDetail>(`/api/v1/admin/orders/${order.value.id}/status`, {
+    order.value = await apiRequest<AdminOrder>(`/api/v1/admin/orders/${order.value.id}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status: newStatus }),
     })
-    feedback.value = t('orders.statusUpdated', { status: statusLabel(newStatus) })
+    showSuccess(t('orders.statusUpdated', { status: statusLabel(newStatus) }))
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    select.value = order.value.status
+    showError(err)
   }
 }
 
@@ -95,21 +108,15 @@ onMounted(loadOrder)
           :value="order.status"
           class="field"
           style="width: auto; min-width: 200px"
-          @change="changeStatus(($event.target as HTMLSelectElement).value)"
+          :aria-label="t('orders.changeStatus', { order: order.order_number })"
+          @change="changeStatus"
         >
-          <option v-for="s in statuses" :key="s" :value="s">{{ statusLabel(s) }}</option>
+          <option v-for="s in ORDER_STATUSES" :key="s" :value="s">{{ statusLabel(s) }}</option>
         </select>
       </div>
     </header>
 
-    <div v-if="error" class="toast">
-      <span class="toast__key">{{ t('common.error') }}</span>
-      <span>{{ error }}</span>
-    </div>
-    <div v-if="feedback" class="toast">
-      <span class="toast__key">{{ t('common.sync') }}</span>
-      <span>{{ feedback }}</span>
-    </div>
+    <FeedbackBar :error="error" :feedback="feedback" />
 
     <div v-if="loading" class="card">
       <div class="card__head"><span>{{ t('common.loading') }}</span><span>...</span></div>
@@ -119,7 +126,7 @@ onMounted(loadOrder)
     <div v-else-if="order" class="bento">
       <!-- Resumo Financeiro -->
       <section class="card col-5">
-        <div class="card__head"><span>{{ t('orderDetail.summary') }}</span><span>01</span></div>
+        <div class="card__head"><span>{{ t('orderDetail.summary') }}</span></div>
         <div class="num-xl">{{ formatCents(order.total_cents) }}</div>
         <ul class="list" style="margin-top: 20px">
           <li>
@@ -143,7 +150,7 @@ onMounted(loadOrder)
 
       <!-- Metadados & Endereço -->
       <section class="card col-7">
-        <div class="card__head"><span>{{ t('orderDetail.shippingCard') }}</span><span>02</span></div>
+        <div class="card__head"><span>{{ t('orderDetail.shippingCard') }}</span></div>
         <ul class="list">
           <li>
             <span class="muted">{{ t('orderDetail.createdAt') }}</span>
@@ -161,13 +168,24 @@ onMounted(loadOrder)
           </li>
           <li>
             <span class="muted">{{ t('orderDetail.customer') }}</span>
-            <span class="mono" style="font-size: 13px">
-              {{ order.customer_id || t('orderDetail.guest') }}
+            <span v-if="order.customer_id" style="text-align: right">
+              <router-link :to="`/customers/${order.customer_id}`" style="color: var(--color-white)">
+                {{ customer.name || customer.email || t('orderDetail.customerProfile') }}
+              </router-link>
+              <span v-if="customer.name && customer.email" class="muted mono" style="display: block; font-size: 12px">
+                {{ customer.email }}
+              </span>
+            </span>
+            <span v-else style="text-align: right">
+              {{ customer.name || customer.email || t('orderDetail.guest') }}
+              <span v-if="customer.name && customer.email" class="muted mono" style="display: block; font-size: 12px">
+                {{ customer.email }}
+              </span>
             </span>
           </li>
           <template v-if="shippingEntries.length > 0">
             <li v-for="[k, v] in shippingEntries" :key="k">
-              <span class="label">{{ k }}</span>
+              <span class="muted">{{ humanize(k) }}</span>
               <span class="mono">{{ typeof v === 'object' ? JSON.stringify(v) : String(v) }}</span>
             </li>
           </template>
@@ -184,6 +202,7 @@ onMounted(loadOrder)
           <span>{{ order.items.length }} {{ t('common.items') }}</span>
         </div>
 
+        <div style="overflow-x: auto">
         <table class="table">
           <thead>
             <tr>
@@ -204,11 +223,12 @@ onMounted(loadOrder)
             </tr>
           </tbody>
         </table>
+        </div>
       </section>
 
       <!-- Pagamento & Gateway -->
       <section class="card col-12">
-        <div class="card__head"><span>{{ t('orderDetail.paymentCard') }}</span><span>04</span></div>
+        <div class="card__head"><span>{{ t('orderDetail.paymentCard') }}</span></div>
         <ul class="list" style="margin-bottom: 18px">
           <li>
             <span class="muted">{{ t('orderDetail.gateway') }}</span>
@@ -258,8 +278,6 @@ onMounted(loadOrder)
           >{{ JSON.stringify(order.payment_payload, null, 2) }}</pre>
         </details>
       </section>
-
-      <div class="col-12 cross">+ + + + + + + + + + + +</div>
     </div>
   </div>
 </template>

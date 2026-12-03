@@ -5,6 +5,7 @@ use loco_rs::prelude::*;
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, Set};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::{
@@ -12,10 +13,10 @@ use crate::{
     plugins::{
         crypto,
         local_storage::LocalStorageProvider,
-        manifest::{parse_plugin_zip, PluginManifest},
+        manifest::{parse_plugin_zip, required_exports, PluginManifest},
         pix_mock::PixMockProvider,
-        traits::{PaymentProvider, ShippingItem, ShippingProvider, ShippingRate, StorageProvider},
-        wasm_host::{ExtismPaymentProvider, ExtismShippingProvider, ExtismStorageProvider},
+        traits::{AddressLookup, PaymentProvider, ShippingItem, ShippingProvider, ShippingRate, StorageProvider},
+        wasm_host::{self, ExtismPaymentProvider, ExtismShippingProvider, ExtismStorageProvider},
     },
     services::catalog,
 };
@@ -81,10 +82,93 @@ fn to_plugin_view(model: plugins_model::Model) -> Result<PluginView> {
     })
 }
 
+#[derive(Clone, Debug, Serialize)]
+pub struct InstalledSummary {
+    pub version: String,
+    pub plugin_type: String,
+    pub is_active: bool,
+}
+
+/// Resultado da conferência de um pacote antes da instalação.
+#[derive(Clone, Debug, Serialize)]
+pub struct PluginInspection {
+    pub manifest: PluginManifest,
+    pub wasm_size: usize,
+    pub sha256: String,
+    pub required_exports: Vec<String>,
+    pub missing_exports: Vec<String>,
+    pub installed: Option<InstalledSummary>,
+    /// Domínios que a versão instalada não tinha (todos, se for instalação nova).
+    pub new_permissions: Vec<String>,
+    /// A instalação vai desativar o plugin até o lojista revisar e reativar.
+    pub will_deactivate: bool,
+}
+
+/// Mudança de tipo ou de domínios exige nova ativação.
+fn needs_reactivation(old: &plugins_model::Model, new: &PluginManifest) -> bool {
+    old.plugin_type != new.plugin_type || !added_permissions(Some(old), new).is_empty()
+}
+
+fn added_permissions(old: Option<&plugins_model::Model>, new: &PluginManifest) -> Vec<String> {
+    let known: Vec<String> = old
+        .and_then(|m| serde_json::from_value::<PluginManifest>(m.manifest.clone()).ok())
+        .map(|m| m.permissions)
+        .unwrap_or_default();
+    new.permissions
+        .iter()
+        .filter(|p| !known.contains(p))
+        .cloned()
+        .collect()
+}
+
+/// Confere um pacote sem gravar nada.
+pub async fn inspect_plugin_package(ctx: &AppContext, zip_bytes: Vec<u8>) -> Result<PluginInspection> {
+    let sha256 = format!("{:x}", Sha256::digest(&zip_bytes));
+    let pkg = parse_plugin_zip(zip_bytes)?;
+    let required = required_exports(&pkg.manifest.plugin_type);
+    let wasm_size = pkg.wasm_bytes.len();
+    let missing_exports = wasm_host::missing_exports(pkg.wasm_bytes, required).await?;
+
+    let existing = plugins_model::Entity::find()
+        .filter(plugins_model::Column::Slug.eq(&pkg.manifest.slug))
+        .one(&ctx.db)
+        .await?;
+
+    Ok(PluginInspection {
+        wasm_size,
+        sha256,
+        required_exports: required.iter().map(|s| (*s).to_string()).collect(),
+        missing_exports,
+        new_permissions: added_permissions(existing.as_ref(), &pkg.manifest),
+        will_deactivate: existing
+            .as_ref()
+            .is_some_and(|m| m.is_active && needs_reactivation(m, &pkg.manifest)),
+        installed: existing.map(|m| InstalledSummary {
+            version: m.version,
+            plugin_type: m.plugin_type,
+            is_active: m.is_active,
+        }),
+        manifest: pkg.manifest,
+    })
+}
+
 /// Instala ou atualiza um pacote `.zip`/`.oxid` em `/data/plugins/{slug}` e registra no banco.
 pub async fn install_plugin_package(ctx: &AppContext, zip_bytes: Vec<u8>) -> Result<PluginView> {
     let pkg = parse_plugin_zip(zip_bytes)?;
     let slug = pkg.manifest.slug.clone();
+
+    let missing = wasm_host::missing_exports(
+        pkg.wasm_bytes.clone(),
+        required_exports(&pkg.manifest.plugin_type),
+    )
+    .await?;
+    if !missing.is_empty() {
+        return Err(Error::BadRequest(format!(
+            "plugin.wasm is missing exports required by type '{}': {}",
+            pkg.manifest.plugin_type,
+            missing.join(", ")
+        )));
+    }
 
     let plugin_dir = plugins_base_path(ctx).join(&slug);
     tokio::fs::create_dir_all(&plugin_dir)
@@ -110,7 +194,11 @@ pub async fn install_plugin_package(ctx: &AppContext, zip_bytes: Vec<u8>) -> Res
         .await?;
 
     let saved = if let Some(model) = existing {
+        let deactivate = needs_reactivation(&model, &pkg.manifest);
         let mut active: plugins_model::ActiveModel = model.into();
+        if deactivate {
+            active.is_active = Set(false);
+        }
         active.name = Set(pkg.manifest.name);
         active.version = Set(pkg.manifest.version);
         active.plugin_type = Set(pkg.manifest.plugin_type);
@@ -348,6 +436,41 @@ pub async fn calculate_shipping_rates(
     }
 
     Ok(quotes)
+}
+
+/// Busca um endereço no plugin `address` ativo mais recente.
+pub async fn lookup_address(ctx: &AppContext, zip: &str) -> Result<AddressLookup> {
+    let zip = zip.trim();
+    let valid = !zip.is_empty()
+        && zip.len() <= 16
+        && zip
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == ' ');
+    if !valid {
+        return Err(Error::BadRequest("invalid postal code".to_string()));
+    }
+
+    let model = plugins_model::Entity::find()
+        .filter(plugins_model::Column::PluginType.eq("address"))
+        .filter(plugins_model::Column::IsActive.eq(true))
+        .order_by_desc(plugins_model::Column::UpdatedAt)
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::NotFound)?;
+
+    let manifest: PluginManifest = serde_json::from_value(model.manifest.clone())
+        .map_err(|e| Error::string(&format!("invalid address plugin manifest: {e}")))?;
+    let config = crypto::decrypt_config(&model.config_encrypted)?;
+    let wasm_path = plugins_base_path(ctx).join(&model.slug).join("plugin.wasm");
+
+    // Rota pública: o detalhe da falha fica no log, não na resposta.
+    wasm_host::lookup_address(wasm_path, manifest.permissions, zip.to_string(), config)
+        .await
+        .map_err(|e| {
+            tracing::warn!(plugin = %model.slug, error = %e, "address lookup failed");
+            Error::BadRequest("address lookup failed".to_string())
+        })?
+        .ok_or_else(|| Error::NotFound)
 }
 
 fn extract_host_from_url(url: &str) -> Option<String> {

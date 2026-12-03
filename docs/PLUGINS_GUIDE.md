@@ -8,13 +8,16 @@ See a complete, production-ready example in [`examples/plugin-s3-storage/`](http
 
 ## 1. Anatomy of an `.oxid` Package
 
-An `.oxid` file is a standard `.zip` archive containing two files at its root:
+An `.oxid` file is a standard `.zip` archive with these files at its root:
 
 ```text
 my-plugin.oxid (ZIP)
 ├── manifest.json
-└── plugin.wasm
+├── plugin.wasm
+└── AGENTS.md      (optional)
 ```
+
+`AGENTS.md` (max 64 KB) tells developers and AI agents how to integrate the plugin, for example in a storefront. The Admin shows it on the plugin card. MCP tokens with the `plugins` scope can read it for active plugins as the resource `oxidstore://plugins/agents/{slug}`. It is third-party content: review it before you activate the plugin.
 
 ### Example `manifest.json`
 
@@ -23,9 +26,9 @@ my-plugin.oxid (ZIP)
   "slug": "s3-storage",
   "name": "S3 / R2 / MinIO Storage",
   "version": "0.1.0",
-  "plugin_type": "storage",
+  "type": "storage",
   "description": "Stores media assets in any S3-compatible bucket (AWS S3, Cloudflare R2, MinIO, RustFS).",
-  "allowed_hosts": ["s3.amazonaws.com"],
+  "permissions": ["s3.amazonaws.com"],
   "config_schema": [
     { "key": "endpoint", "label": "S3 Endpoint", "type": "text", "required": true },
     { "key": "bucket", "label": "Bucket", "type": "text", "required": true },
@@ -38,18 +41,18 @@ my-plugin.oxid (ZIP)
 ```
 
 > **Security:** Every saved plugin configuration is encrypted at rest in PostgreSQL using **AES-256-GCM**.
-> For `storage` plugins, the host extracted from `config.endpoint` is automatically added to the Extism sandbox `allowed_hosts` so self-hosted MinIO/RustFS endpoints work seamlessly.
+> For `storage` plugins, the host extracted from `config.endpoint` is automatically added to the Extism sandbox allowed hosts so self-hosted MinIO/RustFS endpoints work seamlessly.
 
 ---
 
-## 2. Plugin Types (`plugin_type`)
+## 2. Plugin Types (`type`)
 
 ### `storage` — Media Storage
 Exported Wasm functions:
-- `upload(input_json) -> output_json`
-  - **Input:** `{ "key": "products/...", "mime_type": "image/webp", "data_base64": "...", "config": { ... } }`
+- `upload_object(input_json) -> output_json`
+  - **Input:** `{ "key": "products/...", "content_type": "image/webp", "data_base64": "...", "config": { ... } }`
   - **Output:** `{ "key": "...", "url": "https://cdn.example.com/..." }`
-- `delete(input_json) -> output_json`
+- `delete_object(input_json) -> output_json`
   - **Input:** `{ "key": "...", "config": { ... } }`
   - **Output:** `{ "deleted": true }`
 
@@ -60,7 +63,17 @@ Exported Wasm functions:
 
 ### `shipping` — Shipping Rates
 Exported Wasm functions:
-- `quote_shipping(input_json) -> output_json` — receives origin/destination ZIP, item dimensions/weights, and `config`, returning available shipping options priced in integer cents (`price_cents`) with delivery estimates.
+- `calculate_rates(input_json) -> output_json` — receives origin/destination ZIP, item dimensions/weights, and `config`, returning available shipping options priced in integer cents (`price_cents`) with delivery estimates.
+
+---
+
+### `address` — Postal Code Lookup
+Exported Wasm function:
+- `lookup_address(input_json) -> output_json`
+  - **Input:** `{ "zip": "01310-100", "config": { ... } }`
+  - **Output:** `{ "zip", "street", "complement", "neighborhood", "city", "state" }`, or `null` when not found.
+
+Public route: `GET /api/v1/storefront/address/{zip}`. The most recently updated active `address` plugin answers.
 
 ---
 
@@ -85,6 +98,7 @@ zip -j s3-storage.oxid manifest.json plugin.wasm
 ## 4. Installing via Admin
 
 1. Open **Admin → Plugins** (`/admin/plugins`).
-2. Upload your `.oxid` package.
+2. Choose your `.oxid` package and review it: permissions, required functions, SHA-256 and `AGENTS.md`. Nothing is written until you confirm. A package missing a required function is rejected, and an update that changes the type or adds a domain disables the plugin.
+   - Start a new plugin from [`oxid-store-plugin-template`](https://github.com/oxid-store/oxid-store-plugin-template).
 3. Fill in the generated configuration form from `config_schema`.
 4. Toggle the plugin active — it takes effect immediately without restarting the server.

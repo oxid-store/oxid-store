@@ -89,6 +89,18 @@ pub trait ShippingProvider: Send + Sync {
     ) -> Result<Vec<ShippingRate>>;
 }
 
+/// Endereço devolvido por um plugin do tipo `address` a partir do código postal.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct AddressLookup {
+    pub zip: String,
+    pub street: String,
+    #[serde(default)]
+    pub complement: String,
+    pub neighborhood: String,
+    pub city: String,
+    pub state: String,
+}
+
 /// Resultado de upload de mídia em um StorageProvider (local ou S3/R2/MinIO via Wasm).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct StoredObject {

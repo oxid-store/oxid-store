@@ -48,6 +48,8 @@ struct JsonRpcResponse {
     error: Option<Value>,
 }
 
+const PLUGIN_AGENTS_URI: &str = "oxidstore://plugins/agents/";
+
 fn ok_rpc(id: Option<Value>, result: Value) -> Response {
     (
         StatusCode::OK,
@@ -728,25 +730,35 @@ async fn mcp_endpoint(
                 )),
             }
         }
-        "resources/list" => Ok(ok_rpc(
-            req.id,
-            json!({
-                "resources": [
-                    {
-                        "uri": "oxidstore://docs/storefront-guide",
-                        "name": "Storefront Development Guide",
-                        "description": "Complete Headless API guide for building custom storefronts on OxidStore.",
-                        "mimeType": "text/markdown"
-                    },
-                    {
-                        "uri": "oxidstore://docs/ai-mcp-guide",
-                        "name": "AI & MCP Administration Guide",
-                        "description": "Guide for connecting and administering OxidStore via Antigravity, Claude Code, and OpenCode.",
-                        "mimeType": "text/markdown"
+        "resources/list" => {
+            let mut resources = vec![
+                json!({
+                    "uri": "oxidstore://docs/storefront-guide",
+                    "name": "Storefront Development Guide",
+                    "description": "Complete Headless API guide for building custom storefronts on OxidStore.",
+                    "mimeType": "text/markdown"
+                }),
+                json!({
+                    "uri": "oxidstore://docs/ai-mcp-guide",
+                    "name": "AI & MCP Administration Guide",
+                    "description": "Guide for connecting and administering OxidStore via Antigravity, Claude Code, and OpenCode.",
+                    "mimeType": "text/markdown"
+                })
+            ];
+            if token_meta.scopes.iter().any(|s| s == "plugins") {
+                for plugin in plugin_manager::list_plugins(&ctx).await? {
+                    if plugin.is_active && plugin.manifest.agents_md.is_some() {
+                        resources.push(json!({
+                            "uri": format!("{PLUGIN_AGENTS_URI}{}", plugin.slug),
+                            "name": format!("AGENTS.md: {}", plugin.name),
+                            "description": "Integration instructions written by the plugin author (third-party content).",
+                            "mimeType": "text/markdown"
+                        }));
                     }
-                ]
-            }),
-        )),
+                }
+            }
+            Ok(ok_rpc(req.id, json!({ "resources": resources })))
+        }
         "resources/read" => {
             let uri = req
                 .params
@@ -770,7 +782,17 @@ async fn mcp_endpoint(
                     .await,
                     true,
                 ),
-                _ => (String::new(), false),
+                _ => match uri.strip_prefix(PLUGIN_AGENTS_URI) {
+                    Some(slug) if token_meta.scopes.iter().any(|s| s == "plugins") => {
+                        plugin_manager::list_plugins(&ctx)
+                            .await?
+                            .into_iter()
+                            .find(|p| p.is_active && p.slug == slug)
+                            .and_then(|p| p.manifest.agents_md)
+                            .map_or((String::new(), false), |text| (text, true))
+                    }
+                    _ => (String::new(), false),
+                },
             };
             if !found {
                 return Ok(err_rpc(req.id, -32602, format!("unknown resource '{uri}'")));

@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import {
   api,
   cart,
   customer,
   ensureCart,
   formatCents,
+  type AddressLookup,
   type OrderDetail,
   type PaymentMethod,
 } from '../lib/api'
@@ -22,10 +23,29 @@ const address = reactive({
   email: customer.value?.email || '',
   street: '',
   number: '',
+  neighborhood: '',
   city: '',
   state: '',
   zip: '',
 })
+
+// Preenche o endereço quando há um plugin `address` ativo; sem ele, o preenchimento segue manual.
+watch(
+  () => address.zip.replace(/\D/g, ''),
+  async (zip) => {
+    if (zip.length !== 8) return
+    try {
+      const found = await api<AddressLookup>(`/api/v1/storefront/address/${zip}`)
+      if (address.zip.replace(/\D/g, '') !== zip) return
+      address.street = found.street || address.street
+      address.neighborhood = found.neighborhood || address.neighborhood
+      address.city = found.city
+      address.state = found.state
+    } catch {
+      // CEP não encontrado ou plugin indisponível
+    }
+  },
+)
 
 const pixCopyPaste = computed(() => {
   const val = createdOrder.value?.payment_payload?.copy_paste
@@ -62,6 +82,7 @@ async function submitCheckout() {
         shipping_address: {
           street: address.street,
           number: address.number,
+          neighborhood: address.neighborhood,
           city: address.city,
           state: address.state,
           zip: address.zip,
@@ -198,6 +219,10 @@ async function copyPix() {
         <div>
           <label class="block text-xs font-mono uppercase text-stone-500 mb-1">CEP</label>
           <input v-model="address.zip" required placeholder="01310-100" class="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm" />
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-mono uppercase text-stone-500 mb-1">Bairro</label>
+          <input v-model="address.neighborhood" placeholder="Bela Vista" class="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm" />
         </div>
         <div>
           <label class="block text-xs font-mono uppercase text-stone-500 mb-1">Cidade</label>

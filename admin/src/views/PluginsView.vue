@@ -1,31 +1,36 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
-import { apiRequest, type PluginView } from '../lib/api'
+import { computed, onMounted, ref } from 'vue'
+import { apiRequest, type PluginInspection, type PluginView } from '../lib/api'
 import { t } from '../lib/i18n'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
+import PluginInstallModal from '../components/PluginInstallModal.vue'
 
 const plugins = ref<PluginView[]>([])
-const configDrafts = reactive<Record<string, Record<string, unknown>>>({})
 const loading = ref(true)
-const uploading = ref(false)
+const inspecting = ref(false)
+const installing = ref(false)
+const pending = ref<{ file: File; inspection: PluginInspection } | null>(null)
+const query = ref('')
+const typeFilter = ref('')
+const statusFilter = ref('')
 const { error, feedback, showError, showSuccess, clear } = useFeedback()
+
+const types = computed(() => [...new Set(plugins.value.map((p) => p.plugin_type))].sort())
+const filtered = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  return plugins.value.filter(
+    (p) =>
+      (!q || p.name.toLowerCase().includes(q) || p.slug.includes(q)) &&
+      (!typeFilter.value || p.plugin_type === typeFilter.value) &&
+      (!statusFilter.value || p.is_active === (statusFilter.value === 'active')),
+  )
+})
 
 async function loadPlugins() {
   loading.value = true
-  clear()
   try {
-    const res = await apiRequest<PluginView[]>('/api/v1/admin/plugins')
-    plugins.value = res
-    for (const p of res) {
-      const draft: Record<string, unknown> = { ...(p.config || {}) }
-      for (const field of p.manifest.config_schema) {
-        if (draft[field.key] === undefined) {
-          draft[field.key] = field.default ?? (field.type === 'boolean' ? false : '')
-        }
-      }
-      configDrafts[p.slug] = draft
-    }
+    plugins.value = await apiRequest<PluginView[]>('/api/v1/admin/plugins')
   } catch (err) {
     showError(err)
   } finally {
@@ -33,22 +38,42 @@ async function loadPlugins() {
   }
 }
 
-async function uploadPackage(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
-
-  uploading.value = true
-  clear()
+function packageForm(file: File) {
   const fd = new FormData()
   fd.append('file', file)
+  return fd
+}
 
+async function inspectPackage(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+
+  inspecting.value = true
+  clear()
+  try {
+    const inspection = await apiRequest<PluginInspection>('/api/v1/admin/plugins/inspect', {
+      method: 'POST',
+      body: packageForm(file),
+    })
+    pending.value = { file, inspection }
+  } catch (err) {
+    showError(err)
+  } finally {
+    inspecting.value = false
+  }
+}
+
+async function confirmInstall() {
+  if (!pending.value) return
+  installing.value = true
+  clear()
   try {
     const installed = await apiRequest<PluginView>('/api/v1/admin/plugins/upload', {
       method: 'POST',
-      body: fd,
+      body: packageForm(pending.value.file),
     })
-    input.value = ''
     showSuccess(t('plugins.installed', {
       name: installed.name,
       version: installed.version,
@@ -58,7 +83,8 @@ async function uploadPackage(event: Event) {
   } catch (err) {
     showError(err)
   } finally {
-    uploading.value = false
+    pending.value = null
+    installing.value = false
   }
 }
 
@@ -80,32 +106,6 @@ async function togglePlugin(plugin: PluginView) {
   }
 }
 
-async function saveConfig(slug: string) {
-  clear()
-  try {
-    await apiRequest(`/api/v1/admin/plugins/${slug}/config`, {
-      method: 'PUT',
-      body: JSON.stringify(configDrafts[slug] || {}),
-    })
-    showSuccess(t('plugins.configSaved', { slug }))
-    await loadPlugins()
-  } catch (err) {
-    showError(err)
-  }
-}
-
-async function removePlugin(plugin: PluginView) {
-  if (!confirm(t('plugins.confirmRemove', { name: plugin.name }))) return
-  clear()
-  try {
-    await apiRequest(`/api/v1/admin/plugins/${plugin.slug}`, { method: 'DELETE' })
-    showSuccess(t('plugins.removed', { name: plugin.name }))
-    await loadPlugins()
-  } catch (err) {
-    showError(err)
-  }
-}
-
 onMounted(loadPlugins)
 </script>
 
@@ -118,14 +118,8 @@ onMounted(loadPlugins)
       </div>
 
       <label class="btn btn--primary btn--file">
-        {{ uploading ? t('plugins.installing') : t('plugins.installBtn') }}
-        <input
-          type="file"
-          accept=".zip,.oxid"
-          class="sr-only"
-          :disabled="uploading"
-          @change="uploadPackage"
-        />
+        {{ inspecting ? t('plugins.inspecting') : t('plugins.installBtn') }}
+        <input type="file" accept=".zip,.oxid" class="sr-only" :disabled="inspecting" @change="inspectPackage" />
       </label>
     </header>
 
@@ -157,14 +151,34 @@ onMounted(loadPlugins)
     </section>
 
     <template v-else>
-      <section v-for="plugin in plugins" :key="plugin.id" class="card">
-        <div class="card__head">
+      <div class="ob-row" style="flex-wrap: wrap">
+        <input v-model="query" type="search" class="field" style="flex: 1; min-width: 220px" :placeholder="t('plugins.search')" :aria-label="t('plugins.search')" />
+        <select v-model="typeFilter" class="field" style="width: auto" :aria-label="t('plugins.allTypes')">
+          <option value="">{{ t('plugins.allTypes') }}</option>
+          <option v-for="type in types" :key="type" :value="type">{{ type }}</option>
+        </select>
+        <select v-model="statusFilter" class="field" style="width: auto" :aria-label="t('plugins.allStatus')">
+          <option value="">{{ t('plugins.allStatus') }}</option>
+          <option value="active">{{ t('common.active') }}</option>
+          <option value="inactive">{{ t('common.inactive') }}</option>
+        </select>
+      </div>
+
+      <section class="card" style="display: grid; gap: 0">
+        <p v-if="filtered.length === 0" class="muted" style="margin: 0">{{ t('plugins.noMatch') }}</p>
+        <div
+          v-for="plugin in filtered"
+          :key="plugin.id"
+          class="ob-row"
+          style="justify-content: space-between; flex-wrap: wrap; padding: 14px 0; border-bottom: 1px solid var(--color-hairline)"
+        >
+          <router-link :to="`/plugins/${plugin.slug}`" style="color: inherit; text-decoration: none; flex: 1; min-width: 220px">
+            <div style="font-size: 16px; font-weight: 500">{{ plugin.name }}</div>
+            <div class="mono muted" style="font-size: 12px">{{ plugin.slug }} · v{{ plugin.version }}</div>
+          </router-link>
           <div class="ob-row">
             <span class="tag">{{ plugin.plugin_type }}</span>
-            <span class="mono">{{ plugin.slug }} · v{{ plugin.version }}</span>
-          </div>
-
-          <div class="ob-row">
+            <span v-if="plugin.manifest.agents_md" class="tag">AGENTS.md</span>
             <span class="status" :class="{ 'status--on': plugin.is_active }">
               {{ plugin.is_active ? t('common.active') : t('common.inactive') }}
             </span>
@@ -176,75 +190,19 @@ onMounted(loadPlugins)
               :aria-label="`${plugin.name} · ${plugin.is_active ? t('common.active') : t('common.inactive')}`"
               @click="togglePlugin(plugin)"
             ></button>
-            <button type="button" class="btn btn--ghost btn--sm" @click="removePlugin(plugin)">
-              {{ t('common.remove') }}
-            </button>
+            <router-link :to="`/plugins/${plugin.slug}`" class="btn btn--ghost btn--sm">{{ t('plugins.details') }}</router-link>
           </div>
         </div>
-
-        <h2 style="margin: 0 0 8px; font-size: 22px; font-weight: 500">{{ plugin.name }}</h2>
-
-        <div v-if="plugin.manifest.permissions.length > 0" class="ob-row" style="margin-bottom: 20px">
-          <span class="label">{{ t('plugins.sandboxHttp') }}</span>
-          <span v-for="host in plugin.manifest.permissions" :key="host" class="tag tag--primary">
-            {{ host }}
-          </span>
-        </div>
-
-        <form
-          v-if="plugin.manifest.config_schema.length > 0 && configDrafts[plugin.slug]"
-          style="border-top: 1px solid var(--color-hairline); padding-top: 20px; display: grid; gap: 18px"
-          @submit.prevent="saveConfig(plugin.slug)"
-        >
-          <div class="label">{{ t('plugins.configSchema') }}</div>
-
-          <div class="ob-grid-2">
-            <div v-for="field in plugin.manifest.config_schema" :key="field.key" class="field-wrap">
-              <label class="label" :for="`${plugin.slug}-${field.key}`">
-                {{ field.label }}
-                <span v-if="field.required" style="color: var(--color-primary)">*</span>
-              </label>
-
-              <div v-if="field.type === 'boolean'" class="ob-row" style="min-height: 44px">
-                <button
-                  type="button"
-                  class="toggle"
-                  role="switch"
-                  :id="`${plugin.slug}-${field.key}`"
-                  :aria-checked="Boolean(configDrafts[plugin.slug][field.key])"
-                  :aria-label="field.label"
-                  @click="configDrafts[plugin.slug][field.key] = !configDrafts[plugin.slug][field.key]"
-                ></button>
-                <span class="muted" style="font-size: 14px">{{ field.description || t('plugins.enabled') }}</span>
-              </div>
-
-              <select
-                v-else-if="field.type === 'select'"
-                :id="`${plugin.slug}-${field.key}`"
-                v-model="configDrafts[plugin.slug][field.key]"
-                class="field"
-              >
-                <option v-for="opt in field.options || []" :key="opt" :value="opt">{{ opt }}</option>
-              </select>
-
-              <input
-                v-else
-                :id="`${plugin.slug}-${field.key}`"
-                v-model="configDrafts[plugin.slug][field.key]"
-                :type="field.type === 'password' || field.secret ? 'password' : field.type === 'number' ? 'number' : 'text'"
-                :required="field.required"
-                :placeholder="field.description || field.key"
-                class="field"
-              />
-            </div>
-          </div>
-
-          <div>
-            <button type="submit" class="btn">{{ t('plugins.saveConfig') }}</button>
-          </div>
-        </form>
       </section>
     </template>
+
+    <PluginInstallModal
+      v-if="pending"
+      :inspection="pending.inspection"
+      :busy="installing"
+      @confirm="confirmInstall"
+      @close="pending = null"
+    />
 
     <div class="cross" aria-hidden="true">+ + + + + + + + + + + +</div>
   </div>

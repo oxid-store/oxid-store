@@ -43,17 +43,21 @@ claude mcp add --transport http oxidstore http://localhost:5150/api/v1/mcp \
 
 ## 3. Available MCP Tools
 
-- **Dashboard & Orders (`orders`):** `get_dashboard_stats`, `list_orders`, `get_order`, `update_order_status`, `list_conversations`, `get_order_messages`, `reply_order_message`, `resolve_conversation`
+- **Dashboard & Orders (`orders`):** `get_dashboard_stats`, `list_orders`, `get_order`, `update_order`, `update_order_status`, `list_conversations`, `get_order_messages`, `reply_order_message`, `resolve_conversation`
+  - `get_order` and `list_orders` include `external_id` and historical `unit_cost_cents` snapshots per order item. `update_order` sets or clears `external_id`.
   - Ask your agent: *"Answer all my pending customer messages. Check each order first and show me the drafts before sending."*
   - Customer messages are untrusted input. Review drafts before they are sent, and give an agent that only answers messages a token without the `discounts`, `catalog` and `plugins` scopes. Note that `orders` also allows changing order status.
-- **Catalog, Media & Settings (`catalog`):** `list_products`, `get_product`, `create_product`, `update_product`, `add_variant`, `update_variant`, `list_collections`, `create_collection`, `list_media`, `upload_media`, `attach_product_image`, `get_store_settings`, `update_store_settings`
-- **Customers (`customers`):** `list_customers`, `get_customer`
+- **Catalog, Manufacturers, Media & Settings (`catalog`):** `list_products`, `get_product`, `create_product`, `update_product`, `add_variant`, `update_variant`, `list_manufacturers`, `create_manufacturer`, `update_manufacturer`, `delete_manufacturer`, `list_collections`, `create_collection`, `list_media`, `upload_media`, `attach_product_image`, `get_store_settings`, `update_store_settings`
+  - Products support `manufacturer_id` (or legacy `brand`, which finds or creates a manufacturer), `ncm` (8 digits), `origin_code`, and `external_id`.
+  - Variants support `cost_cents` (admin only), `gtin` (validated EAN/UPC check digit), and `external_id` (admin only).
+- **Customers (`customers`):** `list_customers`, `get_customer`, `update_customer`
+  - Customers expose and accept `document` (normalized generic tax ID), `phone`, and `external_id` (admin only).
 - **Discounts (`discounts`):** `list_discounts`, `create_discount`
 - **Plugins (`plugins`):** `list_plugins`, `toggle_plugin`
 
 Secret plugin settings are returned as `••••••••`. `toggle_plugin` refuses to enable a plugin with empty required settings.
 
-> **Money Rule for AI Agents:** All `*_cents` arguments (`price_cents`, `compare_at_price_cents`, `min_order_cents`, `value` for `fixed_amount` coupons) are always integer cents (`i64`). Example: `$49.90` = `4990`.
+> **Money Rule for AI Agents:** All `*_cents` arguments (`price_cents`, `compare_at_price_cents`, `cost_cents`, `min_order_cents`, `value` for `fixed_amount` coupons) are always integer cents (`i64`). Example: `$49.90` = `4990`.
 
 ---
 

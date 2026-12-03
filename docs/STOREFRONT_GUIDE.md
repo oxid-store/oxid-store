@@ -22,11 +22,14 @@ This guide documents every rule, endpoint contract, and best practice for buildi
 - `GET /api/v1/storefront/status` — Returns API health/version status.
 - `GET /api/v1/storefront/settings` — Returns store name, description, support email, default locale, default currency, accepted currencies, country, timezone, and measurement units.
 
-### Catalog & Collections
+### Catalog, Collections & Manufacturers
 - `GET /api/v1/storefront/collections`
   - Lists all collections/categories ordered by `position`.
-- `GET /api/v1/storefront/products?search=&collection=&page=1&per_page=20`
-  - Returns only `active` products, hydrated with `variants` (including `image_url` and `compare_at_price_cents`), `images`, and `collections`.
+- `GET /api/v1/storefront/manufacturers`
+  - Lists all manufacturers ordered by `name` (`id`, `name`, `slug`, `logo_url`, `website`). Admin integration IDs (`external_id`) are never exposed.
+- `GET /api/v1/storefront/products?search=&collection=&manufacturer=&page=1&per_page=20`
+  - Returns only `active` products, hydrated with `manufacturer` (and `brand` filled with the manufacturer name), `variants` (including `gtin`, `image_url`, and `compare_at_price_cents`; `cost_cents` and `external_id` are never exposed), `images`, and `collections`.
+  - Pass `manufacturer=<slug>` to filter by manufacturer.
 - `GET /api/v1/storefront/products/{slug}`
   - Returns full details for an active product by `slug`.
 
@@ -46,7 +49,7 @@ This guide documents every rule, endpoint contract, and best practice for buildi
 - `POST /api/v1/storefront/carts/{id}/attach` *(Requires Customer JWT)*
 
 ### Customer Authentication
-- `POST /api/v1/storefront/auth/register` — `{ "name", "email", "password" }` (minimum 8 characters)
+- `POST /api/v1/storefront/auth/register` — `{ "name", "email", "password" }` (minimum 8 characters) plus optional `document` (generic tax ID, normalized without country-specific rules) and `phone`
 - `POST /api/v1/storefront/auth/login` — `{ "email", "password" }`
 - `GET /api/v1/storefront/auth/me` *(Requires `Authorization: Bearer <token>`)*
 
@@ -57,7 +60,7 @@ This guide documents every rule, endpoint contract, and best practice for buildi
   - Body: `{ "origin_zip": "10001", "dest_zip": "94107", "items": [{ "sku": "...", "quantity": 1, "weight_grams": 300 }] }`.
 ### Customer account *(Requires Customer JWT)*
 
-- `PATCH /api/v1/storefront/account/profile` — `{ "name" }`
+- `PATCH /api/v1/storefront/account/profile` — `{ "name" }` plus optional `document` and `phone` (empty string clears the field)
 - `POST /api/v1/storefront/account/password` — `{ "current_password", "new_password" }` (minimum 8 characters)
   - Invalidates every token issued before and returns a new `{ "token", "user", ... }`. Store the new token.
 - `GET` / `POST /api/v1/storefront/account/addresses`

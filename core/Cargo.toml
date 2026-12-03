@@ -6,6 +6,7 @@ resolver = "2"
 name = "oxidstore"
 version = "0.0.3-alpha"
 edition = "2021"
+license = "AGPL-3.0-only"
 description = "OxidStore — Headless-first, Docker-first e-commerce core powered by Loco.rs"
 
 [lib]

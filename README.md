@@ -133,4 +133,8 @@ oxid-store/
 
 ## License
 
-Released under an open-source license. Contributions, issues, and pull requests are welcome.
+OxidStore is open source under the [GNU AGPL-3.0](./LICENSE). The default storefront theme and the
+example plugins are [MIT](./storefront/LICENSE), and plugins and themes that only use the public
+interfaces may use any license. See [LICENSING.md](./LICENSING.md).
+
+The OxidStore name and logo are not covered by these licenses.

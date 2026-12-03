@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import {
   apiRequest,
@@ -18,7 +18,7 @@ import MoneyInput from '../components/MoneyInput.vue'
 import MediaPickerModal from '../components/MediaPickerModal.vue'
 import EntityAuditHistory from '../components/EntityAuditHistory.vue'
 
-type Tab = 'general' | 'variants' | 'media'
+type Tab = 'general' | 'fiscal' | 'variants' | 'media' | 'history'
 
 interface VariantForm {
   sku: string
@@ -92,6 +92,10 @@ function blankVariant(): VariantForm {
 }
 const newVariant = reactive<VariantForm>(blankVariant())
 
+watch(error, (value) => {
+  if (value) window.scrollTo({ top: 0, behavior: 'smooth' })
+})
+
 function setMoneyInvalid(key: string, value: boolean) {
   if (value) invalidMoney[key] = true
   else delete invalidMoney[key]
@@ -116,20 +120,46 @@ const variantsDirty = computed(
 
 const anyDirty = computed(() => generalDirty.value || variantsDirty.value)
 
-function tabDirty(tab: Tab): boolean {
-  if (tab === 'general') return generalDirty.value
-  if (tab === 'variants') return variantsDirty.value
-  return false
+// Panels stay mounted (v-show), so switching tabs never loses edits.
+function selectTab(tab: Tab) {
+  activeTab.value = tab
 }
 
-function selectTab(tab: Tab) {
-  if (tab === activeTab.value) return
-  if (tabDirty(activeTab.value)) {
-    if (!confirm(t('ax.unsavedTab'))) return
-    if (activeTab.value === 'general') resetGeneral()
-    else resetVariants()
+const tabs = computed<{ key: Tab; label: string; dirty?: boolean }[]>(() => [
+  { key: 'general', label: t('pe.tabGeneral'), dirty: tabDirty('general') },
+  { key: 'variants', label: t('pe.tabVariants', { count: product.value?.variants.length ?? 0 }), dirty: variantsDirty.value },
+  { key: 'fiscal', label: t('pe.tabFiscal'), dirty: tabDirty('fiscal') },
+  { key: 'media', label: t('pe.tabMedia', { count: product.value?.images.length ?? 0 }) },
+  { key: 'history', label: t('pe.tabHistory') },
+])
+
+const FISCAL_FIELDS = ['ncm', 'origin_code', 'external_id'] as const
+
+function tabDirty(tab: 'general' | 'fiscal'): boolean {
+  if (!generalDirty.value) return false
+  const saved = JSON.parse(formSnapshot.value)
+  return (Object.keys(form) as (keyof typeof form)[]).some(
+    (key) =>
+      (FISCAL_FIELDS as readonly string[]).includes(key) === (tab === 'fiscal') &&
+      JSON.stringify(form[key]) !== JSON.stringify(saved[key]),
+  )
+}
+
+const dirtyVariantIds = computed(() => Object.keys(variantEdits).filter((id) => variantDirty(id)))
+const showSaveBar = computed(() => generalDirty.value || dirtyVariantIds.value.length > 0)
+
+async function saveAll() {
+  if (generalDirty.value && !(await saveProduct())) return
+  for (const id of [...dirtyVariantIds.value]) {
+    if (!(await saveVariant(id))) return
   }
-  activeTab.value = tab
+}
+
+function discardAll() {
+  if (!confirm(t('pe.confirmDiscard'))) return
+  resetGeneral()
+  resetVariants()
+  clear()
 }
 
 onBeforeRouteLeave(() => {
@@ -262,10 +292,16 @@ function toggleCollection(id: string) {
 
 // ---- actions --------------------------------------------------------------
 
-async function saveProduct() {
-  if (!product.value) return
-  saving.value = true
+async function saveProduct(): Promise<boolean> {
+  if (!product.value) return false
   clear()
+  // Required fields may sit on a hidden tab, where the browser cannot point at them.
+  if (!form.title.trim() || !form.slug.trim()) {
+    activeTab.value = 'general'
+    showError(t('pe.requiredFields'))
+    return false
+  }
+  saving.value = true
   try {
     const updated = await apiRequest<ProductDetail>(`/api/v1/admin/products/${product.value.id}`, {
       method: 'PUT',
@@ -287,8 +323,10 @@ async function saveProduct() {
     resetGeneral()
     historyRef.value?.reload()
     showSuccess(t('pe.saved'))
+    return true
   } catch (err) {
     showError(err)
+    return false
   } finally {
     saving.value = false
   }
@@ -310,19 +348,22 @@ function variantPayload(v: VariantForm) {
   }
 }
 
-async function saveVariant(variantId: string) {
-  if (!product.value) return
+async function saveVariant(variantId: string): Promise<boolean> {
+  if (!product.value) return false
   const v = variantEdits[variantId]
-  if (!v) return
+  if (!v) return false
   clear()
   if (
     invalidMoney[`${variantId}:price`] ||
     invalidMoney[`${variantId}:compare`] ||
     invalidMoney[`${variantId}:cost`] ||
-    v.price === null
+    v.price === null ||
+    !v.sku.trim() ||
+    !v.title.trim()
   ) {
+    activeTab.value = 'variants'
     showError(t('pe.fixErrors'))
-    return
+    return false
   }
   try {
     await apiRequest(`/api/v1/admin/products/${product.value.id}/variants/${variantId}`, {
@@ -332,8 +373,10 @@ async function saveVariant(variantId: string) {
     await refreshProduct([variantId])
     historyRef.value?.reload()
     showSuccess(t('pe.skuSaved', { sku: v.sku }))
+    return true
   } catch (err) {
     showError(err)
+    return false
   }
 }
 
@@ -520,37 +563,17 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
 
     <div class="tabs" role="tablist">
       <button
-        id="pe-tab-general"
+        v-for="tab in tabs"
+        :id="`pe-tab-${tab.key}`"
+        :key="tab.key"
         type="button"
         role="tab"
         class="tab"
         aria-controls="pe-panel"
-        :aria-selected="activeTab === 'general'"
-        @click="selectTab('general')"
+        :aria-selected="activeTab === tab.key"
+        @click="selectTab(tab.key)"
       >
-        {{ t('pe.tabGeneral') }}
-      </button>
-      <button
-        id="pe-tab-variants"
-        type="button"
-        role="tab"
-        class="tab"
-        aria-controls="pe-panel"
-        :aria-selected="activeTab === 'variants'"
-        @click="selectTab('variants')"
-      >
-        {{ t('pe.tabVariants', { count: product?.variants.length ?? 0 }) }}
-      </button>
-      <button
-        id="pe-tab-media"
-        type="button"
-        role="tab"
-        class="tab"
-        aria-controls="pe-panel"
-        :aria-selected="activeTab === 'media'"
-        @click="selectTab('media')"
-      >
-        {{ t('pe.tabMedia', { count: product?.images.length ?? 0 }) }}
+        {{ tab.label }}<span v-if="tab.dirty" class="tab-dot" :title="t('ax.unsavedBadge')"></span>
       </button>
     </div>
 
@@ -560,8 +583,13 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
 
     <div v-else-if="product" id="pe-panel" role="tabpanel" :aria-labelledby="`pe-tab-${activeTab}`">
       <!-- General, SEO and collections -->
-      <form v-if="activeTab === 'general'" class="bento" @submit.prevent="saveProduct">
-        <section class="card col-8" style="display: grid; gap: 18px">
+      <form
+        v-show="activeTab === 'general' || activeTab === 'fiscal'"
+        class="bento"
+        novalidate
+        @submit.prevent="saveProduct"
+      >
+        <section v-show="activeTab === 'general'" class="card col-8" style="display: grid; gap: 18px">
           <div class="card__head"><span>{{ t('pe.cardData') }}</span></div>
 
           <div class="ob-grid-2">
@@ -621,22 +649,6 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
             </div>
           </div>
 
-          <div class="ob-grid-2">
-            <div class="field-wrap">
-              <label class="label" for="pe-ncm">{{ t('pe.fNcm') }}</label>
-              <input id="pe-ncm" v-model="form.ncm" placeholder="84713012" maxlength="10" class="field mono" />
-            </div>
-            <div class="field-wrap">
-              <label class="label" for="pe-origin">{{ t('pe.fOriginCode') }}</label>
-              <input id="pe-origin" v-model="form.origin_code" placeholder="0" maxlength="16" class="field mono" />
-            </div>
-          </div>
-
-          <div class="field-wrap">
-            <label class="label" for="pe-ext-id">{{ t('pe.fExternalId') }}</label>
-            <input id="pe-ext-id" v-model="form.external_id" :placeholder="t('pe.optional')" maxlength="120" class="field mono" />
-          </div>
-
           <div class="field-wrap">
             <label class="label" for="pe-desc">{{ t('pe.fDesc') }}</label>
             <textarea id="pe-desc" v-model="form.description" rows="4" class="field field--area"></textarea>
@@ -652,15 +664,9 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
               <input id="pe-seo-desc" v-model="form.seo_description" class="field" />
             </div>
           </div>
-
-          <div>
-            <button type="submit" :disabled="saving" class="btn btn--primary">
-              {{ saving ? t('ax.saving') : t('pe.save') }}
-            </button>
-          </div>
         </section>
 
-        <section class="card col-4" style="display: flex; flex-direction: column; gap: 14px">
+        <section v-show="activeTab === 'general'" class="card col-4" style="display: flex; flex-direction: column; gap: 14px">
           <div class="card__head"><span>{{ t('pe.cardCollections') }}</span></div>
           <p v-if="allCollections.length === 0" class="muted" style="font-size: 13px">
             {{ t('pe.noCollections') }}
@@ -683,10 +689,30 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
             </button>
           </div>
         </section>
+
+        <section v-show="activeTab === 'fiscal'" class="card col-12" style="display: grid; gap: 18px">
+          <div class="card__head"><span>{{ t('pe.tabFiscal') }}</span></div>
+          <div class="ob-grid-2">
+            <div class="field-wrap">
+              <label class="label" for="pe-ncm">{{ t('pe.fNcm') }}</label>
+              <input id="pe-ncm" v-model="form.ncm" placeholder="84713012" maxlength="10" class="field mono" />
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="pe-origin">{{ t('pe.fOriginCode') }}</label>
+              <input id="pe-origin" v-model="form.origin_code" placeholder="0" maxlength="16" class="field mono" />
+            </div>
+          </div>
+
+          <div class="field-wrap">
+            <label class="label" for="pe-ext-id">{{ t('pe.fExternalId') }}</label>
+            <input id="pe-ext-id" v-model="form.external_id" :placeholder="t('pe.optional')" maxlength="120" class="field mono" />
+          </div>
+        </section>
+        <button type="submit" hidden></button>
       </form>
 
       <!-- Variants / SKUs -->
-      <div v-else-if="activeTab === 'variants'" class="ob-page">
+      <div v-show="activeTab === 'variants'" class="ob-page">
         <section v-for="v in product.variants" :key="v.id" class="card" style="display: grid; gap: 16px">
           <div class="card__head">
             <div class="ob-row">
@@ -876,7 +902,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
       </div>
 
       <!-- Photos -->
-      <div v-else-if="activeTab === 'media'" class="ob-page">
+      <div v-show="activeTab === 'media'" class="ob-page">
         <div class="ob-row" style="justify-content: space-between">
           <span class="muted">{{ t('pe.coverHint') }}</span>
           <button type="button" class="btn btn--primary" @click="pickerTarget = { kind: 'product' }">
@@ -935,12 +961,24 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
         </div>
       </div>
 
-      <div style="margin-top: 24px">
+      <div v-show="activeTab === 'history'">
         <EntityAuditHistory
           ref="historyRef"
           :entity-ids="auditEntityIds"
           :title="t('audit.productHistory')"
         />
+      </div>
+    </div>
+
+    <div v-if="product && showSaveBar" class="save-bar" role="region" :aria-label="t('ax.unsavedBadge')">
+      <span>{{ t('ax.unsavedBadge') }}</span>
+      <div class="ob-row">
+        <button type="button" class="btn btn--ghost btn--sm" :disabled="saving" @click="discardAll">
+          {{ t('pe.discard') }}
+        </button>
+        <button type="button" class="btn btn--primary btn--sm" :disabled="saving" @click="saveAll">
+          {{ saving ? t('ax.saving') : t('pe.save') }}
+        </button>
       </div>
     </div>
 
@@ -953,6 +991,9 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
 </template>
 
 <style scoped>
+.tab-dot { display: inline-block; width: 7px; height: 7px; margin-left: 8px; border-radius: 50%; background: var(--color-primary); }
+.save-bar { position: sticky; bottom: 16px; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; background: var(--color-surface2); border: 1px solid var(--color-primary); border-radius: var(--radius-control); box-shadow: 0 8px 24px rgba(0, 0, 0, .45); }
+@media (max-width: 640px) { .save-bar { bottom: 80px; } }
 .mfg-select-row { display: flex; gap: 8px; align-items: center; }
 .mfg-select-row .field { flex: 1; }
 .mfg-inline-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }

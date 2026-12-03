@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import {
   apiRequest,
   formatCents,
@@ -21,7 +21,9 @@ const products = ref<ProductDetail[]>([])
 const manufacturers = ref<ManufacturerModel[]>([])
 const loading = ref(true)
 const { error, feedback, showError, showSuccess, clear } = useFeedback()
-const tab = ref<Status | 'all'>('active')
+const LOW_STOCK = 5
+const lowStockOnly = ref(useRoute().query.low_stock === '1')
+const tab = ref<Status | 'all'>(lowStockOnly.value ? 'all' : 'active')
 const manufacturerFilter = ref('')
 const search = ref('')
 
@@ -52,6 +54,7 @@ const rows = computed(() => {
   return products.value
     .filter((p) => tab.value === 'all' || p.status === tab.value)
     .filter((p) => !manufacturerFilter.value || p.manufacturer_id === manufacturerFilter.value)
+    .filter((p) => !lowStockOnly.value || p.variants.some((v) => v.available_stock <= LOW_STOCK))
     .filter((p) => {
       if (!term) return true
       const haystack = [
@@ -188,6 +191,9 @@ onMounted(loadProducts)
           </button>
         </div>
         <div class="prod-filters">
+          <button type="button" class="btn btn--sm" :aria-pressed="lowStockOnly" @click="lowStockOnly = !lowStockOnly">
+            {{ lowStockOnly ? '✓ ' : '' }}{{ t('prod.lowStockOnly') }}
+          </button>
           <select
             v-if="manufacturers.length > 0"
             v-model="manufacturerFilter"

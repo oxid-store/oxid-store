@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { apiRequest, formatCents, type Paginated } from '../lib/api'
 import { formatDateTime, statusLabel, t } from '../lib/i18n'
 import { confirmStatusChange, orderCustomer, ORDER_STATUSES, type AdminOrder, type SortOrder } from '../lib/orderStatus'
@@ -14,7 +15,8 @@ const orders = ref<AdminOrder[]>([])
 const counts = ref<Record<string, number>>({})
 const total = ref(0)
 const page = ref(1)
-const statusFilter = ref('')
+const route = useRoute()
+const statusFilter = ref(String(route.query.status ?? ''))
 const search = ref('')
 const awaitingOnly = ref(false)
 const sort = ref('created_at')

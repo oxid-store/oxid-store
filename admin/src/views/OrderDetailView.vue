@@ -7,6 +7,7 @@ import { confirmStatusChange, orderCustomer, ORDER_STATUSES, type AdminOrder } f
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
 import OrderMessages from '../components/OrderMessages.vue'
+import EntityAuditHistory from '../components/EntityAuditHistory.vue'
 
 const route = useRoute()
 const order = ref<AdminOrder | null>(null)
@@ -15,6 +16,7 @@ const { error, feedback, showError, showSuccess, clear } = useFeedback()
 const copiedPix = ref(false)
 const externalIdInput = ref('')
 const savingExtId = ref(false)
+const historyRef = ref<InstanceType<typeof EntityAuditHistory> | null>(null)
 
 const customer = computed(() => (order.value ? orderCustomer(order.value) : { name: '', email: '' }))
 
@@ -73,6 +75,7 @@ async function saveExternalId() {
     order.value = updated
     externalIdInput.value = updated.external_id || ''
     showSuccess(t('orderDetail.externalIdSaved'))
+    historyRef.value?.reload()
   } catch (err) {
     showError(err)
   } finally {
@@ -94,6 +97,7 @@ async function changeStatus(event: Event) {
       method: 'PATCH',
       body: JSON.stringify({ status: newStatus }),
     })
+    historyRef.value?.reload()
     showSuccess(t('orders.statusUpdated', { status: statusLabel(newStatus) }))
   } catch (err) {
     select.value = order.value.status
@@ -341,6 +345,13 @@ onMounted(loadOrder)
           >{{ JSON.stringify(order.payment_payload, null, 2) }}</pre>
         </details>
       </section>
+
+      <EntityAuditHistory
+        ref="historyRef"
+        entity-type="order"
+        :entity-ids="[order.id]"
+        :title="t('audit.orderHistory')"
+      />
     </div>
   </div>
 </template>

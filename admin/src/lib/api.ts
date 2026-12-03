@@ -324,6 +324,39 @@ export interface CreatedApiToken {
   meta: ApiTokenView
 }
 
+export interface WebhookSubscriptionView {
+  id: string
+  url: string
+  events: string[]
+  secret_prefix: string
+  description: string | null
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface CreatedWebhookSubscription {
+  subscription: WebhookSubscriptionView
+  signing_secret: string
+}
+
+export interface WebhookDeliveryView {
+  id: string
+  subscription_id: string
+  event_id: string
+  event_type: string
+  status: 'pending' | 'processing' | 'retrying' | 'delivered' | 'failed'
+  attempts: number
+  max_attempts: number
+  next_attempt_at: string
+  response_status: number | null
+  response_body: string | null
+  last_error: string | null
+  delivered_at: string | null
+  created_at: string
+  updated_at: string
+}
+
 export interface StoreSettings {
   store_name: string
   store_description: string | null
@@ -335,6 +368,7 @@ export interface StoreSettings {
   timezone: string
   weight_unit: string
   dimension_unit: string
+  shipping_origin_zip: string | null
   updated_at: string
 }
 
@@ -347,6 +381,39 @@ export interface StorefrontThemeStatus {
   theme: { slug: string; name: string; version: string; description?: string } | null
   previous_version: string | null
   change: 'new' | 'update' | 'downgrade' | 'reinstall' | null
+}
+
+export interface AuditLogEntry {
+  id: string
+  actor_type: 'admin_user' | 'api_token' | 'customer' | 'system' | 'plugin' | string
+  actor_id: string | null
+  actor_label: string
+  action: string
+  entity_type: string
+  entity_id: string
+  changes: Record<string, unknown>
+  ip: string | null
+  created_at: string
+}
+
+export interface StockHistoryEntry {
+  id: string
+  variant_id: string
+  product_id: string | null
+  sku: string | null
+  reason: string
+  delta: number
+  reserved_delta: number
+  stock_before: number
+  stock_after: number
+  reserved_before: number
+  reserved_after: number
+  order_id: string | null
+  actor_type: string
+  actor_id: string | null
+  actor_label: string
+  ip: string | null
+  created_at: string
 }
 
 export function getToken(): string | null {

@@ -20,7 +20,7 @@ This guide documents every rule, endpoint contract, and best practice for buildi
 
 ### Store Settings & Health
 - `GET /api/v1/storefront/status` — Returns API health/version status.
-- `GET /api/v1/storefront/settings` — Returns store name, description, support email, default locale, default currency, accepted currencies, country, timezone, and measurement units.
+- `GET /api/v1/storefront/settings` — Returns store name, description, support email, default locale, default currency, accepted currencies, country, timezone, measurement units, and `shipping_origin_zip`.
 
 ### Catalog, Collections & Manufacturers
 - `GET /api/v1/storefront/collections`
@@ -57,7 +57,7 @@ This guide documents every rule, endpoint contract, and best practice for buildi
 - `GET /api/v1/storefront/payment-methods`
   - Lists active payment methods (native `pix-mock` + active `payment` Wasm plugins).
 - `POST /api/v1/storefront/shipping/rates`
-  - Body: `{ "origin_zip": "10001", "dest_zip": "94107", "items": [{ "sku": "...", "quantity": 1, "weight_grams": 300 }] }`.
+  - Body: `{ "dest_zip": "94107", "items": [{ "sku": "...", "quantity": 1, "weight_grams": 300 }] }` (an optional `origin_zip` is only used as fallback if `shipping_origin_zip` is not configured in Admin → Settings).
 ### Customer account *(Requires Customer JWT)*
 
 - `PATCH /api/v1/storefront/account/profile` — `{ "name" }` plus optional `document` and `phone` (empty string clears the field)
@@ -80,7 +80,7 @@ This guide documents every rule, endpoint contract, and best practice for buildi
       "cart_id": "<uuid>",
       "payment_plugin_id": "pix-mock",
       "customer_email": "customer@example.com",
-      "shipping_cents": 1500,
+      "shipping_service_code": "PAC",
       "shipping_address": {
         "street": "Main St",
         "number": "1000",
@@ -90,6 +90,7 @@ This guide documents every rule, endpoint contract, and best practice for buildi
       }
     }
     ```
+  - All prices, discounts, and shipping rates are computed on the server. Any client-sent `discount_cents` or `shipping_cents` is ignored: discounts come exclusively from server-evaluated coupons (`coupon_code` or the coupon attached to the cart), and shipping is recalculated via active shipping plugins using `store_settings.shipping_origin_zip`, the destination ZIP, and cart item weights (`shipping_service_code` is required when shipping plugins are active, optional/0 when none are active, and unknown codes return `400`). Optionally pass `shipping_plugin_slug` to disambiguate identical service codes across multiple plugins.
   - Runs an ACID transaction locking SKUs and coupons with `SELECT ... FOR UPDATE`, reserves stock for 30 minutes, and returns `payment_payload`.
 - `GET /api/v1/storefront/orders` and `GET /api/v1/storefront/orders/{id}` *(Requires Customer JWT)*
 - `POST /api/v1/storefront/orders/{id}/pay` *(Customer JWT)*

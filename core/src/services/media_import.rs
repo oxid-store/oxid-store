@@ -21,7 +21,7 @@ use ureq::{
 };
 use uuid::Uuid;
 
-use crate::services::{catalog, media};
+use crate::services::{audit::AuditActor, catalog, media};
 
 /// Largest image accepted from a file upload or a remote URL.
 pub const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
@@ -124,7 +124,7 @@ fn is_public_v6(ip: Ipv6Addr) -> bool {
         && s[0] != 0x2002
 }
 
-fn is_public_ip(ip: IpAddr) -> bool {
+pub(crate) fn is_public_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => is_public_v4(v4),
         IpAddr::V6(v6) => is_public_v6(v6),
@@ -134,7 +134,7 @@ fn is_public_ip(ip: IpAddr) -> bool {
 /// Rejects hosts that resolve to non-public addresses (SSRF). Filtering inside the resolver means
 /// the address that is checked is the address that gets connected.
 #[derive(Debug, Default)]
-struct PublicOnlyResolver(DefaultResolver);
+pub(crate) struct PublicOnlyResolver(DefaultResolver);
 
 impl Resolver for PublicOnlyResolver {
     fn resolve(
@@ -221,6 +221,7 @@ pub async fn import_bytes(
     filename: Option<&str>,
     bytes: Vec<u8>,
     target: ImportTarget,
+    actor: &AuditActor,
 ) -> Result<Value> {
     if bytes.len() > MAX_IMAGE_BYTES {
         return Err(bad("image is larger than 10 MB"));
@@ -237,7 +238,7 @@ pub async fn import_bytes(
             .await?;
         if let Some(variant_id) = target.variant_id {
             let input = serde_json::from_value(json!({ "image_url": asset.url.clone() }))?;
-            catalog::update_variant(ctx, product_id, variant_id, input).await?;
+            catalog::update_variant(ctx, product_id, variant_id, input, actor).await?;
         }
     }
 
@@ -249,7 +250,11 @@ pub async fn import_bytes(
 }
 
 /// Entry point of the `upload_media` MCP tool.
-pub async fn upload_from_args(ctx: &AppContext, args: UploadMediaArgs) -> Result<Value> {
+pub async fn upload_from_args(
+    ctx: &AppContext,
+    args: UploadMediaArgs,
+    actor: &AuditActor,
+) -> Result<Value> {
     let (bytes, fallback_name) = match (args.data_base64, args.source_url) {
         (Some(data), None) => (decode_inline(&data)?, None),
         (None, Some(url)) => {
@@ -260,7 +265,7 @@ pub async fn upload_from_args(ctx: &AppContext, args: UploadMediaArgs) -> Result
         _ => return Err(bad("send exactly one of 'data_base64' or 'source_url'")),
     };
     let name = args.filename.or(fallback_name);
-    import_bytes(ctx, name.as_deref(), bytes, args.target).await
+    import_bytes(ctx, name.as_deref(), bytes, args.target, actor).await
 }
 
 #[cfg(test)]

@@ -7,7 +7,7 @@ use chrono::Utc;
 use loco_rs::prelude::*;
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, Set};
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
@@ -18,7 +18,10 @@ use crate::{
         manager::{self, PluginView},
         manifest::PluginManifest,
     },
-    services::versioning::{self, KEEP_VERSIONS},
+    services::{
+        audit::{self, AuditActor},
+        versioning::{self, KEEP_VERSIONS},
+    },
 };
 
 #[derive(Clone, Debug, Serialize)]
@@ -154,7 +157,12 @@ pub async fn list(ctx: &AppContext, slug: &str) -> Result<Vec<VersionView>> {
 }
 
 /// Volta (ou avança) para uma versão do histórico, com as mesmas travas de uma instalação.
-pub async fn activate(ctx: &AppContext, slug: &str, version: &str) -> Result<PluginView> {
+pub async fn activate(
+    ctx: &AppContext,
+    slug: &str,
+    version: &str,
+    actor: &AuditActor,
+) -> Result<PluginView> {
     let plugin = manager::find_plugin(ctx, slug).await?;
     if plugin.version == version {
         return Err(Error::BadRequest(format!("version {version} is already installed")));
@@ -177,6 +185,25 @@ pub async fn activate(ctx: &AppContext, slug: &str, version: &str) -> Result<Plu
     let snapshot: Value = crypto::decrypt_config(&row.config_encrypted)?;
     let config = current.carry_config(&current_config, &next, Some(&snapshot));
 
+    let prev_version = plugin.version.clone();
+    let prev_active = plugin.is_active;
+
     snapshot_config(ctx, &plugin).await?;
-    manager::apply_version(ctx, Some(plugin), &next, &wasm, config).await
+    let view = manager::apply_version(ctx, Some(plugin), &next, &wasm, config).await?;
+
+    let diff = audit::diff_objects(
+        &json!({ "version": prev_version, "is_active": prev_active }),
+        &json!({ "version": view.version, "is_active": view.is_active }),
+    );
+    audit::record(
+        &ctx.db,
+        actor,
+        "plugin.rollback",
+        "plugin",
+        view.slug.clone(),
+        diff,
+    )
+    .await?;
+
+    Ok(view)
 }

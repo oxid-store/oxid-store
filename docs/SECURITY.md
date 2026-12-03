@@ -51,6 +51,13 @@ Every third-party plugin executes inside an isolated **Extism WebAssembly sandbo
 - **Always verify webhook signatures inside `handle_webhook`!** The Core passes raw `headers` and raw `body` bytes + your encrypted `config` (containing your webhook signing secret) to your Wasm plugin. Verify HMAC-SHA256 / Stripe-Signature / MercadoPago signature before returning `WebhookAction::MarkPaid`.
 - **Never trust unauthenticated webhooks in production:** OxidStore automatically disables the built-in `pix-mock` provider whenever `LOCO_ENV=production` (unless explicitly overridden with `ENABLE_MOCK_PAYMENTS=true` for staging).
 
+### Outbound Webhooks Hardening
+- **Admin-Only Management:** `/api/v1/admin/webhooks` requires the `admin` role (`operator` users receive HTTP `403`).
+- **Encrypted Signing Secrets:** Secrets (`whsec_...`) are encrypted with **AES-256-GCM** using `ENCRYPTION_KEY` and revealed only once on creation or rotation.
+- **HMAC-SHA256 Signatures:** Every delivery signs `"{timestamp}.{raw_body}"` in `X-OxidStore-Signature` alongside `X-OxidStore-Timestamp` and `X-OxidStore-Event-Id`.
+- **SSRF & Redirect Blocking:** Targets resolving to loopback, private, or link-local addresses are refused both on registration and inside the HTTP resolver at delivery time; HTTP redirects are never followed. Leave `WEBHOOKS_ALLOW_PRIVATE_TARGETS` unset/false in production.
+- **Sanitized Payloads:** Password hashes, tokens, and secrets are never included in domain event or webhook payloads.
+
 ---
 
 ## 3. Authentication, Passwords & AI MCP Tokens
@@ -59,7 +66,7 @@ Every third-party plugin executes inside an isolated **Extism WebAssembly sandbo
 - **Session Tokens:** Signed **JWT HS512** using a Base64-encoded `JWT_SECRET` (24h expiration in production).
 - **MCP API Tokens (`oxid_mcp_...`):**
   - Generated with cryptographically secure randomness, displayed **only once** at creation, and stored in PostgreSQL exclusively as **SHA-256 hashes**.
-  - Enforced **least-privilege scopes** per tool (`catalog`, `orders`, `customers`, `discounts`, `plugins`). Revoke any token immediately at `/admin/ai`.
+  - Enforced **least-privilege scopes** per tool (`catalog`, `orders`, `customers`, `discounts`, `plugins`, `webhooks`). Revoke any token immediately at `/admin/ai`.
   - Destructive bulk operations (like deleting products or wiping data) are intentionally excluded from default MCP tools.
 
 ---
@@ -68,7 +75,8 @@ Every third-party plugin executes inside an isolated **Extism WebAssembly sandbo
 
 - **Parameterized Queries:** SeaORM uses parameterized SQL queries everywhere — eliminating SQL injection.
 - **ACID Stock & Coupon Locking:** Checkout locks `product_variants` and `discounts` rows with `SELECT ... FOR UPDATE` inside a single PostgreSQL transaction, preventing overselling and coupon race conditions.
-- **Integer Cents (`i64`):** All prices and totals are server-computed in integer cents from database rows — client-supplied prices are never trusted.
+- **Integer Cents (`i64`):** All prices, discounts, shipping rates, and totals are server-computed in integer cents from database rows and active shipping plugins — client-supplied `discount_cents` and `shipping_cents` are ignored, and `POST /api/v1/storefront/shipping/rates` prefers the server-side `store_settings.shipping_origin_zip` setting.
+- **Read-Only Audit Trail (`audit_logs`):** Admin and MCP mutations (catalog, variants, prices, stock, collections, discounts, orders, customer toggles, settings, plugins, themes, and API tokens) as well as stock changes are recorded in PostgreSQL with before/after diffs of changed fields only. Passwords, raw tokens, and plugin secrets are sanitized and never persisted. `GET /api/v1/admin/audit-logs` and `GET /api/v1/admin/variants/{id}/stock-history` require the `admin` role (operators receive `403`) and expose no edit or delete endpoints.
 
 ---
 

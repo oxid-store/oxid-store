@@ -12,6 +12,7 @@ use crate::{
     plugins::manager as plugin_manager,
     services::{
         api_tokens::{self, CreateApiTokenInput},
+        audit::{self, AuditActor},
         auth::AuthAdmin,
         catalog::{
             self, CreateProductInput, CreateVariantInput, ListProductsFilter, UpdateProductInput,
@@ -28,6 +29,7 @@ use crate::{
         media_import::{self, ImportTarget, UploadMediaArgs},
         order_messages::{self, ListConversationsFilter, NewMessageInput, ResolveInput},
         store_settings::{self, UpdateStoreSettingsInput},
+        webhooks::{self, CreateWebhookInput},
     },
 };
 
@@ -528,13 +530,13 @@ fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "get_store_settings",
             "catalog",
-            "Returns general store settings (store name, default currency, accepted currencies, default locale, country, timezone, and measurement units).",
+            "Returns general store settings (store name, default currency, accepted currencies, default locale, country, timezone, measurement units, and shipping origin postal code).",
             json!({ "type": "object", "properties": {} }),
         ),
         tool_def(
             "update_store_settings",
             "catalog",
-            "Updates general store settings (store name, support email, default locale, default currency, accepted currencies, country, timezone, and measurement units).",
+            "Updates general store settings (store name, support email, default locale, default currency, accepted currencies, country, timezone, measurement units, and shipping origin postal code).",
             json!({
                 "type": "object",
                 "properties": {
@@ -547,8 +549,57 @@ fn all_tools() -> Vec<(String, Value)> {
                     "country_code": { "type": "string", "description": "ISO-3166 alpha-2 code (e.g. US, BR, PT)" },
                     "timezone": { "type": "string", "description": "IANA timezone (e.g. UTC, America/Sao_Paulo)" },
                     "weight_unit": { "type": "string", "enum": ["g", "kg", "lb", "oz"] },
-                    "dimension_unit": { "type": "string", "enum": ["cm", "mm", "in"] }
+                    "dimension_unit": { "type": "string", "enum": ["cm", "mm", "in"] },
+                    "shipping_origin_zip": { "type": "string", "description": "Store dispatch postal code used by shipping plugins" }
                 }
+            }),
+        ),
+        tool_def(
+            "list_webhooks",
+            "webhooks",
+            "Lists outbound webhook subscriptions (URLs, subscribed events, secret prefixes, and active status). Signing secrets are never returned.",
+            json!({ "type": "object", "properties": {} }),
+        ),
+        tool_def(
+            "create_webhook",
+            "webhooks",
+            "Creates a new outbound webhook subscription. The signing_secret is returned only once at creation time. Public URLs only unless WEBHOOKS_ALLOW_PRIVATE_TARGETS is enabled.",
+            json!({
+                "type": "object",
+                "required": ["url", "events"],
+                "properties": {
+                    "url": { "type": "string", "format": "uri" },
+                    "events": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "*",
+                                "order.created",
+                                "order.paid",
+                                "order.status_changed",
+                                "order.canceled",
+                                "stock.changed",
+                                "product.created",
+                                "product.updated",
+                                "product.deleted",
+                                "customer.created"
+                            ]
+                        }
+                    },
+                    "description": { "type": "string" },
+                    "is_active": { "type": "boolean", "default": true }
+                }
+            }),
+        ),
+        tool_def(
+            "delete_webhook",
+            "webhooks",
+            "Deletes an outbound webhook subscription and its delivery history by UUID.",
+            json!({
+                "type": "object",
+                "required": ["id"],
+                "properties": { "id": { "type": "string", "format": "uuid" } }
             }),
         ),
     ]
@@ -585,6 +636,7 @@ fn required_scope_for_tool(name: &str) -> Option<&'static str> {
         "list_customers" | "get_customer" | "update_customer" => Some("customers"),
         "list_discounts" | "create_discount" => Some("discounts"),
         "list_plugins" | "toggle_plugin" => Some("plugins"),
+        "list_webhooks" | "create_webhook" | "delete_webhook" => Some("webhooks"),
         _ => None,
     }
 }
@@ -608,7 +660,12 @@ fn uuid_arg(args: &Value, key: &str) -> Result<Uuid> {
         .map_err(|_| Error::BadRequest(format!("valid UUID '{key}' is required")))
 }
 
-async fn execute_tool(ctx: &AppContext, name: &str, args: Value) -> Result<Value> {
+async fn execute_tool(
+    ctx: &AppContext,
+    name: &str,
+    args: Value,
+    actor: &AuditActor,
+) -> Result<Value> {
     match name {
         "get_dashboard_stats" => Ok(serde_json::to_value(
             checkout::get_dashboard_stats(ctx).await?,
@@ -628,7 +685,9 @@ async fn execute_tool(ctx: &AppContext, name: &str, args: Value) -> Result<Value
         "create_product" => {
             let input: CreateProductInput = serde_json::from_value(args)
                 .map_err(|e| Error::BadRequest(format!("invalid args: {e}")))?;
-            Ok(serde_json::to_value(catalog::create_product(ctx, input).await?)?)
+            Ok(serde_json::to_value(
+                catalog::create_product(ctx, input, actor).await?,
+            )?)
         }
         "update_product" => {
             let id: Uuid = serde_json::from_value(args["id"].clone())
@@ -636,7 +695,7 @@ async fn execute_tool(ctx: &AppContext, name: &str, args: Value) -> Result<Value
             let input: UpdateProductInput = serde_json::from_value(args)
                 .map_err(|e| Error::BadRequest(format!("invalid args: {e}")))?;
             Ok(serde_json::to_value(
-                catalog::update_product(ctx, id, input).await?,
+                catalog::update_product(ctx, id, input, actor).await?,
             )?)
         }
         "add_variant" => {
@@ -645,7 +704,7 @@ async fn execute_tool(ctx: &AppContext, name: &str, args: Value) -> Result<Value
             let input: CreateVariantInput = serde_json::from_value(args)
                 .map_err(|e| Error::BadRequest(format!("invalid args: {e}")))?;
             Ok(serde_json::to_value(
-                catalog::create_variant(ctx, product_id, input).await?,
+                catalog::create_variant(ctx, product_id, input, actor).await?,
             )?)
         }
         "update_variant" => {
@@ -656,7 +715,7 @@ async fn execute_tool(ctx: &AppContext, name: &str, args: Value) -> Result<Value
             let input: UpdateVariantInput = serde_json::from_value(args)
                 .map_err(|e| Error::BadRequest(format!("invalid args: {e}")))?;
             Ok(serde_json::to_value(
-                catalog::update_variant(ctx, product_id, variant_id, input).await?,
+                catalog::update_variant(ctx, product_id, variant_id, input, actor).await?,
             )?)
         }
         "list_manufacturers" => {
@@ -670,7 +729,7 @@ async fn execute_tool(ctx: &AppContext, name: &str, args: Value) -> Result<Value
             let input: CreateManufacturerInput = serde_json::from_value(args)
                 .map_err(|e| Error::BadRequest(format!("invalid args: {e}")))?;
             Ok(serde_json::to_value(
-                manufacturers::create_manufacturer(ctx, input).await?,
+                manufacturers::create_manufacturer(ctx, input, actor).await?,
             )?)
         }
         "update_manufacturer" => {
@@ -678,12 +737,12 @@ async fn execute_tool(ctx: &AppContext, name: &str, args: Value) -> Result<Value
             let input: UpdateManufacturerInput = serde_json::from_value(args)
                 .map_err(|e| Error::BadRequest(format!("invalid args: {e}")))?;
             Ok(serde_json::to_value(
-                manufacturers::update_manufacturer(ctx, id, input).await?,
+                manufacturers::update_manufacturer(ctx, id, input, actor).await?,
             )?)
         }
         "delete_manufacturer" => {
             let id = uuid_arg(&args, "id")?;
-            manufacturers::delete_manufacturer(ctx, id).await?;
+            manufacturers::delete_manufacturer(ctx, id, actor).await?;
             Ok(json!({ "deleted": true }))
         }
         "list_collections" => Ok(serde_json::to_value(
@@ -693,7 +752,7 @@ async fn execute_tool(ctx: &AppContext, name: &str, args: Value) -> Result<Value
             let input: CreateCollectionInput = serde_json::from_value(args)
                 .map_err(|e| Error::BadRequest(format!("invalid args: {e}")))?;
             Ok(serde_json::to_value(
-                collections::create_collection(ctx, input).await?,
+                collections::create_collection(ctx, input, actor).await?,
             )?)
         }
         "list_media" => {
@@ -704,7 +763,7 @@ async fn execute_tool(ctx: &AppContext, name: &str, args: Value) -> Result<Value
         "upload_media" => {
             let input: UploadMediaArgs = serde_json::from_value(args)
                 .map_err(|e| Error::BadRequest(format!("invalid args: {e}")))?;
-            media_import::upload_from_args(ctx, input).await
+            media_import::upload_from_args(ctx, input, actor).await
         }
         "attach_product_image" => {
             let product_id: Uuid = serde_json::from_value(args["product_id"].clone())
@@ -726,7 +785,7 @@ async fn execute_tool(ctx: &AppContext, name: &str, args: Value) -> Result<Value
             let input: UpdateStoreSettingsInput = serde_json::from_value(args)
                 .map_err(|e| Error::BadRequest(format!("invalid args: {e}")))?;
             Ok(serde_json::to_value(
-                store_settings::update_settings(ctx, input).await?,
+                store_settings::update_settings(ctx, input, actor).await?,
             )?)
         }
         "list_orders" => {
@@ -746,7 +805,7 @@ async fn execute_tool(ctx: &AppContext, name: &str, args: Value) -> Result<Value
             let input: UpdateOrderInput = serde_json::from_value(args)
                 .map_err(|e| Error::BadRequest(format!("invalid args: {e}")))?;
             Ok(serde_json::to_value(
-                checkout::update_order(ctx, id, input).await?,
+                checkout::update_order(ctx, id, input, actor).await?,
             )?)
         }
         "update_order_status" => {
@@ -757,7 +816,7 @@ async fn execute_tool(ctx: &AppContext, name: &str, args: Value) -> Result<Value
                 .ok_or_else(|| Error::BadRequest("'status' is required".to_string()))?
                 .to_string();
             Ok(serde_json::to_value(
-                checkout::update_order_status(ctx, id, status).await?,
+                checkout::update_order_status(ctx, id, status, actor).await?,
             )?)
         }
         "list_conversations" => {
@@ -804,7 +863,7 @@ async fn execute_tool(ctx: &AppContext, name: &str, args: Value) -> Result<Value
             let input: UpdateCustomerInput = serde_json::from_value(args)
                 .map_err(|e| Error::BadRequest(format!("invalid args: {e}")))?;
             Ok(serde_json::to_value(
-                customers::update_customer(ctx, id, input).await?,
+                customers::update_customer(ctx, id, input, actor).await?,
             )?)
         }
         "list_discounts" => Ok(serde_json::to_value(discounts::list_discounts(ctx).await?)?),
@@ -812,7 +871,7 @@ async fn execute_tool(ctx: &AppContext, name: &str, args: Value) -> Result<Value
             let input: CreateDiscountInput = serde_json::from_value(args)
                 .map_err(|e| Error::BadRequest(format!("invalid args: {e}")))?;
             Ok(serde_json::to_value(
-                discounts::create_discount(ctx, input).await?,
+                discounts::create_discount(ctx, input, actor).await?,
             )?)
         }
         "list_plugins" => Ok(serde_json::to_value(
@@ -826,8 +885,23 @@ async fn execute_tool(ctx: &AppContext, name: &str, args: Value) -> Result<Value
                 .as_bool()
                 .ok_or_else(|| Error::BadRequest("'is_active' boolean is required".to_string()))?;
             Ok(serde_json::to_value(
-                plugin_manager::toggle_plugin(ctx, slug, is_active).await?,
+                plugin_manager::toggle_plugin(ctx, slug, is_active, actor).await?,
             )?)
+        }
+        "list_webhooks" => Ok(serde_json::to_value(
+            webhooks::list_subscriptions(ctx).await?,
+        )?),
+        "create_webhook" => {
+            let input: CreateWebhookInput = serde_json::from_value(args)
+                .map_err(|e| Error::BadRequest(format!("invalid args: {e}")))?;
+            Ok(serde_json::to_value(
+                webhooks::create_subscription(ctx, input).await?,
+            )?)
+        }
+        "delete_webhook" => {
+            let id = uuid_arg(&args, "id")?;
+            webhooks::delete_subscription(ctx, id).await?;
+            Ok(json!({ "deleted": true, "id": id }))
         }
         other => Err(Error::BadRequest(format!("unknown MCP tool '{other}'"))),
     }
@@ -899,7 +973,8 @@ async fn mcp_upload_media(
     let target: ImportTarget = serde_json::from_value(Value::Object(fields))
         .map_err(|e| Error::BadRequest(format!("invalid fields: {e}")))?;
 
-    format::json(media_import::import_bytes(&ctx, file_name.as_deref(), bytes, target).await?)
+    let actor = AuditActor::api_token(&token, audit::extract_ip(&headers));
+    format::json(media_import::import_bytes(&ctx, file_name.as_deref(), bytes, target, &actor).await?)
 }
 
 /// Endpoint MCP Streamable HTTP (JSON-RPC 2.0): `POST /api/v1/mcp`
@@ -955,7 +1030,8 @@ async fn mcp_endpoint(
                 .cloned()
                 .unwrap_or_else(|| json!({}));
 
-            match execute_tool(&ctx, name, args).await {
+            let actor = AuditActor::api_token(&token_meta, audit::extract_ip(&headers));
+            match execute_tool(&ctx, name, args, &actor).await {
                 Ok(data) => {
                     let pretty = serde_json::to_string_pretty(&data).unwrap_or_default();
                     Ok(ok_rpc(
@@ -987,6 +1063,12 @@ async fn mcp_endpoint(
                     "uri": "oxidstore://docs/ai-mcp-guide",
                     "name": "AI & MCP Administration Guide",
                     "description": "Guide for connecting and administering OxidStore via Antigravity, Claude Code, and OpenCode.",
+                    "mimeType": "text/markdown"
+                }),
+                json!({
+                    "uri": "oxidstore://docs/webhooks-guide",
+                    "name": "Outbound Webhooks Guide",
+                    "description": "Guide to domain events, outbound webhook payloads, retries, SSRF rules, and HMAC-SHA256 signature verification.",
                     "mimeType": "text/markdown"
                 })
             ];
@@ -1023,6 +1105,14 @@ async fn mcp_endpoint(
                     read_doc_file(
                         "AI_MCP_GUIDE.md",
                         "# OxidStore AI MCP Guide\nConnect via POST /api/v1/mcp with Bearer oxid_mcp_... token.",
+                    )
+                    .await,
+                    true,
+                ),
+                "oxidstore://docs/webhooks-guide" => (
+                    read_doc_file(
+                        "WEBHOOKS_GUIDE.md",
+                        "# OxidStore Outbound Webhooks Guide\nVerify X-OxidStore-Signature using HMAC-SHA256 over '{timestamp}.{raw_body}'.",
                     )
                     .await,
                     true,
@@ -1068,20 +1158,43 @@ async fn list_tokens(_admin: AuthAdmin, State(ctx): State<AppContext>) -> Result
 }
 
 async fn create_token(
-    _admin: AuthAdmin,
+    admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Json(input): Json<CreateApiTokenInput>,
 ) -> Result<Response> {
     let created = api_tokens::create_token(&ctx, input).await?;
+    // Nunca registra o segredo do token, apenas nome, prefixo público e escopos.
+    audit::record(
+        &ctx.db,
+        &admin.audit_actor(),
+        "api_token.create",
+        "api_token",
+        created.meta.id.to_string(),
+        json!({
+            "name": { "before": Value::Null, "after": created.meta.name },
+            "token_prefix": { "before": Value::Null, "after": created.meta.token_prefix },
+            "scopes": { "before": Value::Null, "after": created.meta.scopes },
+        }),
+    )
+    .await?;
     format::json(created)
 }
 
 async fn revoke_token(
-    _admin: AuthAdmin,
+    admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
 ) -> Result<Response> {
     api_tokens::revoke_token(&ctx, id).await?;
+    audit::record(
+        &ctx.db,
+        &admin.audit_actor(),
+        "api_token.revoke",
+        "api_token",
+        id.to_string(),
+        json!({ "revoked": { "before": false, "after": true } }),
+    )
+    .await?;
     format::empty()
 }
 

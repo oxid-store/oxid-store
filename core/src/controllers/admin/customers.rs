@@ -26,22 +26,22 @@ async fn get_one(
 }
 
 async fn update(
-    _admin: AuthAdmin,
+    admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
     Json(input): Json<UpdateCustomerInput>,
 ) -> Result<Response> {
-    let res = customers::update_customer(&ctx, id, input).await?;
+    let res = customers::update_customer(&ctx, id, input, &admin.audit_actor()).await?;
     format::json(res)
 }
 
 async fn toggle(
-    _admin: AuthAdmin,
+    admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
     Json(input): Json<ToggleCustomerInput>,
 ) -> Result<Response> {
-    let res = customers::toggle_customer(&ctx, id, input.is_active).await?;
+    let res = customers::toggle_customer(&ctx, id, input.is_active, &admin.audit_actor()).await?;
     format::json(res)
 }
 

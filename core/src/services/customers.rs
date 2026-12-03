@@ -7,12 +7,15 @@ use sea_orm::{
     ColumnTrait, Condition, EntityTrait, Order, PaginatorTrait, QueryFilter, QueryOrder, Set,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use uuid::Uuid;
 
 use crate::{
     models::{orders, users},
     services::{
-        account, catalog,
+        account,
+        audit::{self, AuditActor},
+        catalog,
         checkout::{self, ListOrdersFilter, OrderDetail},
     },
 };
@@ -264,6 +267,7 @@ pub async fn update_customer(
     ctx: &AppContext,
     id: Uuid,
     input: UpdateCustomerInput,
+    actor: &AuditActor,
 ) -> Result<CustomerDetail> {
     let user = users::Entity::find_by_id(id)
         .filter(users::Column::Role.eq("customer"))
@@ -271,6 +275,12 @@ pub async fn update_customer(
         .await?
         .ok_or_else(|| Error::NotFound)?;
 
+    let before = json!({
+        "name": user.name,
+        "document": user.document,
+        "phone": user.phone,
+        "external_id": user.external_id,
+    });
     let mut active: users::ActiveModel = user.into();
 
     if let Some(raw_name) = input.name {
@@ -313,7 +323,26 @@ pub async fn update_customer(
     }
 
     active.updated_at = Set(Utc::now().fixed_offset());
-    active.update(&ctx.db).await?;
+    let updated = active.update(&ctx.db).await?;
+
+    let after = json!({
+        "name": updated.name,
+        "document": updated.document,
+        "phone": updated.phone,
+        "external_id": updated.external_id,
+    });
+    let diff = audit::diff_objects(&before, &after);
+    if !diff.as_object().is_none_or(|m| m.is_empty()) {
+        audit::record(
+            &ctx.db,
+            actor,
+            "customer.update",
+            "customer",
+            id.to_string(),
+            diff,
+        )
+        .await?;
+    }
 
     get_customer_detail(ctx, id).await
 }
@@ -322,6 +351,7 @@ pub async fn toggle_customer(
     ctx: &AppContext,
     id: Uuid,
     is_active: bool,
+    actor: &AuditActor,
 ) -> Result<CustomerSummary> {
     let user = users::Entity::find_by_id(id)
         .filter(users::Column::Role.eq("customer"))
@@ -329,10 +359,27 @@ pub async fn toggle_customer(
         .await?
         .ok_or_else(|| Error::NotFound)?;
 
+    let was_active = user.is_active;
+    let email = user.email.clone();
     let mut active: users::ActiveModel = user.into();
     active.is_active = Set(is_active);
     active.updated_at = Set(Utc::now().fixed_offset());
     let updated = active.update(&ctx.db).await?;
+
+    if was_active != updated.is_active {
+        audit::record(
+            &ctx.db,
+            actor,
+            "customer.toggle",
+            "customer",
+            updated.id.to_string(),
+            json!({
+                "email": email,
+                "is_active": { "before": was_active, "after": updated.is_active },
+            }),
+        )
+        .await?;
+    }
 
     let detail = get_customer_detail(ctx, updated.id).await?;
     Ok(CustomerSummary {

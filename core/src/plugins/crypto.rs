@@ -86,3 +86,47 @@ pub fn decrypt_config(encoded: &str) -> Result<Value> {
     serde_json::from_slice(&plaintext)
         .map_err(|e| Error::string(&format!("config json parse error: {e}")))
 }
+
+/// Criptografa uma string secreta (ex.: segredo de assinatura de webhook) com AES-256-GCM.
+pub fn encrypt_secret(secret: &str) -> Result<String> {
+    let key = derive_key()?;
+    let cipher = Aes256Gcm::new_from_slice(&key)
+        .map_err(|e| Error::string(&format!("cipher init error: {e}")))?;
+
+    let mut nonce_bytes = [0u8; 12];
+    rand::thread_rng().fill_bytes(&mut nonce_bytes);
+    let nonce = Nonce::from_slice(&nonce_bytes);
+
+    let ciphertext = cipher
+        .encrypt(nonce, secret.as_bytes())
+        .map_err(|e| Error::string(&format!("secret encrypt error: {e}")))?;
+
+    let mut combined = Vec::with_capacity(12 + ciphertext.len());
+    combined.extend_from_slice(&nonce_bytes);
+    combined.extend_from_slice(&ciphertext);
+
+    Ok(STANDARD.encode(combined))
+}
+
+/// Descriptografa uma string secreta previamente cifrada com `encrypt_secret`.
+pub fn decrypt_secret(encoded: &str) -> Result<String> {
+    let combined = STANDARD
+        .decode(encoded)
+        .map_err(|e| Error::string(&format!("secret base64 decode error: {e}")))?;
+
+    if combined.len() <= 12 {
+        return Err(Error::string("corrupted encrypted secret payload"));
+    }
+
+    let (nonce_bytes, ciphertext) = combined.split_at(12);
+    let key = derive_key()?;
+    let cipher = Aes256Gcm::new_from_slice(&key)
+        .map_err(|e| Error::string(&format!("cipher init error: {e}")))?;
+
+    let plaintext = cipher
+        .decrypt(Nonce::from_slice(nonce_bytes), ciphertext)
+        .map_err(|e| Error::string(&format!("secret decrypt error: {e}")))?;
+
+    String::from_utf8(plaintext)
+        .map_err(|e| Error::string(&format!("secret utf8 decode error: {e}")))
+}

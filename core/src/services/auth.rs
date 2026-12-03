@@ -1,17 +1,21 @@
 use axum::{
     extract::{FromRef, FromRequestParts},
-    http::{header::AUTHORIZATION, request::Parts},
+    http::{header::AUTHORIZATION, request::Parts, StatusCode},
 };
 use chrono::Utc;
-use loco_rs::{auth::jwt::JWT, hash, prelude::*};
-use sea_orm::Set;
+use loco_rs::{auth::jwt::JWT, controller::ErrorDetail, hash, prelude::*};
+use sea_orm::{Set, TransactionTrait};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 use uuid::Uuid;
 
 use crate::{
     models::users::{self, PublicUser},
-    services::account,
+    services::{
+        account,
+        audit::{self, AuditActor},
+        events::{self, DomainEventInput},
+    },
 };
 
 #[derive(Clone, Debug, Deserialize)]
@@ -63,13 +67,14 @@ pub fn validate_password(password: &str) -> Result<()> {
     Ok(())
 }
 
-/// Cria um usuário com qualquer role (`customer`, `operator`, `admin`).
-pub async fn create_user_with_role(
+async fn create_user_inner(
     ctx: &AppContext,
     name: String,
     email: String,
     password: String,
     role: &str,
+    document: Option<String>,
+    phone: Option<String>,
 ) -> Result<users::Model> {
     let normalized_email = email.trim().to_lowercase();
     let trimmed_name = name.trim().to_string();
@@ -92,13 +97,14 @@ pub async fn create_user_with_role(
     let password_hash = hash::hash_password(&password)?;
     let now = Utc::now().fixed_offset();
 
+    let txn = ctx.db.begin().await?;
     let active_model = users::ActiveModel {
         id: Set(Uuid::new_v4()),
         email: Set(normalized_email),
         password_hash: Set(password_hash),
         name: Set(trimmed_name),
-        document: Set(None),
-        phone: Set(None),
+        document: Set(document),
+        phone: Set(phone),
         external_id: Set(None),
         role: Set(role.to_string()),
         is_active: Set(true),
@@ -107,23 +113,58 @@ pub async fn create_user_with_role(
         updated_at: Set(now),
     };
 
-    let created = active_model.insert(&ctx.db).await?;
+    let created = active_model.insert(&txn).await?;
+
+    if created.role == "customer" {
+        events::publish(
+            &txn,
+            DomainEventInput::new(
+                events::CUSTOMER_CREATED,
+                "customer",
+                created.id,
+                json!({
+                    "id": created.id,
+                    "name": created.name,
+                    "email": created.email,
+                    "document": created.document,
+                    "phone": created.phone,
+                    "is_active": created.is_active,
+                    "created_at": created.created_at.to_rfc3339(),
+                }),
+            ),
+        )
+        .await?;
+    }
+
+    txn.commit().await?;
     Ok(created)
+}
+
+/// Cria um usuário com qualquer role (`customer`, `operator`, `admin`).
+pub async fn create_user_with_role(
+    ctx: &AppContext,
+    name: String,
+    email: String,
+    password: String,
+    role: &str,
+) -> Result<users::Model> {
+    create_user_inner(ctx, name, email, password, role, None, None).await
 }
 
 /// Registro público de cliente (`role = "customer"`).
 pub async fn register_customer(ctx: &AppContext, input: RegisterInput) -> Result<AuthResponse> {
     let document = account::normalize_document(input.document.as_deref())?;
     let phone = account::normalize_phone(input.phone.as_deref())?;
-    let mut user =
-        create_user_with_role(ctx, input.name, input.email, input.password, "customer").await?;
-    if document.is_some() || phone.is_some() {
-        let mut active: users::ActiveModel = user.into();
-        active.document = Set(document);
-        active.phone = Set(phone);
-        active.updated_at = Set(Utc::now().fixed_offset());
-        user = active.update(&ctx.db).await?;
-    }
+    let user = create_user_inner(
+        ctx,
+        input.name,
+        input.email,
+        input.password,
+        "customer",
+        document,
+        phone,
+    )
+    .await?;
     let (token, expires_in) = issue_token(ctx, &user)?;
 
     Ok(AuthResponse {
@@ -215,6 +256,13 @@ async fn extract_authenticated_user(parts: &Parts, ctx: &AppContext) -> Result<u
 #[derive(Clone, Debug)]
 pub struct AuthUser {
     pub user: users::Model,
+    pub ip: Option<String>,
+}
+
+impl AuthUser {
+    pub fn audit_actor(&self) -> AuditActor {
+        AuditActor::customer(&self.user, self.ip.clone())
+    }
 }
 
 impl<S> FromRequestParts<S> for AuthUser
@@ -230,7 +278,8 @@ where
     ) -> std::result::Result<Self, Self::Rejection> {
         let ctx = AppContext::from_ref(state);
         let user = extract_authenticated_user(parts, &ctx).await?;
-        Ok(Self { user })
+        let ip = audit::extract_ip(&parts.headers);
+        Ok(Self { user, ip })
     }
 }
 
@@ -238,6 +287,13 @@ where
 #[derive(Clone, Debug)]
 pub struct AuthAdmin {
     pub user: users::Model,
+    pub ip: Option<String>,
+}
+
+impl AuthAdmin {
+    pub fn audit_actor(&self) -> AuditActor {
+        AuditActor::admin(&self.user, self.ip.clone())
+    }
 }
 
 impl<S> FromRequestParts<S> for AuthAdmin
@@ -257,6 +313,71 @@ where
         if !user.is_admin_panel_user() {
             return Err(Error::Unauthorized(
                 "admin or operator role required".to_string(),
+            ));
+        }
+
+        let ip = audit::extract_ip(&parts.headers);
+        Ok(Self { user, ip })
+    }
+}
+
+/// Axum Extractor restrito exclusivamente ao papel `admin` (nega `operator` e `customer` com 403).
+#[derive(Clone, Debug)]
+pub struct AuthAdminOnly {
+    pub user: users::Model,
+    pub ip: Option<String>,
+}
+
+impl<S> FromRequestParts<S> for AuthAdminOnly
+where
+    AppContext: FromRef<S>,
+    S: Send + Sync,
+{
+    type Rejection = Error;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &S,
+    ) -> std::result::Result<Self, Self::Rejection> {
+        let ctx = AppContext::from_ref(state);
+        let user = extract_authenticated_user(parts, &ctx).await?;
+
+        if user.role != "admin" {
+            return Err(Error::CustomError(
+                StatusCode::FORBIDDEN,
+                ErrorDetail::new("forbidden", "admin role required"),
+            ));
+        }
+
+        let ip = audit::extract_ip(&parts.headers);
+        Ok(Self { user, ip })
+    }
+}
+
+/// Axum Extractor restrito à role `admin` (rejeita `operator` e `customer` com HTTP 403).
+#[derive(Clone, Debug)]
+pub struct AuthStrictAdmin {
+    pub user: users::Model,
+}
+
+impl<S> FromRequestParts<S> for AuthStrictAdmin
+where
+    AppContext: FromRef<S>,
+    S: Send + Sync,
+{
+    type Rejection = Error;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &S,
+    ) -> std::result::Result<Self, Self::Rejection> {
+        let ctx = AppContext::from_ref(state);
+        let user = extract_authenticated_user(parts, &ctx).await?;
+
+        if user.role != "admin" {
+            return Err(Error::CustomError(
+                StatusCode::FORBIDDEN,
+                ErrorDetail::new("forbidden", "admin role required"),
             ));
         }
 

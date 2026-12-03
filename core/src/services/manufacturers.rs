@@ -7,6 +7,7 @@ use sea_orm::{
     ColumnTrait, Condition, EntityTrait, ExprTrait, PaginatorTrait, QueryFilter, QueryOrder, Set,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::{
@@ -14,7 +15,10 @@ use crate::{
         manufacturers::{self, StorefrontManufacturer},
         products,
     },
-    services::catalog::{normalize_external_id, slugify},
+    services::{
+        audit::{self, AuditActor},
+        catalog::{normalize_external_id, slugify},
+    },
 };
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -238,9 +242,20 @@ pub async fn get_manufacturer_by_id(ctx: &AppContext, id: Uuid) -> Result<Manufa
     items.pop().ok_or_else(|| Error::NotFound)
 }
 
+fn manufacturer_audit_snapshot(m: &manufacturers::Model) -> Value {
+    json!({
+        "name": m.name,
+        "slug": m.slug,
+        "logo_url": m.logo_url,
+        "website": m.website,
+        "external_id": m.external_id,
+    })
+}
+
 pub async fn create_manufacturer(
     ctx: &AppContext,
     input: CreateManufacturerInput,
+    actor: &AuditActor,
 ) -> Result<ManufacturerDto> {
     let name = input.name.trim().to_string();
     if name.is_empty() {
@@ -307,6 +322,17 @@ pub async fn create_manufacturer(
     .insert(&ctx.db)
     .await?;
 
+    let changes = audit::diff_objects(&json!({}), &manufacturer_audit_snapshot(&created));
+    audit::record(
+        &ctx.db,
+        actor,
+        "manufacturer.create",
+        "manufacturer",
+        created.id.to_string(),
+        changes,
+    )
+    .await?;
+
     get_manufacturer_by_id(ctx, created.id).await
 }
 
@@ -314,12 +340,14 @@ pub async fn update_manufacturer(
     ctx: &AppContext,
     id: Uuid,
     input: UpdateManufacturerInput,
+    actor: &AuditActor,
 ) -> Result<ManufacturerDto> {
     let existing = manufacturers::Entity::find_by_id(id)
         .one(&ctx.db)
         .await?
         .ok_or_else(|| Error::NotFound)?;
 
+    let before_snap = manufacturer_audit_snapshot(&existing);
     let mut active: manufacturers::ActiveModel = existing.into();
     let mut updated_name: Option<String> = None;
 
@@ -388,7 +416,7 @@ pub async fn update_manufacturer(
     }
 
     active.updated_at = Set(Utc::now().fixed_offset());
-    active.update(&ctx.db).await?;
+    let updated = active.update(&ctx.db).await?;
 
     // Mantém a coluna legada products.brand sincronizada com o novo nome do fabricante
     if let Some(name) = updated_name {
@@ -399,10 +427,32 @@ pub async fn update_manufacturer(
             .await?;
     }
 
+    let diff = audit::diff_objects(&before_snap, &manufacturer_audit_snapshot(&updated));
+    if diff.as_object().is_some_and(|m| !m.is_empty()) {
+        audit::record(
+            &ctx.db,
+            actor,
+            "manufacturer.update",
+            "manufacturer",
+            id.to_string(),
+            diff,
+        )
+        .await?;
+    }
+
     get_manufacturer_by_id(ctx, id).await
 }
 
-pub async fn delete_manufacturer(ctx: &AppContext, id: Uuid) -> Result<()> {
+pub async fn delete_manufacturer(
+    ctx: &AppContext,
+    id: Uuid,
+    actor: &AuditActor,
+) -> Result<()> {
+    let existing = manufacturers::Entity::find_by_id(id)
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::NotFound)?;
+
     let in_use = products::Entity::find()
         .filter(products::Column::ManufacturerId.eq(id))
         .count(&ctx.db)
@@ -419,5 +469,19 @@ pub async fn delete_manufacturer(ctx: &AppContext, id: Uuid) -> Result<()> {
     if res.rows_affected == 0 {
         return Err(Error::NotFound);
     }
+
+    audit::record(
+        &ctx.db,
+        actor,
+        "manufacturer.delete",
+        "manufacturer",
+        id.to_string(),
+        json!({
+            "name": { "before": existing.name, "after": Value::Null },
+            "slug": { "before": existing.slug, "after": Value::Null },
+        }),
+    )
+    .await?;
+
     Ok(())
 }

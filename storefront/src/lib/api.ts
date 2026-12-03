@@ -76,6 +76,7 @@ export interface CartItemView {
   unit_price_cents: number
   line_total_cents: number
   available_stock: number
+  weight_grams?: number
   image_url?: string | null
 }
 
@@ -197,6 +198,7 @@ export interface StoreSettings {
   timezone: string
   weight_unit: string
   dimension_unit: string
+  shipping_origin_zip?: string | null
 }
 
 export class ApiError extends Error {
@@ -435,7 +437,6 @@ export async function quoteShipping(
   return api<ShippingQuote[]>('/api/v1/storefront/shipping/rates', {
     method: 'POST',
     body: JSON.stringify({
-      origin_zip: '01310100',
       dest_zip: destZip,
       items: items.map((i) => ({
         sku: i.sku,

@@ -18,6 +18,8 @@ import PluginsView from './views/PluginsView.vue'
 import PluginDetailView from './views/PluginDetailView.vue'
 import StorefrontView from './views/StorefrontView.vue'
 import AiMcpView from './views/AiMcpView.vue'
+import WebhooksView from './views/WebhooksView.vue'
+import AuditLogsView from './views/AuditLogsView.vue'
 import SettingsView from './views/SettingsView.vue'
 
 const router = createRouter({
@@ -39,7 +41,9 @@ const router = createRouter({
     { path: '/storefront', name: 'storefront', component: StorefrontView },
     { path: '/plugins', name: 'plugins', component: PluginsView },
     { path: '/plugins/:slug', name: 'plugin-detail', component: PluginDetailView },
+    { path: '/webhooks', name: 'webhooks', component: WebhooksView },
     { path: '/ai', name: 'ai-mcp', component: AiMcpView },
+    { path: '/audit-logs', name: 'audit-logs', component: AuditLogsView },
     { path: '/settings', name: 'settings', component: SettingsView },
   ],
 })

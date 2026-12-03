@@ -16,8 +16,17 @@ use crate::{
         cart_items, carts, discounts as discounts_model, order_items, order_messages, orders,
         product_variants, products, users,
     },
-    plugins::{self, traits::OrderPaymentContext},
-    services::{catalog, discounts, store_settings},
+    plugins::{
+        self,
+        manager::PluginShippingQuote,
+        traits::{OrderPaymentContext, ShippingItem},
+    },
+    services::{
+        audit::{self, AuditActor, StockChangeEntry},
+        catalog, discounts,
+        events::{self, DomainEventInput},
+        store_settings,
+    },
 };
 
 const RESERVATION_TTL_MINUTES: i64 = 30;
@@ -34,8 +43,10 @@ const ALLOWED_ADMIN_STATUSES: [&str; 6] = [
 pub struct CheckoutInput {
     pub cart_id: Uuid,
     pub shipping_address: Value,
-    pub shipping_cents: Option<i64>,
-    pub discount_cents: Option<i64>,
+    /// Código do serviço de frete escolhido pelo cliente (preço recalculado no servidor).
+    pub shipping_service_code: Option<String>,
+    /// Opcional: slug do plugin de frete para desambiguar códigos iguais entre plugins.
+    pub shipping_plugin_slug: Option<String>,
     pub coupon_code: Option<String>,
     pub payment_plugin_id: Option<String>,
     pub customer_email: Option<String>,
@@ -298,26 +309,153 @@ async fn hydrate_orders(
         .collect())
 }
 
+/// Extrai o código postal de destino a partir do JSON `shipping_address`.
+pub fn extract_dest_zip(shipping_address: &Value) -> Option<String> {
+    ["zip", "postal_code", "cep"]
+        .into_iter()
+        .find_map(|key| shipping_address.get(key).and_then(Value::as_str))
+        .map(str::trim)
+        .filter(|z| !z.is_empty())
+        .map(str::to_string)
+}
+
+/// Resolve o valor de frete em centavos exclusivamente a partir das cotações do servidor.
+/// Sem plugins de frete ativos e sem código enviado, retorna `0`.
+/// Qualquer código desconhecido (ou ausente quando há plugin ativo) retorna `400 BadRequest`.
+pub fn select_shipping_cents(
+    has_active_plugins: bool,
+    quotes: &[PluginShippingQuote],
+    service_code: Option<&str>,
+    plugin_slug: Option<&str>,
+) -> Result<i64> {
+    let code = service_code.map(str::trim).filter(|s| !s.is_empty());
+    let slug = plugin_slug.map(str::trim).filter(|s| !s.is_empty());
+
+    if !has_active_plugins {
+        if let Some(c) = code {
+            return Err(Error::BadRequest(format!(
+                "unknown shipping_service_code '{c}'"
+            )));
+        }
+        return Ok(0);
+    }
+
+    let Some(c) = code else {
+        return Err(Error::BadRequest(
+            "shipping_service_code is required".to_string(),
+        ));
+    };
+
+    let matched = quotes
+        .iter()
+        .filter(|q| slug.is_none_or(|s| q.plugin_slug == s))
+        .flat_map(|q| q.rates.iter())
+        .find(|r| r.service_code == c);
+
+    match matched {
+        Some(rate) => {
+            if rate.price_cents < 0 {
+                return Err(Error::string("shipping plugin returned negative price"));
+            }
+            Ok(rate.price_cents)
+        }
+        None => Err(Error::BadRequest(format!(
+            "unknown shipping_service_code '{c}'"
+        ))),
+    }
+}
+
+/// Calcula o total do pedido em centavos a partir de valores exclusivamente calculados no servidor.
+pub fn compute_checkout_total(
+    subtotal_cents: i64,
+    shipping_cents: i64,
+    server_discount_cents: i64,
+) -> i64 {
+    (subtotal_cents + shipping_cents - server_discount_cents.max(0)).max(0)
+}
+
 /// Converte um carrinho em pedido usando transação SQL com `SELECT ... FOR UPDATE`
 /// para reservar estoque sem risco de overselling, e inicia o pagamento no provider escolhido.
 pub async fn checkout_from_cart(
     ctx: &AppContext,
     input: CheckoutInput,
     authenticated_customer_id: Option<Uuid>,
+    actor: &AuditActor,
 ) -> Result<OrderDetail> {
-    let shipping_cents = input.shipping_cents.unwrap_or(0);
-    let discount_cents = input.discount_cents.unwrap_or(0);
-    if shipping_cents < 0 || discount_cents < 0 {
-        return Err(Error::BadRequest(
-            "shipping_cents and discount_cents must be zero or positive".to_string(),
-        ));
-    }
-
     let provider_slug = input
         .payment_plugin_id
         .unwrap_or_else(|| "pix-mock".to_string());
     let (provider, canonical_slug, provider_config) =
         plugins::manager::resolve_payment_provider(ctx, &provider_slug).await?;
+
+    // Calcula o frete no servidor fora da transação SQL para não segurar locks durante I/O de plugin
+    let pre_cart = carts::Entity::find_by_id(input.cart_id)
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::NotFound)?;
+
+    let mut pre_items = cart_items::Entity::find()
+        .filter(cart_items::Column::CartId.eq(pre_cart.id))
+        .all(&ctx.db)
+        .await?;
+
+    if pre_items.is_empty() {
+        return Err(Error::BadRequest("cart is empty".to_string()));
+    }
+    pre_items.sort_by_key(|item| item.variant_id);
+
+    let (shipping_cents, quoted_snapshot) =
+        if plugins::manager::has_active_shipping_plugins(ctx).await? {
+            let dest_zip = extract_dest_zip(&input.shipping_address).ok_or_else(|| {
+                Error::BadRequest(
+                    "shipping_address.zip is required to calculate shipping".to_string(),
+                )
+            })?;
+
+            let variant_ids: Vec<Uuid> = pre_items.iter().map(|i| i.variant_id).collect();
+            let variants = product_variants::Entity::find()
+                .filter(product_variants::Column::Id.is_in(variant_ids))
+                .all(&ctx.db)
+                .await?;
+            let variant_map: HashMap<Uuid, product_variants::Model> =
+                variants.into_iter().map(|v| (v.id, v)).collect();
+
+            let mut shipping_items = Vec::with_capacity(pre_items.len());
+            let mut snapshot = Vec::with_capacity(pre_items.len());
+            for item in &pre_items {
+                let variant = variant_map
+                    .get(&item.variant_id)
+                    .ok_or_else(|| Error::BadRequest("variant no longer exists".to_string()))?;
+                shipping_items.push(ShippingItem {
+                    sku: variant.sku.clone(),
+                    quantity: item.quantity,
+                    weight_grams: variant.weight_grams.max(0),
+                });
+                snapshot.push((item.variant_id, item.quantity));
+            }
+
+            let (has_plugins, quotes) = plugins::manager::calculate_shipping_rates_for_checkout(
+                ctx,
+                &dest_zip,
+                shipping_items,
+            )
+            .await?;
+            let cents = select_shipping_cents(
+                has_plugins,
+                &quotes,
+                input.shipping_service_code.as_deref(),
+                input.shipping_plugin_slug.as_deref(),
+            )?;
+            (cents, Some(snapshot))
+        } else {
+            let cents = select_shipping_cents(
+                false,
+                &[],
+                input.shipping_service_code.as_deref(),
+                input.shipping_plugin_slug.as_deref(),
+            )?;
+            (cents, None)
+        };
 
     // Inicia transação ACID para travar variantes e reservar estoque
     let txn = ctx.db.begin().await?;
@@ -339,10 +477,25 @@ pub async fn checkout_from_cart(
     // Ordenação determinística por variant_id evita deadlocks em checkouts concorrentes
     raw_items.sort_by_key(|item| item.variant_id);
 
+    // Garante que o carrinho não foi alterado entre a cotação de frete e o lock da transação
+    if let Some(expected) = quoted_snapshot {
+        let current: Vec<(Uuid, i32)> = raw_items
+            .iter()
+            .map(|item| (item.variant_id, item.quantity))
+            .collect();
+        if current != expected {
+            return Err(Error::BadRequest(
+                "cart changed during checkout; please retry".to_string(),
+            ));
+        }
+    }
+
     let now = Utc::now().fixed_offset();
+    let order_id = Uuid::new_v4();
     let mut subtotal_cents: i64 = 0;
     let mut snapshots: Vec<(Uuid, String, String, i32, i64, Option<i64>)> =
         Vec::with_capacity(raw_items.len());
+    let mut stock_events: Vec<Value> = Vec::with_capacity(raw_items.len());
 
     for item in &raw_items {
         // SELECT ... FOR UPDATE na linha da variação (bloqueio pessimista contra overselling)
@@ -372,16 +525,48 @@ pub async fn checkout_from_cart(
             )));
         }
 
-        let new_reserved = variant.reserved_quantity + item.quantity;
+        let stock_qty = variant.stock_quantity;
+        let reserved_before = variant.reserved_quantity;
+        let new_reserved = reserved_before + item.quantity;
         let unit_price_cents = variant.price_cents;
         let unit_cost_cents = variant.cost_cents;
         let title_snapshot = format!("{} - {}", product.title, variant.title);
         let sku_snapshot = variant.sku.clone();
+        let product_id = variant.product_id;
 
         let mut active_variant: product_variants::ActiveModel = variant.into();
         active_variant.reserved_quantity = Set(new_reserved);
         active_variant.updated_at = Set(now);
-        active_variant.update(&txn).await?;
+        let updated_variant = active_variant.update(&txn).await?;
+
+        stock_events.push(json!({
+            "variant_id": updated_variant.id,
+            "product_id": product_id,
+            "sku": sku_snapshot.clone(),
+            "previous_stock_quantity": stock_qty,
+            "stock_quantity": updated_variant.stock_quantity,
+            "previous_reserved_quantity": reserved_before,
+            "reserved_quantity": updated_variant.reserved_quantity,
+            "available_stock": updated_variant.available_stock(),
+            "reason": "order_reserved",
+        }));
+
+        audit::record_stock_change(
+            &txn,
+            actor,
+            StockChangeEntry {
+                variant_id: item.variant_id,
+                product_id,
+                sku: &sku_snapshot,
+                reason: "checkout_reservation",
+                stock_before: stock_qty,
+                stock_after: stock_qty,
+                reserved_before,
+                reserved_after: new_reserved,
+                order_id: Some(order_id),
+            },
+        )
+        .await?;
 
         subtotal_cents += unit_price_cents * i64::from(item.quantity);
         snapshots.push((
@@ -394,7 +579,8 @@ pub async fn checkout_from_cart(
         ));
     }
 
-    // Aplica e consome cupom atomicamente com SELECT ... FOR UPDATE (previne race condition em max_uses)
+    // Aplica e consome cupom atomicamente com SELECT ... FOR UPDATE (previne race condition em max_uses).
+    // Descontos vêm exclusivamente de cupons avaliados no servidor; qualquer desconto enviado pelo cliente é ignorado.
     let requested_coupon = input
         .coupon_code
         .as_deref()
@@ -402,7 +588,7 @@ pub async fn checkout_from_cart(
         .map(discounts::normalize_code)
         .filter(|s| !s.is_empty());
 
-    let mut applied_discount_cents = discount_cents;
+    let mut applied_discount_cents: i64 = 0;
     let mut applied_discount_code: Option<String> = None;
 
     if let Some(code) = requested_coupon {
@@ -426,8 +612,7 @@ pub async fn checkout_from_cart(
         applied_discount_code = Some(canonical_code);
     }
 
-    let total_cents = (subtotal_cents + shipping_cents - applied_discount_cents).max(0);
-    let order_id = Uuid::new_v4();
+    let total_cents = compute_checkout_total(subtotal_cents, shipping_cents, applied_discount_cents);
     let order_number = generate_order_number();
     let customer_id = authenticated_customer_id.or(cart.customer_id);
     let expires_at = (Utc::now() + Duration::minutes(RESERVATION_TTL_MINUTES)).fixed_offset();
@@ -440,10 +625,10 @@ pub async fn checkout_from_cart(
         subtotal_cents: Set(subtotal_cents),
         shipping_cents: Set(shipping_cents),
         discount_cents: Set(applied_discount_cents),
-        discount_code: Set(applied_discount_code),
+        discount_code: Set(applied_discount_code.clone()),
         total_cents: Set(total_cents),
         shipping_address: Set(input.shipping_address),
-        payment_plugin_id: Set(Some(canonical_slug)),
+        payment_plugin_id: Set(Some(canonical_slug.clone())),
         payment_external_id: Set(None),
         external_id: Set(None),
         payment_payload: Set(json!({})),
@@ -454,9 +639,18 @@ pub async fn checkout_from_cart(
     .insert(&txn)
     .await?;
 
+    let mut order_items_payload: Vec<Value> = Vec::with_capacity(snapshots.len());
     for (variant_id, sku_snapshot, title_snapshot, quantity, unit_price_cents, unit_cost_cents) in
         snapshots
     {
+        // Snapshot de custo (`unit_cost_cents`) fica restrito ao banco/admin — nunca vai em eventos/webhooks.
+        order_items_payload.push(json!({
+            "variant_id": variant_id,
+            "sku": sku_snapshot,
+            "title": title_snapshot,
+            "quantity": quantity,
+            "unit_price_cents": unit_price_cents,
+        }));
         order_items::ActiveModel {
             id: Set(Uuid::new_v4()),
             order_id: Set(order_id),
@@ -472,6 +666,24 @@ pub async fn checkout_from_cart(
         .await?;
     }
 
+    audit::record(
+        &txn,
+        actor,
+        "order.create",
+        "order",
+        order_id.to_string(),
+        json!({
+            "order_number": order_number,
+            "status": { "before": Value::Null, "after": "pending_payment" },
+            "subtotal_cents": subtotal_cents,
+            "shipping_cents": shipping_cents,
+            "discount_cents": applied_discount_cents,
+            "discount_code": applied_discount_code,
+            "total_cents": total_cents,
+        }),
+    )
+    .await?;
+
     // Limpa os itens e o cupom do carrinho após gerar o pedido
     cart_items::Entity::delete_many()
         .filter(cart_items::Column::CartId.eq(cart.id))
@@ -483,6 +695,51 @@ pub async fn checkout_from_cart(
     active_cart.discount_code = Set(None);
     active_cart.updated_at = Set(now);
     active_cart.update(&txn).await?;
+
+    for mut stock_payload in stock_events {
+        if let Some(obj) = stock_payload.as_object_mut() {
+            obj.insert("order_id".to_string(), json!(order_id));
+        }
+        let variant_id = stock_payload["variant_id"]
+            .as_str()
+            .and_then(|s| Uuid::parse_str(s).ok())
+            .unwrap_or(order_id);
+        events::publish(
+            &txn,
+            DomainEventInput::new(
+                events::STOCK_CHANGED,
+                "product_variant",
+                variant_id,
+                stock_payload,
+            ),
+        )
+        .await?;
+    }
+
+    events::publish(
+        &txn,
+        DomainEventInput::new(
+            events::ORDER_CREATED,
+            "order",
+            order_id,
+            json!({
+                "id": order_id,
+                "order_number": order_number,
+                "customer_id": customer_id,
+                "status": "pending_payment",
+                "subtotal_cents": subtotal_cents,
+                "shipping_cents": shipping_cents,
+                "discount_cents": applied_discount_cents,
+                "discount_code": applied_discount_code,
+                "total_cents": total_cents,
+                "currency": cart_currency,
+                "payment_plugin_id": canonical_slug,
+                "items": order_items_payload,
+                "created_at": now.to_rfc3339(),
+            }),
+        ),
+    )
+    .await?;
 
     txn.commit().await?;
 
@@ -575,6 +832,7 @@ pub async fn resume_payment(
 pub async fn confirm_payment_by_external_id(
     ctx: &AppContext,
     external_id: &str,
+    actor: &AuditActor,
 ) -> Result<OrderDetail> {
     let txn = ctx.db.begin().await?;
 
@@ -613,15 +871,67 @@ pub async fn confirm_payment_by_external_id(
             .one(&txn)
             .await?
         {
-            let new_stock = (variant.stock_quantity - item.quantity).max(0);
-            let new_reserved = (variant.reserved_quantity - item.quantity).max(0);
+            let stock_before = variant.stock_quantity;
+            let reserved_before = variant.reserved_quantity;
+            let new_stock = (stock_before - item.quantity).max(0);
+            let new_reserved = (reserved_before - item.quantity).max(0);
+            let product_id = variant.product_id;
+            let sku = variant.sku.clone();
             let mut active: product_variants::ActiveModel = variant.into();
             active.stock_quantity = Set(new_stock);
             active.reserved_quantity = Set(new_reserved);
             active.updated_at = Set(now);
-            active.update(&txn).await?;
+            let updated_variant = active.update(&txn).await?;
+
+            events::publish(
+                &txn,
+                DomainEventInput::new(
+                    events::STOCK_CHANGED,
+                    "product_variant",
+                    updated_variant.id,
+                    json!({
+                        "variant_id": updated_variant.id,
+                        "product_id": product_id,
+                        "sku": sku,
+                        "previous_stock_quantity": stock_before,
+                        "stock_quantity": updated_variant.stock_quantity,
+                        "previous_reserved_quantity": reserved_before,
+                        "reserved_quantity": updated_variant.reserved_quantity,
+                        "available_stock": updated_variant.available_stock(),
+                        "reason": "order_paid",
+                        "order_id": order_id,
+                    }),
+                ),
+            )
+            .await?;
+
+            audit::record_stock_change(
+                &txn,
+                actor,
+                StockChangeEntry {
+                    variant_id: item.variant_id,
+                    product_id,
+                    sku: &sku,
+                    reason: "payment_confirmed",
+                    stock_before,
+                    stock_after: new_stock,
+                    reserved_before,
+                    reserved_after: new_reserved,
+                    order_id: Some(order_id),
+                },
+            )
+            .await?;
         }
     }
+
+    let previous_status = order.status.clone();
+    let order_number = order.order_number.clone();
+    let customer_id = order.customer_id;
+    let subtotal_cents = order.subtotal_cents;
+    let shipping_cents = order.shipping_cents;
+    let discount_cents = order.discount_cents;
+    let total_cents = order.total_cents;
+    let payment_plugin_id = order.payment_plugin_id.clone();
 
     let mut active_order: orders::ActiveModel = order.into();
     active_order.status = Set("paid".to_string());
@@ -629,22 +939,91 @@ pub async fn confirm_payment_by_external_id(
     active_order.updated_at = Set(now);
     active_order.update(&txn).await?;
 
+    events::publish(
+        &txn,
+        DomainEventInput::new(
+            events::ORDER_PAID,
+            "order",
+            order_id,
+            json!({
+                "id": order_id,
+                "order_number": order_number,
+                "customer_id": customer_id,
+                "status": "paid",
+                "subtotal_cents": subtotal_cents,
+                "shipping_cents": shipping_cents,
+                "discount_cents": discount_cents,
+                "total_cents": total_cents,
+                "payment_plugin_id": payment_plugin_id,
+                "paid_at": now.to_rfc3339(),
+            }),
+        ),
+    )
+    .await?;
+
+    events::publish(
+        &txn,
+        DomainEventInput::new(
+            events::ORDER_STATUS_CHANGED,
+            "order",
+            order_id,
+            json!({
+                "id": order_id,
+                "order_number": order_number,
+                "customer_id": customer_id,
+                "previous_status": previous_status,
+                "status": "paid",
+                "total_cents": total_cents,
+                "updated_at": now.to_rfc3339(),
+            }),
+        ),
+    )
+    .await?;
+
+    audit::record(
+        &txn,
+        actor,
+        "order.status_change",
+        "order",
+        order_id.to_string(),
+        json!({
+            "order_number": order_number,
+            "status": { "before": previous_status, "after": "paid" },
+        }),
+    )
+    .await?;
+
     txn.commit().await?;
     get_order_by_id(ctx, order_id).await
 }
 
 /// Cancela um pedido e, se ainda estava aguardando pagamento, libera o estoque reservado.
-pub async fn cancel_order_by_id(ctx: &AppContext, order_id: Uuid) -> Result<OrderDetail> {
-    cancel_order(ctx, order_id, false).await
+pub async fn cancel_order_by_id(
+    ctx: &AppContext,
+    order_id: Uuid,
+    actor: &AuditActor,
+) -> Result<OrderDetail> {
+    cancel_order(ctx, order_id, false, "order_canceled", actor).await
 }
 
 /// Cancela apenas se o pedido ainda aguarda pagamento (cliente e expiração automática).
 /// A checagem roda com a linha travada, então um pagamento confirmado no meio não é desfeito.
-pub async fn cancel_pending_order(ctx: &AppContext, order_id: Uuid) -> Result<OrderDetail> {
-    cancel_order(ctx, order_id, true).await
+pub async fn cancel_pending_order(
+    ctx: &AppContext,
+    order_id: Uuid,
+    reason: &str,
+    actor: &AuditActor,
+) -> Result<OrderDetail> {
+    cancel_order(ctx, order_id, true, reason, actor).await
 }
 
-async fn cancel_order(ctx: &AppContext, order_id: Uuid, only_pending: bool) -> Result<OrderDetail> {
+async fn cancel_order(
+    ctx: &AppContext,
+    order_id: Uuid,
+    only_pending: bool,
+    stock_reason: &str,
+    actor: &AuditActor,
+) -> Result<OrderDetail> {
     let txn = ctx.db.begin().await?;
 
     let order = orders::Entity::find_by_id(order_id)
@@ -665,6 +1044,10 @@ async fn cancel_order(ctx: &AppContext, order_id: Uuid, only_pending: bool) -> R
     }
 
     let should_release_reservation = order.status == "pending_payment";
+    let previous_status = order.status.clone();
+    let order_number = order.order_number.clone();
+    let customer_id = order.customer_id;
+    let total_cents = order.total_cents;
     let now = Utc::now().fixed_offset();
 
     if should_release_reservation {
@@ -680,11 +1063,54 @@ async fn cancel_order(ctx: &AppContext, order_id: Uuid, only_pending: bool) -> R
                 .one(&txn)
                 .await?
             {
-                let new_reserved = (variant.reserved_quantity - item.quantity).max(0);
+                let stock_qty = variant.stock_quantity;
+                let reserved_before = variant.reserved_quantity;
+                let new_reserved = (reserved_before - item.quantity).max(0);
+                let product_id = variant.product_id;
+                let sku = variant.sku.clone();
                 let mut active: product_variants::ActiveModel = variant.into();
                 active.reserved_quantity = Set(new_reserved);
                 active.updated_at = Set(now);
-                active.update(&txn).await?;
+                let updated_variant = active.update(&txn).await?;
+
+                events::publish(
+                    &txn,
+                    DomainEventInput::new(
+                        events::STOCK_CHANGED,
+                        "product_variant",
+                        updated_variant.id,
+                        json!({
+                            "variant_id": updated_variant.id,
+                            "product_id": product_id,
+                            "sku": sku,
+                            "previous_stock_quantity": stock_qty,
+                            "stock_quantity": updated_variant.stock_quantity,
+                            "previous_reserved_quantity": reserved_before,
+                            "reserved_quantity": updated_variant.reserved_quantity,
+                            "available_stock": updated_variant.available_stock(),
+                            "reason": "order_canceled",
+                            "order_id": order_id,
+                        }),
+                    ),
+                )
+                .await?;
+
+                audit::record_stock_change(
+                    &txn,
+                    actor,
+                    StockChangeEntry {
+                        variant_id: item.variant_id,
+                        product_id,
+                        sku: &sku,
+                        reason: stock_reason,
+                        stock_before: stock_qty,
+                        stock_after: stock_qty,
+                        reserved_before,
+                        reserved_after: new_reserved,
+                        order_id: Some(order_id),
+                    },
+                )
+                .await?;
             }
         }
     }
@@ -695,6 +1121,57 @@ async fn cancel_order(ctx: &AppContext, order_id: Uuid, only_pending: bool) -> R
     active_order.updated_at = Set(now);
     active_order.update(&txn).await?;
 
+    events::publish(
+        &txn,
+        DomainEventInput::new(
+            events::ORDER_CANCELED,
+            "order",
+            order_id,
+            json!({
+                "id": order_id,
+                "order_number": order_number,
+                "customer_id": customer_id,
+                "previous_status": previous_status,
+                "status": "canceled",
+                "total_cents": total_cents,
+                "canceled_at": now.to_rfc3339(),
+            }),
+        ),
+    )
+    .await?;
+
+    events::publish(
+        &txn,
+        DomainEventInput::new(
+            events::ORDER_STATUS_CHANGED,
+            "order",
+            order_id,
+            json!({
+                "id": order_id,
+                "order_number": order_number,
+                "customer_id": customer_id,
+                "previous_status": previous_status,
+                "status": "canceled",
+                "total_cents": total_cents,
+                "updated_at": now.to_rfc3339(),
+            }),
+        ),
+    )
+    .await?;
+
+    audit::record(
+        &txn,
+        actor,
+        "order.status_change",
+        "order",
+        order_id.to_string(),
+        json!({
+            "order_number": order_number,
+            "status": { "before": previous_status, "after": "canceled" },
+        }),
+    )
+    .await?;
+
     txn.commit().await?;
     get_order_by_id(ctx, order_id).await
 }
@@ -702,6 +1179,7 @@ async fn cancel_order(ctx: &AppContext, order_id: Uuid, only_pending: bool) -> R
 pub async fn cancel_order_by_external_id(
     ctx: &AppContext,
     external_id: &str,
+    actor: &AuditActor,
 ) -> Result<OrderDetail> {
     let order = orders::Entity::find()
         .filter(orders::Column::PaymentExternalId.eq(external_id))
@@ -709,7 +1187,7 @@ pub async fn cancel_order_by_external_id(
         .await?
         .ok_or_else(|| Error::NotFound)?;
 
-    cancel_order_by_id(ctx, order.id).await
+    cancel_order_by_id(ctx, order.id, actor).await
 }
 
 /// Libera reservas de estoque de pedidos `pending_payment` expirados.
@@ -721,9 +1199,13 @@ pub async fn release_expired_reservations(ctx: &AppContext) -> Result<u64> {
         .all(&ctx.db)
         .await?;
 
+    let system_actor = AuditActor::system("reservation_reaper");
     let mut released = 0u64;
     for order in expired {
-        if cancel_pending_order(ctx, order.id).await.is_ok() {
+        if cancel_pending_order(ctx, order.id, "reservation_expired", &system_actor)
+            .await
+            .is_ok()
+        {
             released += 1;
         }
     }
@@ -859,6 +1341,7 @@ pub async fn update_order_status(
     ctx: &AppContext,
     order_id: Uuid,
     new_status: String,
+    actor: &AuditActor,
 ) -> Result<OrderDetail> {
     if !ALLOWED_ADMIN_STATUSES.contains(&new_status.as_str()) {
         return Err(Error::BadRequest(format!(
@@ -867,25 +1350,100 @@ pub async fn update_order_status(
     }
 
     if new_status == "canceled" {
-        return cancel_order_by_id(ctx, order_id).await;
+        return cancel_order_by_id(ctx, order_id, actor).await;
     }
 
+    let txn = ctx.db.begin().await?;
     let order = orders::Entity::find_by_id(order_id)
-        .one(&ctx.db)
+        .lock_exclusive()
+        .one(&txn)
         .await?
         .ok_or_else(|| Error::NotFound)?;
 
     if new_status == "paid" && order.status == "pending_payment" {
         if let Some(ext_id) = order.payment_external_id.clone() {
-            return confirm_payment_by_external_id(ctx, &ext_id).await;
+            drop(txn);
+            return confirm_payment_by_external_id(ctx, &ext_id, actor).await;
         }
     }
 
-    let mut active: orders::ActiveModel = order.into();
-    active.status = Set(new_status);
-    active.updated_at = Set(Utc::now().fixed_offset());
-    active.update(&ctx.db).await?;
+    let previous_status = order.status.clone();
+    let order_number = order.order_number.clone();
+    let customer_id = order.customer_id;
+    let subtotal_cents = order.subtotal_cents;
+    let shipping_cents = order.shipping_cents;
+    let discount_cents = order.discount_cents;
+    let total_cents = order.total_cents;
+    let payment_plugin_id = order.payment_plugin_id.clone();
 
+    if previous_status == new_status {
+        txn.commit().await?;
+        return get_order_by_id(ctx, order_id).await;
+    }
+
+    let now = Utc::now().fixed_offset();
+    let mut active: orders::ActiveModel = order.into();
+    active.status = Set(new_status.clone());
+    active.updated_at = Set(now);
+    active.update(&txn).await?;
+
+    audit::record(
+        &txn,
+        actor,
+        "order.status_change",
+        "order",
+        order_id.to_string(),
+        json!({
+            "order_number": order_number,
+            "status": { "before": previous_status, "after": new_status },
+        }),
+    )
+    .await?;
+
+    if new_status == "paid" {
+        events::publish(
+            &txn,
+            DomainEventInput::new(
+                events::ORDER_PAID,
+                "order",
+                order_id,
+                json!({
+                    "id": order_id,
+                    "order_number": order_number,
+                    "customer_id": customer_id,
+                    "status": "paid",
+                    "subtotal_cents": subtotal_cents,
+                    "shipping_cents": shipping_cents,
+                    "discount_cents": discount_cents,
+                    "total_cents": total_cents,
+                    "payment_plugin_id": payment_plugin_id,
+                    "paid_at": now.to_rfc3339(),
+                }),
+            ),
+        )
+        .await?;
+    }
+
+    events::publish(
+        &txn,
+        DomainEventInput::new(
+            events::ORDER_STATUS_CHANGED,
+            "order",
+            order_id,
+            json!({
+                "id": order_id,
+                "order_number": order_number,
+                "customer_id": customer_id,
+                "previous_status": previous_status,
+                "status": new_status,
+                "total_cents": total_cents,
+                "updated_at": now.to_rfc3339(),
+            }),
+        ),
+    )
+    .await?;
+
+    txn.commit().await?;
     get_order_by_id(ctx, order_id).await
 }
 
@@ -893,12 +1451,15 @@ pub async fn update_order(
     ctx: &AppContext,
     order_id: Uuid,
     input: UpdateOrderInput,
+    actor: &AuditActor,
 ) -> Result<OrderDetail> {
     let order = orders::Entity::find_by_id(order_id)
         .one(&ctx.db)
         .await?
         .ok_or_else(|| Error::NotFound)?;
 
+    let before_ext = order.external_id.clone();
+    let order_number = order.order_number.clone();
     let mut active: orders::ActiveModel = order.into();
 
     if let Some(raw_ext) = input.external_id {
@@ -920,7 +1481,22 @@ pub async fn update_order(
     }
 
     active.updated_at = Set(Utc::now().fixed_offset());
-    active.update(&ctx.db).await?;
+    let updated = active.update(&ctx.db).await?;
+
+    if before_ext != updated.external_id {
+        audit::record(
+            &ctx.db,
+            actor,
+            "order.update",
+            "order",
+            order_id.to_string(),
+            json!({
+                "order_number": order_number,
+                "external_id": { "before": before_ext, "after": updated.external_id },
+            }),
+        )
+        .await?;
+    }
 
     get_order_by_id(ctx, order_id).await
 }
@@ -964,4 +1540,168 @@ pub async fn get_dashboard_stats(ctx: &AppContext) -> Result<DashboardStats> {
         paid_revenue_cents,
         low_stock_variants,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plugins::{manager::resolve_origin_zip, traits::ShippingRate};
+
+    fn sample_quotes() -> Vec<PluginShippingQuote> {
+        vec![PluginShippingQuote {
+            plugin_slug: "carrier-a".to_string(),
+            plugin_name: "Carrier A".to_string(),
+            rates: vec![
+                ShippingRate {
+                    service_code: "PAC".to_string(),
+                    service_name: "PAC".to_string(),
+                    price_cents: 1990,
+                    estimated_days: 7,
+                },
+                ShippingRate {
+                    service_code: "SEDEX".to_string(),
+                    service_name: "SEDEX".to_string(),
+                    price_cents: 3500,
+                    estimated_days: 2,
+                },
+            ],
+        }]
+    }
+
+    #[test]
+    fn client_sent_discount_and_shipping_cents_are_ignored_in_checkout_input() {
+        let cart_id = Uuid::new_v4();
+        let malicious_payload = json!({
+            "cart_id": cart_id,
+            "shipping_address": { "zip": "01310-100" },
+            "discount_cents": 999_999,
+            "shipping_cents": 0,
+            "shipping_service_code": "SEDEX",
+            "payment_plugin_id": "pix-mock"
+        });
+
+        // O payload legado/malicioso é aceito sem erro, mas discount_cents e shipping_cents são descartados.
+        let parsed: CheckoutInput = serde_json::from_value(malicious_payload).unwrap();
+        assert_eq!(parsed.cart_id, cart_id);
+        assert_eq!(parsed.shipping_service_code.as_deref(), Some("SEDEX"));
+        assert!(parsed.coupon_code.is_none());
+
+        // Mesmo com o cliente enviando discount_cents=999999 e shipping_cents=0,
+        // o total usa apenas o subtotal do catálogo + cotação do servidor (3500) - desconto do cupom (0).
+        let subtotal_cents = 10_000;
+        let shipping_cents = select_shipping_cents(
+            true,
+            &sample_quotes(),
+            parsed.shipping_service_code.as_deref(),
+            parsed.shipping_plugin_slug.as_deref(),
+        )
+        .unwrap();
+        assert_eq!(shipping_cents, 3500);
+        let server_discount_cents = 0;
+        let total = compute_checkout_total(subtotal_cents, shipping_cents, server_discount_cents);
+        assert_eq!(total, 13_500);
+    }
+
+    #[test]
+    fn no_active_shipping_plugin_defaults_to_zero_and_rejects_unknown_service_code() {
+        assert_eq!(select_shipping_cents(false, &[], None, None).unwrap(), 0);
+        assert_eq!(select_shipping_cents(false, &[], Some("   "), None).unwrap(), 0);
+
+        let err = select_shipping_cents(false, &[], Some("SEDEX"), None).unwrap_err();
+        assert!(matches!(err, Error::BadRequest(_)));
+    }
+
+    #[test]
+    fn active_shipping_plugin_requires_known_service_code() {
+        let quotes = sample_quotes();
+
+        assert_eq!(
+            select_shipping_cents(true, &quotes, Some("PAC"), None).unwrap(),
+            1990
+        );
+        assert_eq!(
+            select_shipping_cents(true, &quotes, Some("SEDEX"), Some("carrier-a")).unwrap(),
+            3500
+        );
+
+        let missing = select_shipping_cents(true, &quotes, None, None).unwrap_err();
+        assert!(matches!(missing, Error::BadRequest(_)));
+
+        let unknown = select_shipping_cents(true, &quotes, Some("FREE_HACK"), None).unwrap_err();
+        assert!(matches!(unknown, Error::BadRequest(_)));
+
+        let wrong_plugin =
+            select_shipping_cents(true, &quotes, Some("SEDEX"), Some("other-carrier")).unwrap_err();
+        assert!(matches!(wrong_plugin, Error::BadRequest(_)));
+    }
+
+    #[test]
+    fn coupon_discount_applies_only_from_server_evaluation() {
+        let now = Utc::now().fixed_offset();
+        let coupon = discounts_model::Model {
+            id: Uuid::new_v4(),
+            code: "SAVE10".to_string(),
+            name: "10% off".to_string(),
+            discount_type: "percentage".to_string(),
+            value: 10,
+            min_order_cents: 0,
+            max_uses: None,
+            uses_count: 0,
+            starts_at: None,
+            ends_at: None,
+            is_active: true,
+            created_at: now,
+            updated_at: now,
+        };
+
+        let subtotal = 20_000;
+        let shipping = select_shipping_cents(true, &sample_quotes(), Some("PAC"), None).unwrap();
+        let discount = discounts::evaluate_discount(&coupon, subtotal, shipping).unwrap();
+        assert_eq!(discount, 2_000);
+        assert_eq!(compute_checkout_total(subtotal, shipping, discount), 19_990);
+
+        // Cupom de frete grátis desconta o frete calculado no servidor
+        let free_ship = discounts_model::Model {
+            discount_type: "free_shipping".to_string(),
+            value: 0,
+            ..coupon
+        };
+        let free_ship_discount =
+            discounts::evaluate_discount(&free_ship, subtotal, shipping).unwrap();
+        assert_eq!(free_ship_discount, 1990);
+        assert_eq!(
+            compute_checkout_total(subtotal, shipping, free_ship_discount),
+            20_000
+        );
+    }
+
+    #[test]
+    fn origin_zip_prefers_store_setting_over_client_input() {
+        assert_eq!(
+            resolve_origin_zip(Some("01310-100"), Some("99999-999")),
+            Some("01310-100".to_string())
+        );
+        assert_eq!(
+            resolve_origin_zip(Some("  "), Some("04538-132")),
+            Some("04538-132".to_string())
+        );
+        assert_eq!(
+            resolve_origin_zip(None, Some("04538-132")),
+            Some("04538-132".to_string())
+        );
+        assert_eq!(resolve_origin_zip(None, None), None);
+    }
+
+    #[test]
+    fn extract_dest_zip_supports_common_address_keys() {
+        assert_eq!(
+            extract_dest_zip(&json!({ "zip": "01310-100" })),
+            Some("01310-100".to_string())
+        );
+        assert_eq!(
+            extract_dest_zip(&json!({ "postal_code": "10001" })),
+            Some("10001".to_string())
+        );
+        assert_eq!(extract_dest_zip(&json!({ "zip": "   " })), None);
+    }
 }

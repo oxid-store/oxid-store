@@ -24,7 +24,7 @@ import { notify } from '../lib/ui'
 const router = useRouter()
 const paymentMethods = ref<PaymentMethod[]>([])
 const selectedPayment = ref('pix-mock')
-const shippingRates = ref<ShippingRate[]>([])
+const shippingRates = ref<(ShippingRate & { plugin_slug: string })[]>([])
 const selectedShippingCode = ref<string>('')
 const createdOrder = ref<OrderDetail | null>(null)
 const submitting = ref(false)
@@ -66,10 +66,11 @@ function useAddress(saved: CustomerAddress | null) {
   })
 }
 
-const selectedShippingCents = computed(() => {
-  const rate = shippingRates.value.find((r) => r.service_code === selectedShippingCode.value)
-  return rate?.price_cents ?? 0
-})
+const selectedShippingRate = computed(() =>
+  shippingRates.value.find((r) => r.service_code === selectedShippingCode.value) ?? null,
+)
+
+const selectedShippingCents = computed(() => selectedShippingRate.value?.price_cents ?? 0)
 
 const grandTotal = computed(() => cartTotalCents(cart.value) + selectedShippingCents.value)
 
@@ -103,9 +104,15 @@ watch(
       try {
         const quotes = await quoteShipping(
           zip,
-          cart.value.items.map((i) => ({ sku: i.sku, quantity: i.quantity })),
+          cart.value.items.map((i) => ({
+            sku: i.sku,
+            quantity: i.quantity,
+            weight_grams: i.weight_grams,
+          })),
         )
-        const allRates = quotes.flatMap((q) => q.rates)
+        const allRates = quotes.flatMap((q) =>
+          q.rates.map((r) => ({ ...r, plugin_slug: q.plugin_slug })),
+        )
         shippingRates.value = allRates
         selectedShippingCode.value = allRates[0]?.service_code ?? ''
       } catch {
@@ -178,7 +185,8 @@ async function submitCheckout() {
         cart_id: cart.value.id,
         payment_plugin_id: selectedPayment.value,
         customer_email: address.email || null,
-        shipping_cents: selectedShippingCents.value,
+        shipping_service_code: selectedShippingCode.value || undefined,
+        shipping_plugin_slug: selectedShippingRate.value?.plugin_slug || undefined,
         shipping_address: {
           recipient_name: address.recipient_name,
           phone: address.phone,

@@ -28,30 +28,30 @@ async fn get_one(
 }
 
 async fn create(
-    _admin: AuthAdmin,
+    admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Json(input): Json<CreateManufacturerInput>,
 ) -> Result<Response> {
-    let item = manufacturers::create_manufacturer(&ctx, input).await?;
+    let item = manufacturers::create_manufacturer(&ctx, input, &admin.audit_actor()).await?;
     format::json(item)
 }
 
 async fn update(
-    _admin: AuthAdmin,
+    admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
     Json(input): Json<UpdateManufacturerInput>,
 ) -> Result<Response> {
-    let item = manufacturers::update_manufacturer(&ctx, id, input).await?;
+    let item = manufacturers::update_manufacturer(&ctx, id, input, &admin.audit_actor()).await?;
     format::json(item)
 }
 
 async fn remove(
-    _admin: AuthAdmin,
+    admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
 ) -> Result<Response> {
-    manufacturers::delete_manufacturer(&ctx, id).await?;
+    manufacturers::delete_manufacturer(&ctx, id, &admin.audit_actor()).await?;
     format::empty()
 }
 

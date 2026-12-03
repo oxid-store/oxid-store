@@ -8,11 +8,13 @@ use axum::extract::{Multipart, Path as UrlPath};
 use chrono::{DateTime, Utc};
 use loco_rs::prelude::*;
 use serde::Serialize;
+use serde_json::{json, Value};
 use zip::ZipArchive;
 
 use crate::{
     controllers::storefront::spa::storefront_dir,
     services::{
+        audit::{self, AuditActor},
         auth::AuthAdmin,
         themes::{self, ThemeManifest, HISTORY_DIR},
         versioning,
@@ -294,9 +296,19 @@ fn register_version(staging: &Path, root: &Path, zip: &[u8]) -> std::result::Res
     themes::remember(root, &manifest, &hash, zip)
 }
 
-async fn install(bytes: Vec<u8>) -> Result<Response> {
+async fn install(
+    ctx: &AppContext,
+    actor: &AuditActor,
+    action: &str,
+    bytes: Vec<u8>,
+) -> Result<Response> {
     let target = storefront_dir();
     let before = themes::read_manifest(&target);
+    let before_mode = if target.join("index.html").is_file() {
+        "custom"
+    } else {
+        "default"
+    };
 
     tokio::task::spawn_blocking(move || extract_theme_zip(bytes, &target))
         .await
@@ -311,6 +323,27 @@ async fn install(bytes: Vec<u8>) -> Result<Response> {
         );
         status.previous_version = same_theme.map(|b| b.version.clone());
     }
+
+    let entity_id = status
+        .theme
+        .as_ref()
+        .map(|t| t.slug.clone())
+        .unwrap_or_else(|| "custom".to_string());
+    let before_snap = json!({
+        "mode": before_mode,
+        "slug": before.as_ref().map(|t| &t.slug),
+        "name": before.as_ref().map(|t| &t.name),
+        "version": before.as_ref().map(|t| &t.version),
+    });
+    let after_snap = json!({
+        "mode": status.mode,
+        "slug": status.theme.as_ref().map(|t| &t.slug),
+        "name": status.theme.as_ref().map(|t| &t.name),
+        "version": status.theme.as_ref().map(|t| &t.version),
+    });
+    let diff = audit::diff_objects(&before_snap, &after_snap);
+    audit::record(&ctx.db, actor, action, "theme", entity_id, diff).await?;
+
     format::json(status)
 }
 
@@ -319,18 +352,23 @@ async fn list_versions(_admin: AuthAdmin) -> Result<Response> {
 }
 
 async fn activate_version(
-    _admin: AuthAdmin,
+    admin: AuthAdmin,
+    State(ctx): State<AppContext>,
     UrlPath((slug, version)): UrlPath<(String, String)>,
 ) -> Result<Response> {
     let bytes = themes::stored_zip(&storefront_dir(), &slug, &version).ok_or_else(|| Error::NotFound)?;
-    install(bytes).await
+    install(&ctx, &admin.audit_actor(), "theme.rollback", bytes).await
 }
 
 async fn get_theme(_admin: AuthAdmin) -> Result<Response> {
     format::json(current_status())
 }
 
-async fn upload_theme(_admin: AuthAdmin, mut multipart: Multipart) -> Result<Response> {
+async fn upload_theme(
+    admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    mut multipart: Multipart,
+) -> Result<Response> {
     let mut zip_bytes: Option<Vec<u8>> = None;
 
     while let Some(field) = multipart
@@ -351,11 +389,14 @@ async fn upload_theme(_admin: AuthAdmin, mut multipart: Multipart) -> Result<Res
     }
 
     let bytes = zip_bytes.ok_or_else(|| Error::BadRequest("missing 'file' field".to_string()))?;
-    install(bytes).await
+    install(&ctx, &admin.audit_actor(), "theme.upload", bytes).await
 }
 
-async fn reset_theme(_admin: AuthAdmin) -> Result<Response> {
+async fn reset_theme(admin: AuthAdmin, State(ctx): State<AppContext>) -> Result<Response> {
     let target = storefront_dir();
+    let before = themes::read_manifest(&target);
+    let was_custom = target.join("index.html").is_file();
+
     if target.exists() {
         if let Ok(entries) = fs::read_dir(&target) {
             for entry in entries.flatten() {
@@ -371,7 +412,28 @@ async fn reset_theme(_admin: AuthAdmin) -> Result<Response> {
             }
         }
     }
-    format::json(current_status())
+
+    let status = current_status();
+    if was_custom {
+        let entity_id = before
+            .as_ref()
+            .map(|t| t.slug.clone())
+            .unwrap_or_else(|| "default".to_string());
+        audit::record(
+            &ctx.db,
+            &admin.audit_actor(),
+            "theme.reset",
+            "theme",
+            entity_id,
+            json!({
+                "mode": { "before": "custom", "after": "default" },
+                "version": { "before": before.as_ref().map(|t| &t.version), "after": Value::Null },
+            }),
+        )
+        .await?;
+    }
+
+    format::json(status)
 }
 
 pub fn routes() -> Routes {

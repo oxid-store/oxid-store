@@ -42,6 +42,7 @@ pub struct CartItemView {
     pub unit_price_cents: i64,
     pub line_total_cents: i64,
     pub available_stock: i32,
+    pub weight_grams: i32,
     pub image_url: Option<String>,
 }
 
@@ -192,6 +193,7 @@ pub async fn get_cart(ctx: &AppContext, cart_id: Uuid) -> Result<CartView> {
             unit_price_cents: item.unit_price_cents,
             line_total_cents,
             available_stock: variant.available_stock(),
+            weight_grams: variant.weight_grams,
             image_url,
         });
     }

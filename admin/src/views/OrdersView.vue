@@ -192,6 +192,7 @@ onBeforeUnmount(() => {
                 <span v-if="row.awaiting_reply" class="tag tag--primary" style="margin-left: 8px">
                   {{ t('messages.awaiting') }}
                 </span>
+                <div v-if="row.external_id" class="muted mono ord-sub">{{ row.external_id }}</div>
               </td>
               <td class="mono muted ord-date">{{ formatDateTime(row.created_at) }}</td>
               <td>

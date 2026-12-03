@@ -38,6 +38,18 @@ export interface CollectionModel {
   created_at: string
 }
 
+export interface ManufacturerModel {
+  id: string
+  name: string
+  slug: string
+  logo_url: string | null
+  website: string | null
+  external_id: string | null
+  products_count: number
+  created_at: string
+  updated_at: string
+}
+
 export interface DiscountModel {
   id: string
   code: string
@@ -60,6 +72,9 @@ export interface VariantDto {
   title: string
   price_cents: number
   compare_at_price_cents: number | null
+  cost_cents: number | null
+  gtin: string | null
+  external_id: string | null
   stock_quantity: number
   reserved_quantity: number
   available_stock: number
@@ -84,6 +99,11 @@ export interface ProductDetail {
   slug: string
   description: string | null
   brand: string | null
+  manufacturer_id: string | null
+  manufacturer: ManufacturerModel | null
+  ncm: string | null
+  origin_code: string | null
+  external_id: string | null
   seo_title: string | null
   seo_description: string | null
   status: 'draft' | 'active' | 'archived'
@@ -111,6 +131,7 @@ export interface OrderItem {
   title_snapshot: string
   quantity: number
   unit_price_cents: number
+  unit_cost_cents: number | null
 }
 
 export interface OrderMessage {
@@ -142,6 +163,7 @@ export interface ConversationPage {
 export interface OrderDetail {
   id: string
   order_number: string
+  external_id: string | null
   customer_id: string | null
   status: string
   subtotal_cents: number
@@ -264,6 +286,9 @@ export interface CustomerSummary {
   id: string
   name: string
   email: string
+  document: string | null
+  phone: string | null
+  external_id: string | null
   is_active: boolean
   orders_count: number
   total_spent_cents: number

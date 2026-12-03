@@ -13,8 +13,21 @@ const order = ref<AdminOrder | null>(null)
 const loading = ref(true)
 const { error, feedback, showError, showSuccess, clear } = useFeedback()
 const copiedPix = ref(false)
+const externalIdInput = ref('')
+const savingExtId = ref(false)
 
 const customer = computed(() => (order.value ? orderCustomer(order.value) : { name: '', email: '' }))
+
+const costSummary = computed(() => {
+  if (!order.value) return null
+  const items = order.value.items
+  if (!items.length || !items.some((i) => i.unit_cost_cents !== null && i.unit_cost_cents !== undefined)) {
+    return null
+  }
+  const totalCost = items.reduce((sum, i) => sum + (i.unit_cost_cents ?? 0) * i.quantity, 0)
+  const margin = order.value.subtotal_cents - order.value.discount_cents - totalCost
+  return { totalCost, margin }
+})
 
 function humanize(key: string): string {
   const text = key.replace(/_/g, ' ')
@@ -38,11 +51,32 @@ async function loadOrder() {
   clear()
   try {
     const id = String(route.params.id)
-    order.value = await apiRequest<AdminOrder>(`/api/v1/admin/orders/${id}`)
+    const data = await apiRequest<AdminOrder>(`/api/v1/admin/orders/${id}`)
+    order.value = data
+    externalIdInput.value = data.external_id || ''
   } catch (err) {
     showError(err)
   } finally {
     loading.value = false
+  }
+}
+
+async function saveExternalId() {
+  if (!order.value) return
+  savingExtId.value = true
+  clear()
+  try {
+    const updated = await apiRequest<AdminOrder>(`/api/v1/admin/orders/${order.value.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ external_id: externalIdInput.value }),
+    })
+    order.value = updated
+    externalIdInput.value = updated.external_id || ''
+    showSuccess(t('orderDetail.externalIdSaved'))
+  } catch (err) {
+    showError(err)
+  } finally {
+    savingExtId.value = false
   }
 }
 
@@ -148,7 +182,29 @@ onMounted(loadOrder)
             <span style="font-weight: 500">{{ t('orderDetail.total') }}</span>
             <span class="mono" style="color: var(--color-primary)">{{ formatCents(order.total_cents) }}</span>
           </li>
+          <template v-if="costSummary">
+            <li>
+              <span class="muted">{{ t('orderDetail.costTotal') }}</span>
+              <span class="mono">{{ formatCents(costSummary.totalCost) }}</span>
+            </li>
+            <li>
+              <span class="muted">{{ t('orderDetail.grossMargin') }}</span>
+              <span class="mono">{{ formatCents(costSummary.margin) }}</span>
+            </li>
+          </template>
         </ul>
+
+        <form class="ext-id-form" @submit.prevent="saveExternalId">
+          <div class="field-wrap">
+            <label class="label" for="order-ext-id">{{ t('orderDetail.integrationExternalId') }}</label>
+            <div class="ob-row" style="gap: 8px; flex-wrap: nowrap">
+              <input id="order-ext-id" v-model="externalIdInput" maxlength="120" class="field mono" />
+              <button type="submit" :disabled="savingExtId" class="btn btn--sm">
+                {{ savingExtId ? t('ax.saving') : t('common.save') }}
+              </button>
+            </div>
+          </div>
+        </form>
       </section>
 
       <!-- Metadados & Endereço -->
@@ -212,6 +268,7 @@ onMounted(loadOrder)
               <th>{{ t('prod.colSku') }}</th>
               <th>{{ t('prod.colVariant') }}</th>
               <th class="num">{{ t('orderDetail.colQty') }}</th>
+              <th class="num">{{ t('orderDetail.colUnitCost') }}</th>
               <th class="num">{{ t('orderDetail.colUnitPrice') }}</th>
               <th class="num">{{ t('orderDetail.colLineTotal') }}</th>
             </tr>
@@ -221,6 +278,9 @@ onMounted(loadOrder)
               <td class="mono">{{ item.sku_snapshot }}</td>
               <td>{{ item.title_snapshot }}</td>
               <td class="num">{{ item.quantity }}</td>
+              <td class="num muted">
+                {{ item.unit_cost_cents !== null && item.unit_cost_cents !== undefined ? formatCents(item.unit_cost_cents) : '—' }}
+              </td>
               <td class="num">{{ formatCents(item.unit_price_cents) }}</td>
               <td class="num">{{ formatCents(item.unit_price_cents * item.quantity) }}</td>
             </tr>
@@ -284,3 +344,7 @@ onMounted(loadOrder)
     </div>
   </div>
 </template>
+
+<style scoped>
+.ext-id-form { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--color-hairline); }
+</style>

@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { apiRequest, formatCents, type Paginated, type ProductDetail } from '../lib/api'
+import {
+  apiRequest,
+  formatCents,
+  type ManufacturerModel,
+  type Paginated,
+  type ProductDetail,
+} from '../lib/api'
 import { statusLabel, t } from '../lib/i18n'
 import { useFeedback } from '../composables/useFeedback'
 import { deleteOrArchiveProduct } from '../composables/useProductDelete'
@@ -12,12 +18,14 @@ const TABS: (Status | 'all')[] = ['active', 'draft', 'archived', 'all']
 
 const router = useRouter()
 const products = ref<ProductDetail[]>([])
+const manufacturers = ref<ManufacturerModel[]>([])
 const loading = ref(true)
 const { error, feedback, showError, showSuccess, clear } = useFeedback()
 const tab = ref<Status | 'all'>('active')
+const manufacturerFilter = ref('')
 const search = ref('')
 
-type SortKey = 'title' | 'price' | 'stock' | 'status'
+type SortKey = 'title' | 'manufacturer' | 'price' | 'stock' | 'status'
 const sortKey = ref<SortKey>('title')
 const sortDir = ref<'asc' | 'desc'>('asc')
 
@@ -43,15 +51,25 @@ const rows = computed(() => {
   const term = search.value.trim().toLowerCase()
   return products.value
     .filter((p) => tab.value === 'all' || p.status === tab.value)
-    .filter(
-      (p) =>
-        !term ||
-        [p.title, p.slug, ...p.variants.map((v) => v.sku)].some((text) => text.toLowerCase().includes(term)),
-    )
+    .filter((p) => !manufacturerFilter.value || p.manufacturer_id === manufacturerFilter.value)
+    .filter((p) => {
+      if (!term) return true
+      const haystack = [
+        p.title,
+        p.slug,
+        p.brand ?? '',
+        p.manufacturer?.name ?? '',
+        p.ncm ?? '',
+        p.external_id ?? '',
+        ...p.variants.flatMap((v) => [v.sku, v.gtin ?? '', v.external_id ?? '']),
+      ]
+      return haystack.some((text) => text.toLowerCase().includes(term))
+    })
     .map((p) => {
       const prices = p.variants.map((v) => v.price_cents)
       return {
         product: p,
+        manufacturerName: p.manufacturer?.name || p.brand || '',
         image: p.images[0]?.url || p.variants.find((v) => v.image_url)?.image_url,
         price: prices.length ? Math.min(...prices) : null,
         hasRange: new Set(prices).size > 1,
@@ -61,6 +79,8 @@ const rows = computed(() => {
     .sort((a, b) => {
       const dir = sortDir.value === 'asc' ? 1 : -1
       switch (sortKey.value) {
+        case 'manufacturer':
+          return a.manufacturerName.localeCompare(b.manufacturerName) * dir
         case 'price':
           // Products without variants always sink to the bottom.
           if (a.price === null || b.price === null) return a.price === b.price ? 0 : a.price === null ? 1 : -1
@@ -79,13 +99,19 @@ async function loadProducts() {
   loading.value = true
   clear()
   try {
-    const all: ProductDetail[] = []
-    for (let page = 1; ; page++) {
-      const res = await apiRequest<Paginated<ProductDetail>>(`/api/v1/admin/products?per_page=100&page=${page}`)
-      all.push(...res.items)
-      if (!res.items.length || all.length >= res.total) break
-    }
-    products.value = all
+    const [mfgs] = await Promise.all([
+      apiRequest<ManufacturerModel[]>('/api/v1/admin/manufacturers').catch(() => []),
+      (async () => {
+        const all: ProductDetail[] = []
+        for (let page = 1; ; page++) {
+          const res = await apiRequest<Paginated<ProductDetail>>(`/api/v1/admin/products?per_page=100&page=${page}`)
+          all.push(...res.items)
+          if (!res.items.length || all.length >= res.total) break
+        }
+        products.value = all
+      })(),
+    ])
+    manufacturers.value = mfgs
   } catch (err) {
     showError(err)
   } finally {
@@ -161,7 +187,18 @@ onMounted(loadProducts)
             {{ s === 'all' ? t('common.all') : statusLabel(s) }} ({{ count(s) }})
           </button>
         </div>
-        <input v-model="search" type="search" class="field" :placeholder="t('prod.search')" :aria-label="t('prod.search')" />
+        <div class="prod-filters">
+          <select
+            v-if="manufacturers.length > 0"
+            v-model="manufacturerFilter"
+            class="field"
+            :aria-label="t('prod.colManufacturer')"
+          >
+            <option value="">{{ t('prod.allManufacturers') }}</option>
+            <option v-for="m in manufacturers" :key="m.id" :value="m.id">{{ m.name }}</option>
+          </select>
+          <input v-model="search" type="search" class="field" :placeholder="t('prod.search')" :aria-label="t('prod.search')" />
+        </div>
       </div>
 
       <div v-if="loading" class="loader"><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -174,6 +211,11 @@ onMounted(loadProducts)
               <th :aria-sort="ariaSort('title')">
                 <button type="button" class="sort-btn" :aria-label="t('ax.sortBy', { col: t('prod.fieldTitle') })" @click="sortBy('title')">
                   {{ t('prod.fieldTitle') }}<span class="sort-ind" aria-hidden="true">{{ sortKey === 'title' ? (sortDir === 'asc' ? '▲' : '▼') : '' }}</span>
+                </button>
+              </th>
+              <th :aria-sort="ariaSort('manufacturer')">
+                <button type="button" class="sort-btn" :aria-label="t('ax.sortBy', { col: t('prod.colManufacturer') })" @click="sortBy('manufacturer')">
+                  {{ t('prod.colManufacturer') }}<span class="sort-ind" aria-hidden="true">{{ sortKey === 'manufacturer' ? (sortDir === 'asc' ? '▲' : '▼') : '' }}</span>
                 </button>
               </th>
               <th class="num" :aria-sort="ariaSort('price')">
@@ -202,8 +244,11 @@ onMounted(loadProducts)
               </td>
               <td>
                 <router-link :to="`/products/${row.product.id}`" class="prod-name">{{ row.product.title }}</router-link>
-                <div class="muted mono prod-sub">{{ row.product.variants.length }} SKU · {{ row.product.slug }}</div>
+                <div class="muted mono prod-sub">
+                  {{ row.product.variants.length }} SKU · {{ row.product.slug }}<template v-if="row.product.external_id"> · {{ row.product.external_id }}</template>
+                </div>
               </td>
+              <td :class="{ muted: !row.manufacturerName }">{{ row.manufacturerName || '—' }}</td>
               <td class="num">
                 <template v-if="row.price !== null"><span v-if="row.hasRange" class="muted">{{ t('prod.from') }} </span>{{ formatCents(row.price) }}</template>
                 <span v-else class="muted">—</span>
@@ -229,7 +274,8 @@ onMounted(loadProducts)
 <style scoped>
 .prod-new { display: grid; grid-template-columns: 1fr 180px auto; gap: 12px; }
 .prod-tools { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 12px; }
-.prod-tools .field { max-width: 320px; }
+.prod-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.prod-filters .field { width: auto; min-width: 180px; max-width: 280px; }
 .prod-scroll { overflow-x: auto; }
 .prod-thumb { display: block; width: 48px; height: 48px; object-fit: cover; background: var(--color-surface2); border: 1px solid var(--color-hairline); }
 .prod-name { color: var(--color-white); text-decoration: none; font-weight: 500; }

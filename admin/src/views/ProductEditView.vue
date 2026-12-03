@@ -5,6 +5,7 @@ import {
   apiRequest,
   formatCents,
   type CollectionModel,
+  type ManufacturerModel,
   type MediaAsset,
   type ProductDetail,
   type VariantDto,
@@ -23,6 +24,9 @@ interface VariantForm {
   title: string
   price: number | null
   compare: number | null
+  cost: number | null
+  gtin: string
+  external_id: string
   stock: number
   weight_grams: number
   length_cm: number
@@ -36,6 +40,10 @@ const { error, feedback, showError, showSuccess, clear } = useFeedback()
 
 const product = ref<ProductDetail | null>(null)
 const allCollections = ref<CollectionModel[]>([])
+const allManufacturers = ref<ManufacturerModel[]>([])
+const showInlineMfg = ref(false)
+const inlineMfgName = ref('')
+const creatingMfg = ref(false)
 const activeTab = ref<Tab>('general')
 const loading = ref(true)
 const saving = ref(false)
@@ -44,7 +52,10 @@ const pickerTarget = ref<{ kind: 'product' } | { kind: 'variant'; variantId: str
 const form = reactive({
   title: '',
   slug: '',
-  brand: '',
+  manufacturer_id: '',
+  ncm: '',
+  origin_code: '',
+  external_id: '',
   status: 'draft' as 'draft' | 'active' | 'archived',
   description: '',
   seo_title: '',
@@ -63,6 +74,9 @@ function blankVariant(): VariantForm {
     title: '',
     price: 9990,
     compare: null,
+    cost: null,
+    gtin: '',
+    external_id: '',
     stock: 10,
     weight_grams: 300,
     length_cm: 20,
@@ -130,7 +144,10 @@ function resetGeneral() {
   if (!p) return
   form.title = p.title
   form.slug = p.slug
-  form.brand = p.brand || ''
+  form.manufacturer_id = p.manufacturer_id || ''
+  form.ncm = p.ncm || ''
+  form.origin_code = p.origin_code || ''
+  form.external_id = p.external_id || ''
   form.status = p.status
   form.description = p.description || ''
   form.seo_title = p.seo_title || ''
@@ -145,6 +162,9 @@ function hydrateVariant(v: VariantDto) {
     title: v.title,
     price: v.price_cents,
     compare: v.compare_at_price_cents || null,
+    cost: v.cost_cents ?? null,
+    gtin: v.gtin || '',
+    external_id: v.external_id || '',
     stock: v.stock_quantity,
     weight_grams: v.weight_grams,
     length_cm: v.length_cm,
@@ -154,6 +174,7 @@ function hydrateVariant(v: VariantDto) {
   variantSnapshots[v.id] = JSON.stringify(variantEdits[v.id])
   setMoneyInvalid(`${v.id}:price`, false)
   setMoneyInvalid(`${v.id}:compare`, false)
+  setMoneyInvalid(`${v.id}:cost`, false)
 }
 
 function resetVariants() {
@@ -161,6 +182,7 @@ function resetVariants() {
   Object.assign(newVariant, blankVariant())
   setMoneyInvalid('new:price', false)
   setMoneyInvalid('new:compare', false)
+  setMoneyInvalid('new:cost', false)
 }
 
 /** Reload the product without touching forms the user may be editing. */
@@ -185,18 +207,44 @@ async function loadData() {
   clear()
   try {
     const id = String(route.params.id)
-    const [p, cols] = await Promise.all([
+    const [p, cols, mfgs] = await Promise.all([
       apiRequest<ProductDetail>(`/api/v1/admin/products/${id}`),
       apiRequest<CollectionModel[]>('/api/v1/admin/collections'),
+      apiRequest<ManufacturerModel[]>('/api/v1/admin/manufacturers'),
     ])
     product.value = p
     allCollections.value = cols
+    allManufacturers.value = mfgs
     resetGeneral()
     for (const v of p.variants) hydrateVariant(v)
   } catch (err) {
     showError(err)
   } finally {
     loading.value = false
+  }
+}
+
+async function createManufacturerInline() {
+  const name = inlineMfgName.value.trim()
+  if (!name) return
+  creatingMfg.value = true
+  clear()
+  try {
+    const created = await apiRequest<ManufacturerModel>('/api/v1/admin/manufacturers', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    })
+    allManufacturers.value = [...allManufacturers.value, created].sort((a, b) =>
+      a.name.localeCompare(b.name),
+    )
+    form.manufacturer_id = created.id
+    inlineMfgName.value = ''
+    showInlineMfg.value = false
+    showSuccess(t('mfg.created'))
+  } catch (err) {
+    showError(err)
+  } finally {
+    creatingMfg.value = false
   }
 }
 
@@ -218,7 +266,10 @@ async function saveProduct() {
       body: JSON.stringify({
         title: form.title,
         slug: form.slug,
-        brand: form.brand,
+        manufacturer_id: form.manufacturer_id || null,
+        ncm: form.ncm,
+        origin_code: form.origin_code,
+        external_id: form.external_id,
         status: form.status,
         description: form.description,
         seo_title: form.seo_title,
@@ -241,6 +292,9 @@ function variantPayload(v: VariantForm) {
     sku: v.sku,
     title: v.title,
     price_cents: v.price ?? 0,
+    cost_cents: v.cost,
+    gtin: v.gtin,
+    external_id: v.external_id,
     stock_quantity: Number(v.stock),
     weight_grams: Number(v.weight_grams),
     length_cm: Number(v.length_cm),
@@ -254,7 +308,12 @@ async function saveVariant(variantId: string) {
   const v = variantEdits[variantId]
   if (!v) return
   clear()
-  if (invalidMoney[`${variantId}:price`] || invalidMoney[`${variantId}:compare`] || v.price === null) {
+  if (
+    invalidMoney[`${variantId}:price`] ||
+    invalidMoney[`${variantId}:compare`] ||
+    invalidMoney[`${variantId}:cost`] ||
+    v.price === null
+  ) {
     showError(t('pe.fixErrors'))
     return
   }
@@ -273,7 +332,12 @@ async function saveVariant(variantId: string) {
 async function addVariant() {
   if (!product.value) return
   clear()
-  if (invalidMoney['new:price'] || invalidMoney['new:compare'] || newVariant.price === null) {
+  if (
+    invalidMoney['new:price'] ||
+    invalidMoney['new:compare'] ||
+    invalidMoney['new:cost'] ||
+    newVariant.price === null
+  ) {
     showError(t('pe.fixErrors'))
     return
   }
@@ -285,6 +349,9 @@ async function addVariant() {
     newVariant.sku = ''
     newVariant.title = ''
     newVariant.compare = null
+    newVariant.cost = null
+    newVariant.gtin = ''
+    newVariant.external_id = ''
     await refreshProduct()
     showSuccess(t('pe.skuCreated'))
   } catch (err) {
@@ -500,8 +567,39 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
 
           <div class="ob-grid-2">
             <div class="field-wrap">
-              <label class="label" for="pe-brand">{{ t('pe.fBrand') }}</label>
-              <input id="pe-brand" v-model="form.brand" :placeholder="t('pe.fBrandPh')" class="field" />
+              <label class="label" for="pe-manufacturer">{{ t('pe.fManufacturer') }}</label>
+              <div class="mfg-select-row">
+                <select id="pe-manufacturer" v-model="form.manufacturer_id" class="field">
+                  <option value="">{{ t('pe.noManufacturer') }}</option>
+                  <option v-for="m in allManufacturers" :key="m.id" :value="m.id">{{ m.name }}</option>
+                </select>
+                <button
+                  type="button"
+                  class="btn btn--sm"
+                  @click="showInlineMfg = !showInlineMfg"
+                >
+                  {{ t('pe.newManufacturerBtn') }}
+                </button>
+              </div>
+              <div v-if="showInlineMfg" class="mfg-inline-row">
+                <input
+                  v-model="inlineMfgName"
+                  class="field"
+                  :placeholder="t('pe.newManufacturerPh')"
+                  @keydown.enter.prevent="createManufacturerInline"
+                />
+                <button
+                  type="button"
+                  class="btn btn--primary btn--sm"
+                  :disabled="creatingMfg || !inlineMfgName.trim()"
+                  @click="createManufacturerInline"
+                >
+                  {{ t('common.save') }}
+                </button>
+                <button type="button" class="btn btn--ghost btn--sm" @click="showInlineMfg = false">
+                  {{ t('common.cancel') }}
+                </button>
+              </div>
             </div>
             <div class="field-wrap">
               <label class="label" for="pe-status">{{ t('prod.fieldStatus') }}</label>
@@ -511,6 +609,22 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
                 <option value="archived">{{ statusLabel('archived') }}</option>
               </select>
             </div>
+          </div>
+
+          <div class="ob-grid-2">
+            <div class="field-wrap">
+              <label class="label" for="pe-ncm">{{ t('pe.fNcm') }}</label>
+              <input id="pe-ncm" v-model="form.ncm" placeholder="84713012" maxlength="10" class="field mono" />
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="pe-origin">{{ t('pe.fOriginCode') }}</label>
+              <input id="pe-origin" v-model="form.origin_code" placeholder="0" maxlength="16" class="field mono" />
+            </div>
+          </div>
+
+          <div class="field-wrap">
+            <label class="label" for="pe-ext-id">{{ t('pe.fExternalId') }}</label>
+            <input id="pe-ext-id" v-model="form.external_id" :placeholder="t('pe.optional')" maxlength="120" class="field mono" />
           </div>
 
           <div class="field-wrap">
@@ -583,6 +697,9 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
               <span v-if="v.compare_at_price_cents" class="muted" style="text-decoration: line-through; font-size: 13px">
                 {{ formatCents(v.compare_at_price_cents) }}
               </span>
+              <span v-if="v.cost_cents !== null && v.cost_cents !== undefined" class="muted mono" style="font-size: 12px">
+                {{ t('pe.fCost') }}: {{ formatCents(v.cost_cents) }}
+              </span>
               <span v-if="variantDirty(v.id)" class="tag tag--primary">{{ t('ax.unsavedBadge') }}</span>
             </div>
             <div class="ob-row">
@@ -631,6 +748,26 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
               <div class="field-wrap">
                 <label class="label" :for="`v-${v.id}-stock`">{{ t('pe.fStock') }}</label>
                 <input :id="`v-${v.id}-stock`" v-model.number="variantEdits[v.id].stock" type="number" min="0" required class="field mono" />
+              </div>
+            </div>
+
+            <div class="ob-grid-4">
+              <div class="field-wrap">
+                <label class="label" :for="`v-${v.id}-cost`">{{ t('pe.fCost') }}</label>
+                <MoneyInput
+                  :id="`v-${v.id}-cost`"
+                  v-model="variantEdits[v.id].cost"
+                  :placeholder="t('pe.optional')"
+                  @invalid="setMoneyInvalid(`${v.id}:cost`, $event)"
+                />
+              </div>
+              <div class="field-wrap">
+                <label class="label" :for="`v-${v.id}-gtin`">{{ t('pe.fGtin') }}</label>
+                <input :id="`v-${v.id}-gtin`" v-model="variantEdits[v.id].gtin" :placeholder="t('pe.optional')" maxlength="14" class="field mono" />
+              </div>
+              <div class="field-wrap">
+                <label class="label" :for="`v-${v.id}-ext`">{{ t('pe.fExternalId') }}</label>
+                <input :id="`v-${v.id}-ext`" v-model="variantEdits[v.id].external_id" :placeholder="t('pe.optional')" maxlength="120" class="field mono" />
               </div>
             </div>
 
@@ -684,6 +821,25 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
               <div class="field-wrap">
                 <label class="label" for="nv-stock">{{ t('pe.fStock') }}</label>
                 <input id="nv-stock" v-model.number="newVariant.stock" type="number" min="0" required class="field mono" />
+              </div>
+            </div>
+            <div class="ob-grid-4">
+              <div class="field-wrap">
+                <label class="label" for="nv-cost">{{ t('pe.fCost') }}</label>
+                <MoneyInput
+                  id="nv-cost"
+                  v-model="newVariant.cost"
+                  :placeholder="t('pe.optional')"
+                  @invalid="setMoneyInvalid('new:cost', $event)"
+                />
+              </div>
+              <div class="field-wrap">
+                <label class="label" for="nv-gtin">{{ t('pe.fGtin') }}</label>
+                <input id="nv-gtin" v-model="newVariant.gtin" :placeholder="t('pe.optional')" maxlength="14" class="field mono" />
+              </div>
+              <div class="field-wrap">
+                <label class="label" for="nv-ext">{{ t('pe.fExternalId') }}</label>
+                <input id="nv-ext" v-model="newVariant.external_id" :placeholder="t('pe.optional')" maxlength="120" class="field mono" />
               </div>
             </div>
             <div class="ob-grid-5" style="align-items: end">
@@ -779,6 +935,10 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
 </template>
 
 <style scoped>
+.mfg-select-row { display: flex; gap: 8px; align-items: center; }
+.mfg-select-row .field { flex: 1; }
+.mfg-inline-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.mfg-inline-row .field { flex: 1; }
 .thumb-wrap { position: relative; display: inline-block; }
 .thumb-remove {
   position: absolute;

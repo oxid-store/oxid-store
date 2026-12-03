@@ -8,7 +8,7 @@ Welcome to the **OxidStore** documentation hub. Every guide lives alongside the 
 | :--- | :--- | :--- | :--- |
 | **01** | **Store Owner** | [Production Deploy Guide](./DEPLOY_GUIDE.md) | Running OxidStore in production on a VPS, Coolify, or Portainer using the pre-built Docker image — zero compilation. |
 | **02** | **Storefront Developer** | [Storefront Guide (Headless API)](./STOREFRONT_GUIDE.md) | Building a custom brand storefront in Next.js, Nuxt, Vue, Astro, or Mobile on top of `/api/v1/storefront/*`. |
-| **03** | **Plugin Author** | [WebAssembly Plugins Guide](./PLUGINS_GUIDE.md) | Creating sandboxed `.oxid` plugins for payment gateways, shipping rates, or S3/R2/MinIO storage. |
+| **03** | **Plugin Author** | [WebAssembly Plugins Guide](./PLUGINS_GUIDE.md) | Creating sandboxed `.oxid` plugins for payment gateways, shipping rates, address lookup, or S3/R2/MinIO storage. |
 | **04** | **Core Contributor** | [Core Contributor Guide](./CONTRIBUTING_GUIDE.md) | Hacking on OxidStore itself (Rust/Loco.rs backend, SeaORM migrations, Vue 3 Admin, embedded Storefront). |
 
 ## Core References

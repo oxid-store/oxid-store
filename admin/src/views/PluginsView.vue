@@ -27,6 +27,17 @@ const filtered = computed(() => {
   )
 })
 
+const groups = computed(() =>
+  [...new Set(filtered.value.map((p) => p.plugin_type))].sort().map((type) => ({
+    type,
+    items: filtered.value.filter((p) => p.plugin_type === type),
+    // Só um responde nesses tipos: avisa quando há mais de um ligado.
+    shadowed:
+      ['storage', 'address'].includes(type) &&
+      plugins.value.filter((p) => p.plugin_type === type && p.is_active).length > 1,
+  })),
+)
+
 async function loadPlugins() {
   loading.value = true
   try {
@@ -136,6 +147,7 @@ onMounted(loadPlugins)
           <span class="muted" style="margin-left: 12px; font-size: 14px">
             {{ t('plugins.nativeDesc') }}
           </span>
+          <div class="muted" style="margin-top: 6px; font-size: 12px">{{ t('plugins.nativeNote') }}</div>
         </div>
         <span class="tag">{{ t('plugins.builtIn') }}</span>
       </div>
@@ -164,10 +176,14 @@ onMounted(loadPlugins)
         </select>
       </div>
 
-      <section class="card" style="display: grid; gap: 0">
-        <p v-if="filtered.length === 0" class="muted" style="margin: 0">{{ t('plugins.noMatch') }}</p>
+      <p v-if="filtered.length === 0" class="card muted" style="margin: 0">{{ t('plugins.noMatch') }}</p>
+      <section v-for="group in groups" :key="group.type" class="card" style="display: grid; gap: 0">
+        <div class="card__head">
+          <span>{{ group.type }} · {{ group.items.length }}</span>
+        </div>
+        <p v-if="group.shadowed" class="muted" style="margin: 0; font-size: 13px">{{ t('plugins.shadowed') }}</p>
         <div
-          v-for="plugin in filtered"
+          v-for="plugin in group.items"
           :key="plugin.id"
           class="ob-row"
           style="justify-content: space-between; flex-wrap: wrap; padding: 14px 0; border-bottom: 1px solid var(--color-hairline)"
@@ -177,7 +193,8 @@ onMounted(loadPlugins)
             <div class="mono muted" style="font-size: 12px">{{ plugin.slug }} · v{{ plugin.version }}</div>
           </router-link>
           <div class="ob-row">
-            <span class="tag">{{ plugin.plugin_type }}</span>
+            <span v-if="plugin.in_use" class="tag tag--primary">{{ t('plugins.inUse') }}</span>
+            <span v-if="plugin.missing_config.length > 0" class="tag tag--primary">{{ t('plugins.needsConfig') }}</span>
             <span v-if="plugin.manifest.agents_md" class="tag">AGENTS.md</span>
             <span class="status" :class="{ 'status--on': plugin.is_active }">
               {{ plugin.is_active ? t('common.active') : t('common.inactive') }}
@@ -188,6 +205,7 @@ onMounted(loadPlugins)
               role="switch"
               :aria-checked="plugin.is_active"
               :aria-label="`${plugin.name} · ${plugin.is_active ? t('common.active') : t('common.inactive')}`"
+              :disabled="!plugin.is_active && plugin.missing_config.length > 0"
               @click="togglePlugin(plugin)"
             ></button>
             <router-link :to="`/plugins/${plugin.slug}`" class="btn btn--ghost btn--sm">{{ t('plugins.details') }}</router-link>

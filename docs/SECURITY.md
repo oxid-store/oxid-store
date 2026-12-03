@@ -36,6 +36,13 @@ Every third-party plugin executes inside an isolated **Extism WebAssembly sandbo
   - All plugin configurations (API keys, S3 secrets, webhook secrets) are encrypted in PostgreSQL with **AES-256-GCM** using a random 96-bit nonce per save.
   - In `LOCO_ENV=production`, OxidStore **refuses** to encrypt or decrypt if `ENCRYPTION_KEY` is missing or shorter than 16 characters.
 
+### Install Review, Secrets and Third-Party Content
+- The Admin shows domains, required functions and SHA-256 before anything is written. The review does **not** prove the code is safe, and packages are not signed.
+- Secret settings (`secret: true` or `type: password`) are never returned by the Admin API or MCP. The plugin itself still receives them.
+- `AGENTS.md` is written by the plugin author and may be read by AI agents. Review it for prompt injection before activating the plugin.
+- The Admin **Test** tab calls real external services. It is limited to `address` and `shipping` plugins.
+- `GET /api/v1/storefront/address/{zip}` is public and has **no rate limit**. Add one at your reverse proxy.
+
 ### Rules for Payment Plugin Authors (Webhooks)
 - **Always verify webhook signatures inside `handle_webhook`!** The Core passes raw `headers` and raw `body` bytes + your encrypted `config` (containing your webhook signing secret) to your Wasm plugin. Verify HMAC-SHA256 / Stripe-Signature / MercadoPago signature before returning `WebhookAction::MarkPaid`.
 - **Never trust unauthenticated webhooks in production:** OxidStore automatically disables the built-in `pix-mock` provider whenever `LOCO_ENV=production` (unless explicitly overridden with `ENABLE_MOCK_PAYMENTS=true` for staging).

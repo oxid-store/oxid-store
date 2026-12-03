@@ -95,6 +95,13 @@ cp target/wasm32-unknown-unknown/release/plugin_s3_storage.wasm plugin.wasm
 zip -j s3-storage.oxid manifest.json plugin.wasm
 ```
 
+## Settings, Secrets and Testing
+
+- `description` (optional, in `manifest.json`) is shown on the plugin page.
+- Fields with `"secret": true` or `"type": "password"` are never returned by the Admin API or MCP. They come back as `••••••••`; sending the mask keeps the saved value.
+- A plugin with an empty `required` field cannot be activated.
+- The Admin **Test** tab runs `address` and `shipping` plugins with the saved settings.
+
 ## 4. Installing via Admin
 
 1. Open **Admin → Plugins** (`/admin/plugins`).
@@ -102,3 +109,11 @@ zip -j s3-storage.oxid manifest.json plugin.wasm
    - Start a new plugin from [`oxid-store-plugin-template`](https://github.com/oxid-store/oxid-store-plugin-template).
 3. Fill in the generated configuration form from `config_schema`.
 4. Toggle the plugin active — it takes effect immediately without restarting the server.
+
+---
+
+## 5. Roadmap (not implemented yet)
+
+- **Categories:** a `category` manifest field to organize and filter plugins, including built-in providers.
+- **Versioning and rollback:** SemVer validation, minimum OxidStore version, version history and rollback for plugins.
+- **Theme versioning:** a `theme.json` manifest with version history and rollback for storefront themes.

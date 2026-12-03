@@ -34,6 +34,8 @@ pub struct PluginManifest {
     pub version: String,
     #[serde(default)]
     pub author: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     #[serde(rename = "type")]
     pub plugin_type: String,
     #[serde(default)]
@@ -49,6 +51,59 @@ pub struct ExtractedPluginPackage {
     pub manifest: PluginManifest,
     pub manifest_raw: Vec<u8>,
     pub wasm_bytes: Vec<u8>,
+}
+
+/// Valor devolvido pelo Admin no lugar de um segredo salvo. Recebê-lo de volta mantém o segredo.
+pub const SECRET_MASK: &str = "••••••••";
+
+impl ConfigField {
+    pub fn is_secret(&self) -> bool {
+        self.secret || matches!(self.field_type.as_str(), "password" | "secret")
+    }
+}
+
+impl PluginManifest {
+    /// Troca os segredos preenchidos pela máscara.
+    pub fn mask_secrets(&self, mut config: Value) -> Value {
+        if let Some(map) = config.as_object_mut() {
+            for field in self.config_schema.iter().filter(|f| f.is_secret()) {
+                if let Some(value) = map.get_mut(&field.key) {
+                    if !is_blank(value) {
+                        *value = Value::String(SECRET_MASK.to_string());
+                    }
+                }
+            }
+        }
+        config
+    }
+
+    /// Recoloca o segredo salvo onde o formulário devolveu a máscara.
+    pub fn restore_secrets(&self, mut incoming: Value, saved: &Value) -> Value {
+        if let Some(map) = incoming.as_object_mut() {
+            for field in self.config_schema.iter().filter(|f| f.is_secret()) {
+                if map.get(&field.key).and_then(Value::as_str) == Some(SECRET_MASK) {
+                    match saved.get(&field.key) {
+                        Some(old) => map.insert(field.key.clone(), old.clone()),
+                        None => map.remove(&field.key),
+                    };
+                }
+            }
+        }
+        incoming
+    }
+
+    /// Chaves obrigatórias sem valor.
+    pub fn missing_required(&self, config: &Value) -> Vec<String> {
+        self.config_schema
+            .iter()
+            .filter(|f| f.required && config.get(&f.key).map_or(true, is_blank))
+            .map(|f| f.key.clone())
+            .collect()
+    }
+}
+
+fn is_blank(value: &Value) -> bool {
+    value.is_null() || value.as_str().is_some_and(|s| s.trim().is_empty())
 }
 
 /// Funções que o `plugin.wasm` precisa exportar para cada tipo.
@@ -153,4 +208,39 @@ pub fn parse_plugin_zip(bytes: Vec<u8>) -> Result<ExtractedPluginPackage> {
         manifest_raw,
         wasm_bytes,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn manifest() -> PluginManifest {
+        serde_json::from_value(json!({
+            "slug": "x", "name": "X", "version": "1", "type": "payment",
+            "config_schema": [
+                { "key": "token", "label": "Token", "type": "password", "required": true },
+                { "key": "sandbox", "label": "Sandbox", "type": "boolean", "required": true }
+            ]
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn masks_and_restores_secrets() {
+        let saved = json!({ "token": "abc", "sandbox": false });
+        let masked = manifest().mask_secrets(saved.clone());
+        assert_eq!(masked["token"], SECRET_MASK);
+        assert_eq!(manifest().restore_secrets(masked, &saved), saved);
+        let changed = manifest().restore_secrets(json!({ "token": "new" }), &saved);
+        assert_eq!(changed["token"], "new");
+        let unset = manifest().restore_secrets(json!({ "token": SECRET_MASK }), &json!({}));
+        assert!(unset.get("token").is_none());
+    }
+
+    #[test]
+    fn reports_missing_required_fields() {
+        let missing = manifest().missing_required(&json!({ "token": " ", "sandbox": false }));
+        assert_eq!(missing, vec!["token".to_string()]);
+    }
 }

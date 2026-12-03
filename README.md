@@ -27,7 +27,7 @@
 | :--- | :--- |
 | **Single Binary + Embedded SPAs** | The Rust core serves the REST API (`/api/v1`), **Admin** (`/admin`), and **Storefront** (`/`) embedded via `rust-embed`. |
 | **AI-Native Administration (MCP)** | Built-in `POST /api/v1/mcp` (JSON-RPC 2.0) endpoint with scoped API tokens (`oxid_mcp_...`), 22 admin tools, and live documentation resources. |
-| **Sandboxed Wasm Plugins (`.oxid`)** | Extend payments, shipping, and media storage (S3/R2/MinIO) without recompiling the core — running inside an **Extism** sandbox with **AES-256-GCM** encrypted secrets. |
+| **Sandboxed Wasm Plugins (`.oxid`)** | Extend payments, shipping, address lookup, and media storage (S3/R2/MinIO) without recompiling the core — running inside an **Extism** sandbox with **AES-256-GCM** encrypted secrets. |
 | **ACID Checkout & Integer Cents** | Every monetary value is an integer `i64` (cents). Stock reservation uses `SELECT ... FOR UPDATE` with an automatic background reaper for expired orders. |
 | **Headless-First** | Use the included Vue 3 Storefront out of the box or build your own in Next.js, Nuxt, Astro, Mobile, or any stack via the public REST API. |
 | **Docker-First** | Zero host dependencies. Boot the full stack with `docker compose up` and update directly from GitHub Releases. |
@@ -102,7 +102,7 @@ Browse the full documentation portal on [**GitHub Pages (oxid-store.github.io/ox
 - [**Core Architecture**](./docs/ARCHITECTURE.md) — Data flow, single-binary embedding, ACID checkout, security, and Docker profiles.
 - [**Security & Hardening Guide**](./docs/SECURITY.md) — Storefront `.zip` upload safety, Extism Wasm sandbox limits, webhook verification, MCP scopes, and production checklist.
 - [**Storefront Guide (Headless API)**](./docs/STOREFRONT_GUIDE.md) — Public REST contracts, store settings, auth, carts, coupons, and checkout.
-- [**WebAssembly Plugins Guide (`.oxid`)**](./docs/PLUGINS_GUIDE.md) — How to build, compile, and package payment, shipping, and storage plugins.
+- [**WebAssembly Plugins Guide (`.oxid`)**](./docs/PLUGINS_GUIDE.md) — How to build, compile, and package payment, shipping, address, and storage plugins.
 - [**AI & MCP Administration Guide**](./docs/AI_MCP_GUIDE.md) — Client setup, scoped tokens, tools, and MCP resources.
 - [**Core Contributor Guide**](./docs/CONTRIBUTING_GUIDE.md) — Monorepo layout, Docker dev workflow, hot-reload, and engineering conventions.
 

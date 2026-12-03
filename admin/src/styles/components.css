@@ -75,6 +75,7 @@ body {
 }
 .btn:hover { border-color: var(--color-white); transform: translateY(-2px); }
 .btn:active { transform: translateY(1px); }
+.toggle:disabled { opacity: 0.4; cursor: not-allowed; }
 .btn:focus-visible, .field:focus-visible, .toggle:focus-visible { outline: 1px solid var(--color-primary); outline-offset: 3px; }
 .btn--primary { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); font-weight: 500; }
 .btn--primary:hover { border-color: var(--color-primary); filter: brightness(1.08); }

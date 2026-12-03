@@ -148,10 +148,26 @@ export interface PluginManifest {
   name: string
   version: string
   author: string
+  description?: string
   type: 'payment' | 'shipping' | 'storage' | 'address' | 'event_hook'
   agents_md?: string
   permissions: string[]
   config_schema: PluginConfigField[]
+}
+
+export interface PluginDetail extends PluginView {
+  wasm_size: number
+  sha256: string
+  required_exports: string[]
+  missing_exports: string[]
+}
+
+export interface PluginTestResult {
+  ok: boolean
+  function: string
+  duration_ms: number
+  output: unknown
+  error: string | null
 }
 
 export interface PluginInspection {
@@ -174,6 +190,8 @@ export interface PluginView {
   is_active: boolean
   manifest: PluginManifest
   config: Record<string, unknown>
+  missing_config: string[]
+  in_use: boolean
   created_at: string
   updated_at: string
 }

@@ -55,6 +55,9 @@ This guide documents every rule, endpoint contract, and best practice for buildi
   - Lists active payment methods (native `pix-mock` + active `payment` Wasm plugins).
 - `POST /api/v1/storefront/shipping/rates`
   - Body: `{ "origin_zip": "10001", "dest_zip": "94107", "items": [{ "sku": "...", "quantity": 1, "weight_grams": 300 }] }`.
+- `GET /api/v1/storefront/address/{zip}`
+  - Postal code lookup answered by the active `address` plugin. Returns `{ "zip", "street", "complement", "neighborhood", "city", "state" }`.
+  - `404` when not found or no `address` plugin is active; `400` for invalid characters or a failed lookup. Keep every field editable and fall back to manual input.
 - `POST /api/v1/storefront/checkout`
   - Body:
     ```json

@@ -44,7 +44,7 @@ claude mcp add --transport http oxidstore http://localhost:5150/api/v1/mcp \
 ## 3. Available MCP Tools
 
 - **Dashboard & Orders (`orders`):** `get_dashboard_stats`, `list_orders`, `get_order`, `update_order_status`
-- **Catalog, Media & Settings (`catalog`):** `list_products`, `get_product`, `create_product`, `update_product`, `add_variant`, `update_variant`, `list_collections`, `create_collection`, `list_media`, `attach_product_image`, `get_store_settings`, `update_store_settings`
+- **Catalog, Media & Settings (`catalog`):** `list_products`, `get_product`, `create_product`, `update_product`, `add_variant`, `update_variant`, `list_collections`, `create_collection`, `list_media`, `upload_media`, `attach_product_image`, `get_store_settings`, `update_store_settings`
 - **Customers (`customers`):** `list_customers`, `get_customer`
 - **Discounts (`discounts`):** `list_discounts`, `create_discount`
 - **Plugins (`plugins`):** `list_plugins`, `toggle_plugin`
@@ -53,7 +53,28 @@ claude mcp add --transport http oxidstore http://localhost:5150/api/v1/mcp \
 
 ---
 
-## 4. MCP Resources (Live Documentation)
+## 4. Uploading Images
+
+| Where the image is | How to send it |
+| :--- | :--- |
+| Public URL | `upload_media` with `source_url` (max 10 MB, public hosts only, redirects not followed) |
+| Generated in the conversation | `upload_media` with `data_base64` (max 5 MB) |
+| File on the agent's disk | `POST /api/v1/mcp/media`, multipart, same Bearer MCP token |
+
+```bash
+curl -X POST http://localhost:5150/api/v1/mcp/media \
+  -H "Authorization: Bearer $OXID_MCP_TOKEN" \
+  -F file=@photo.png \
+  -F product_id=PRODUCT_UUID \
+  -F position=0 \
+  -F variant_id=VARIANT_UUID
+```
+
+`product_id`, `position`, `variant_id` and `alt_text` are optional. Both paths require the `catalog` scope. The image format is detected from the file content.
+
+---
+
+## 5. MCP Resources (Live Documentation)
 
 AI clients can read up-to-date repository documentation directly via `resources/read`:
 

@@ -7,5 +7,6 @@ pub mod collections;
 pub mod customers;
 pub mod discounts;
 pub mod media;
+pub mod media_import;
 pub mod store_settings;
 pub mod updater;

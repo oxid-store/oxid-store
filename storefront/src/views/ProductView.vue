@@ -206,8 +206,31 @@ async function handleAddToCart() {
       <div class="lg:col-span-5 lg:sticky lg:top-28 bg-white rounded-3xl border border-stone-200 p-6 sm:p-8 space-y-6">
         <div class="space-y-2">
           <div class="flex flex-wrap items-center gap-2 text-xs font-mono uppercase tracking-wider text-stone-400">
-            <span v-if="product.brand">{{ product.brand }}</span>
-            <span v-if="product.brand && product.collections?.[0]">·</span>
+            <router-link
+              v-if="product.manufacturer"
+              :to="{ path: '/catalog', query: { manufacturer: product.manufacturer.slug } }"
+              class="inline-flex items-center gap-1.5 text-stone-600 hover:text-red-700 transition-colors"
+            >
+              <img
+                v-if="product.manufacturer.logo_url"
+                :src="resolveMediaUrl(product.manufacturer.logo_url)"
+                :alt="product.manufacturer.name"
+                class="w-4 h-4 object-contain rounded-sm"
+              />
+              <span>{{ product.manufacturer.name }}</span>
+            </router-link>
+            <span v-else-if="product.brand">{{ product.brand }}</span>
+            <a
+              v-if="product.manufacturer?.website"
+              :href="product.manufacturer.website"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-stone-400 hover:text-stone-700 transition-colors"
+              title="Site do fabricante"
+            >
+              ↗
+            </a>
+            <span v-if="(product.manufacturer || product.brand) && product.collections?.[0]">·</span>
             <router-link
               v-if="product.collections?.[0]"
               :to="`/c/${product.collections[0].slug}`"
@@ -262,7 +285,9 @@ async function handleAddToCart() {
         <div v-if="product.variants.length > 0" class="space-y-2.5">
           <div class="flex items-center justify-between text-xs font-mono">
             <span class="uppercase tracking-wider text-stone-500">Opção</span>
-            <span v-if="selectedVariant" class="text-stone-400">SKU: {{ selectedVariant.sku }}</span>
+            <span v-if="selectedVariant" class="text-stone-400">
+              SKU: {{ selectedVariant.sku }}<template v-if="selectedVariant.gtin"> · EAN: {{ selectedVariant.gtin }}</template>
+            </span>
           </div>
           <div class="flex flex-wrap gap-2">
             <button

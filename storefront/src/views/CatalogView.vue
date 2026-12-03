@@ -2,7 +2,13 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ProductCard from '../components/ProductCard.vue'
-import { cheapestVariant, collections, listProducts, type ProductDetail } from '../lib/api'
+import {
+  cheapestVariant,
+  collections,
+  listProducts,
+  manufacturers,
+  type ProductDetail,
+} from '../lib/api'
 
 const route = useRoute()
 const router = useRouter()
@@ -20,8 +26,16 @@ const activeSlug = computed(() =>
   typeof route.params.slug === 'string' ? route.params.slug : '',
 )
 
+const activeManufacturerSlug = computed(() =>
+  typeof route.query.manufacturer === 'string' ? route.query.manufacturer : '',
+)
+
 const activeCollection = computed(
   () => collections.value.find((c) => c.slug === activeSlug.value) ?? null,
+)
+
+const activeManufacturer = computed(
+  () => manufacturers.value.find((m) => m.slug === activeManufacturerSlug.value) ?? null,
 )
 
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / perPage)))
@@ -47,6 +61,7 @@ async function fetchCatalog() {
     const res = await listProducts({
       search: q || undefined,
       collection: activeSlug.value || undefined,
+      manufacturer: activeManufacturerSlug.value || undefined,
       page: page.value,
       perPage,
     })
@@ -60,7 +75,7 @@ async function fetchCatalog() {
 }
 
 watch(
-  () => [route.params.slug, route.query.q],
+  () => [route.params.slug, route.query.q, route.query.manufacturer],
   () => {
     page.value = 1
     fetchCatalog()
@@ -72,9 +87,23 @@ watch(page, fetchCatalog)
 
 function applySearch() {
   const q = searchInput.value.trim()
+  const query: Record<string, string> = {}
+  if (q) query.q = q
+  if (activeManufacturerSlug.value) query.manufacturer = activeManufacturerSlug.value
   router.push({
     path: activeSlug.value ? `/c/${activeSlug.value}` : '/catalog',
-    query: q ? { q } : {},
+    query,
+  })
+}
+
+function selectManufacturer(event: Event) {
+  const slug = (event.target as HTMLSelectElement).value
+  const query: Record<string, string> = {}
+  if (typeof route.query.q === 'string' && route.query.q.trim()) query.q = route.query.q.trim()
+  if (slug) query.manufacturer = slug
+  router.push({
+    path: activeSlug.value ? `/c/${activeSlug.value}` : '/catalog',
+    query,
   })
 }
 
@@ -114,6 +143,9 @@ function clearFilters() {
         </div>
         <p v-if="activeCollection?.description" class="text-sm text-stone-500 max-w-xl">
           {{ activeCollection.description }}
+        </p>
+        <p v-else-if="activeManufacturer" class="text-sm text-stone-500">
+          Fabricante: <strong class="text-stone-900">{{ activeManufacturer.name }}</strong>
         </p>
         <p v-else-if="route.query.q" class="text-sm text-stone-500">
           Resultados para <strong class="text-stone-900">"{{ route.query.q }}"</strong>
@@ -165,16 +197,29 @@ function clearFilters() {
         </router-link>
       </div>
 
-      <select
-        v-model="sortBy"
-        aria-label="Ordenar produtos"
-        class="rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-xs font-medium text-stone-700 focus:outline-none focus:ring-2 focus:ring-stone-900 cursor-pointer"
-      >
-        <option value="featured">Destaques</option>
-        <option value="price-asc">Menor preço</option>
-        <option value="price-desc">Maior preço</option>
-        <option value="title">Nome (A–Z)</option>
-      </select>
+      <div class="flex flex-wrap items-center gap-2">
+        <select
+          v-if="manufacturers.length > 0"
+          :value="activeManufacturerSlug"
+          aria-label="Filtrar por fabricante"
+          class="rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-xs font-medium text-stone-700 focus:outline-none focus:ring-2 focus:ring-stone-900 cursor-pointer"
+          @change="selectManufacturer"
+        >
+          <option value="">Todos os fabricantes</option>
+          <option v-for="m in manufacturers" :key="m.id" :value="m.slug">{{ m.name }}</option>
+        </select>
+
+        <select
+          v-model="sortBy"
+          aria-label="Ordenar produtos"
+          class="rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-xs font-medium text-stone-700 focus:outline-none focus:ring-2 focus:ring-stone-900 cursor-pointer"
+        >
+          <option value="featured">Destaques</option>
+          <option value="price-asc">Menor preço</option>
+          <option value="price-desc">Maior preço</option>
+          <option value="title">Nome (A–Z)</option>
+        </select>
+      </div>
     </div>
 
     <div v-if="error" class="rounded-2xl bg-red-50 border border-red-200 text-red-700 px-5 py-4 text-sm">

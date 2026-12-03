@@ -11,6 +11,14 @@ export interface CollectionDto {
   position: number
 }
 
+export interface ManufacturerDto {
+  id: string
+  name: string
+  slug: string
+  logo_url: string | null
+  website: string | null
+}
+
 export interface VariantDto {
   id: string
   product_id: string
@@ -18,6 +26,7 @@ export interface VariantDto {
   title: string
   price_cents: number
   compare_at_price_cents?: number | null
+  gtin?: string | null
   stock_quantity: number
   reserved_quantity: number
   available_stock: number
@@ -39,6 +48,8 @@ export interface ProductDetail {
   slug: string
   description: string | null
   brand?: string | null
+  manufacturer_id?: string | null
+  manufacturer?: ManufacturerDto | null
   status: string
   metadata: Record<string, unknown>
   collections?: CollectionDto[]
@@ -84,6 +95,8 @@ export interface PublicUser {
   id: string
   email: string
   name: string
+  document?: string | null
+  phone?: string | null
   role: string
 }
 
@@ -199,6 +212,7 @@ export const cart = ref<CartView | null>(null)
 export const customer = ref<PublicUser | null>(null)
 export const storeSettings = ref<StoreSettings | null>(null)
 export const collections = ref<CollectionDto[]>([])
+export const manufacturers = ref<ManufacturerDto[]>([])
 
 export function formatCents(cents: number): string {
   const locale = storeSettings.value?.default_locale || 'pt-BR'
@@ -272,12 +286,14 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
 export function listProducts(params: {
   search?: string
   collection?: string
+  manufacturer?: string
   page?: number
   perPage?: number
 } = {}): Promise<Paginated<ProductDetail>> {
   const qs = new URLSearchParams()
   if (params.search?.trim()) qs.set('search', params.search.trim())
   if (params.collection?.trim()) qs.set('collection', params.collection.trim())
+  if (params.manufacturer?.trim()) qs.set('manufacturer', params.manufacturer.trim())
   qs.set('page', String(params.page ?? 1))
   qs.set('per_page', String(params.perPage ?? 24))
   return api<Paginated<ProductDetail>>(`/api/v1/storefront/products?${qs}`)
@@ -300,6 +316,21 @@ export function loadCollections(force = false): Promise<CollectionDto[]> {
       return collections.value
     })
   return collectionsPromise
+}
+
+let manufacturersPromise: Promise<ManufacturerDto[]> | null = null
+export function loadManufacturers(force = false): Promise<ManufacturerDto[]> {
+  if (!force && manufacturersPromise) return manufacturersPromise
+  manufacturersPromise = api<ManufacturerDto[]>('/api/v1/storefront/manufacturers')
+    .then((list) => {
+      manufacturers.value = list
+      return list
+    })
+    .catch(() => {
+      manufacturersPromise = null
+      return manufacturers.value
+    })
+  return manufacturersPromise
 }
 
 let settingsPromise: Promise<void> | null = null
@@ -452,10 +483,10 @@ export function logoutCustomer() {
 
 const ACCOUNT = '/api/v1/storefront/account'
 
-export async function updateProfile(name: string) {
+export async function updateProfile(input: { name: string; document?: string; phone?: string }) {
   customer.value = await api<PublicUser>(`${ACCOUNT}/profile`, {
     method: 'PATCH',
-    body: JSON.stringify({ name }),
+    body: JSON.stringify(input),
   })
 }
 
@@ -523,7 +554,7 @@ export function simulatePixPayment(externalId: string) {
 }
 
 export async function initStorefront() {
-  await Promise.all([loadSettings(), loadCollections(), refreshCustomer()])
+  await Promise.all([loadSettings(), loadCollections(), loadManufacturers(), refreshCustomer()])
   const savedCartId = localStorage.getItem(CART_ID_KEY)
   if (savedCartId) {
     await ensureCart().catch(() => {})

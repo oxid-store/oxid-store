@@ -3,15 +3,16 @@ use std::collections::HashMap;
 use chrono::{Duration, Utc};
 use loco_rs::prelude::*;
 use sea_orm::{
-    ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set,
-    TransactionTrait,
+    sea_query::{Expr, Func},
+    ColumnTrait, Condition, EntityTrait, Order, PaginatorTrait, QueryFilter, QueryOrder,
+    QuerySelect, Set, TransactionTrait,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::{
-    models::{cart_items, carts, discounts as discounts_model, order_items, orders, product_variants, products},
+    models::{cart_items, carts, discounts as discounts_model, order_items, orders, product_variants, products, users},
     plugins::{self, traits::OrderPaymentContext},
     services::discounts,
 };
@@ -37,11 +38,17 @@ pub struct CheckoutInput {
     pub customer_email: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 pub struct ListOrdersFilter {
     pub status: Option<String>,
     pub page: Option<u64>,
     pub per_page: Option<u64>,
+    /// Busca por número do pedido, e-mail ou nome do cliente.
+    pub search: Option<String>,
+    /// Coluna de ordenação: created_at (padrão), order_number, total_cents, status.
+    pub sort: Option<String>,
+    /// `asc` ou `desc` (padrão `desc`).
+    pub order: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -54,6 +61,8 @@ pub struct OrderDetail {
     pub id: Uuid,
     pub order_number: String,
     pub customer_id: Option<Uuid>,
+    pub customer_name: Option<String>,
+    pub customer_email: Option<String>,
     pub status: String,
     pub subtotal_cents: i64,
     pub shipping_cents: i64,
@@ -115,12 +124,30 @@ async fn hydrate_orders(
         items_by_order.entry(item.order_id).or_default().push(item);
     }
 
+    let customer_ids: Vec<Uuid> = rows.iter().filter_map(|o| o.customer_id).collect();
+    let mut customers_by_id: HashMap<Uuid, (String, String)> = HashMap::new();
+    if !customer_ids.is_empty() {
+        for u in users::Entity::find()
+            .filter(users::Column::Id.is_in(customer_ids))
+            .all(db)
+            .await?
+        {
+            customers_by_id.insert(u.id, (u.name, u.email));
+        }
+    }
+
     Ok(rows
         .into_iter()
         .map(|o| OrderDetail {
             items: items_by_order.remove(&o.id).unwrap_or_default(),
             id: o.id,
             order_number: o.order_number,
+            customer_name: o
+                .customer_id
+                .and_then(|cid| customers_by_id.get(&cid).map(|c| c.0.clone())),
+            customer_email: o
+                .customer_id
+                .and_then(|cid| customers_by_id.get(&cid).map(|c| c.1.clone())),
             customer_id: o.customer_id,
             status: o.status,
             subtotal_cents: o.subtotal_cents,
@@ -500,7 +527,51 @@ pub async fn list_orders(
     let page = filter.page.unwrap_or(1).max(1);
     let per_page = filter.per_page.unwrap_or(20).clamp(1, 100);
 
-    let mut query = orders::Entity::find().order_by_desc(orders::Column::CreatedAt);
+    let mut query = orders::Entity::find();
+
+    if let Some(term) = filter.search.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+        use sea_orm::ExprTrait;
+        let escaped = term
+            .to_lowercase()
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_");
+        let pattern = format!("%{escaped}%");
+        let matching_users: Vec<Uuid> = users::Entity::find()
+            .filter(
+                Condition::any()
+                    .add(Expr::expr(Func::lower(Expr::col(users::Column::Email))).like(pattern.clone()))
+                    .add(Expr::expr(Func::lower(Expr::col(users::Column::Name))).like(pattern.clone())),
+            )
+            .limit(500)
+            .all(&ctx.db)
+            .await?
+            .into_iter()
+            .map(|u| u.id)
+            .collect();
+        let mut cond = Condition::any().add(
+            Expr::expr(Func::lower(Expr::col(orders::Column::OrderNumber))).like(pattern),
+        );
+        if !matching_users.is_empty() {
+            cond = cond.add(orders::Column::CustomerId.is_in(matching_users));
+        }
+        query = query.filter(cond);
+    }
+
+    let direction = match filter.order.as_deref() {
+        Some("asc") => Order::Asc,
+        _ => Order::Desc,
+    };
+    query = match filter.sort.as_deref() {
+        Some("order_number") => query.order_by(orders::Column::OrderNumber, direction),
+        Some("total_cents") => query
+            .order_by(orders::Column::TotalCents, direction)
+            .order_by_desc(orders::Column::CreatedAt),
+        Some("status") => query
+            .order_by(orders::Column::Status, direction)
+            .order_by_desc(orders::Column::CreatedAt),
+        _ => query.order_by(orders::Column::CreatedAt, direction),
+    };
 
     if let Some(cid) = customer_id {
         query = query.filter(orders::Column::CustomerId.eq(cid));
@@ -524,6 +595,22 @@ pub async fn list_orders(
         per_page,
         total,
     })
+}
+
+/// Contagem de pedidos por status (para as abas do painel). Inclui a chave `all`.
+pub async fn order_status_counts(ctx: &AppContext) -> Result<HashMap<String, u64>> {
+    let mut counts = HashMap::new();
+    let mut all = 0u64;
+    for status in ALLOWED_ADMIN_STATUSES {
+        let n = orders::Entity::find()
+            .filter(orders::Column::Status.eq(status))
+            .count(&ctx.db)
+            .await?;
+        all += n;
+        counts.insert(status.to_string(), n);
+    }
+    counts.insert("all".to_string(), all);
+    Ok(counts)
 }
 
 pub async fn get_order_by_id(ctx: &AppContext, order_id: Uuid) -> Result<OrderDetail> {

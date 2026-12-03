@@ -21,6 +21,20 @@ pub struct CreateDiscountInput {
     pub is_active: Option<bool>,
 }
 
+/// Atualização completa (PUT): `max_uses`, `starts_at` e `ends_at` nulos limpam o campo.
+#[derive(Clone, Debug, Deserialize)]
+pub struct UpdateDiscountInput {
+    pub code: String,
+    pub name: String,
+    pub discount_type: String,
+    pub value: i64,
+    pub min_order_cents: Option<i64>,
+    pub max_uses: Option<i32>,
+    pub starts_at: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub ends_at: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub is_active: Option<bool>,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 pub struct ToggleDiscountInput {
     pub is_active: bool,
@@ -148,6 +162,65 @@ pub async fn create_discount(
     .await?;
 
     Ok(created)
+}
+
+pub async fn update_discount(
+    ctx: &AppContext,
+    id: Uuid,
+    input: UpdateDiscountInput,
+) -> Result<discounts::Model> {
+    let existing = discounts::Entity::find_by_id(id)
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::NotFound)?;
+
+    let code = normalize_code(&input.code);
+    let name = input.name.trim().to_string();
+    if code.is_empty() || name.is_empty() {
+        return Err(Error::BadRequest("code and name are required".to_string()));
+    }
+    if !ALLOWED_TYPES.contains(&input.discount_type.as_str()) {
+        return Err(Error::BadRequest(
+            "invalid discount_type. Allowed: percentage, fixed_amount, free_shipping".to_string(),
+        ));
+    }
+    if input.discount_type == "percentage" && !(1..=100).contains(&input.value) {
+        return Err(Error::BadRequest(
+            "percentage value must be between 1 and 100".to_string(),
+        ));
+    }
+    if input.discount_type == "fixed_amount" && input.value <= 0 {
+        return Err(Error::BadRequest(
+            "fixed_amount value (in cents) must be greater than zero".to_string(),
+        ));
+    }
+    if let (Some(starts), Some(ends)) = (input.starts_at, input.ends_at) {
+        if ends < starts {
+            return Err(Error::BadRequest(
+                "ends_at must be after starts_at".to_string(),
+            ));
+        }
+    }
+    if let Some(other) = find_by_code(ctx, &code).await? {
+        if other.id != id {
+            return Err(Error::BadRequest(format!("coupon code '{code}' already exists")));
+        }
+    }
+
+    let is_active = input.is_active.unwrap_or(existing.is_active);
+    let mut active: discounts::ActiveModel = existing.into();
+    active.code = Set(code);
+    active.name = Set(name);
+    active.discount_type = Set(input.discount_type);
+    active.value = Set(input.value);
+    active.min_order_cents = Set(input.min_order_cents.unwrap_or(0).max(0));
+    active.max_uses = Set(input.max_uses);
+    active.starts_at = Set(input.starts_at);
+    active.ends_at = Set(input.ends_at);
+    active.is_active = Set(is_active);
+    active.updated_at = Set(Utc::now().fixed_offset());
+    let updated = active.update(&ctx.db).await?;
+    Ok(updated)
 }
 
 pub async fn toggle_discount(

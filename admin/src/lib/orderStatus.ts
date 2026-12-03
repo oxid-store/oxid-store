@@ -1,0 +1,36 @@
+import type { OrderDetail } from './api'
+import { statusLabel, t } from './i18n'
+
+export const ORDER_STATUSES = ['pending_payment', 'paid', 'processing', 'shipped', 'delivered', 'canceled'] as const
+
+/** Order returned by the admin API (customer fields were added by the core). */
+export type AdminOrder = OrderDetail & {
+  customer_name?: string | null
+  customer_email?: string | null
+}
+
+export type SortOrder = 'asc' | 'desc'
+
+/**
+ * Ask for confirmation when the change cancels the order or moves it
+ * backwards in the fulfilment flow. Returns true when it is OK to proceed.
+ */
+export function confirmStatusChange(from: string, to: string): boolean {
+  if (from === to) return false
+  const params = { from: statusLabel(from), to: statusLabel(to) }
+  if (to === 'canceled') return window.confirm(t('orders.confirmCancel', params))
+  const a = ORDER_STATUSES.indexOf(from as (typeof ORDER_STATUSES)[number])
+  const b = ORDER_STATUSES.indexOf(to as (typeof ORDER_STATUSES)[number])
+  if (a >= 0 && b >= 0 && b < a && from !== 'canceled') return window.confirm(t('orders.confirmBackward', params))
+  if (from === 'canceled') return window.confirm(t('orders.confirmReopen', params))
+  return true
+}
+
+export function orderCustomer(order: AdminOrder): { name: string; email: string } {
+  const addr = (order.shipping_address || {}) as Record<string, unknown>
+  const pick = (v: unknown) => (typeof v === 'string' ? v : '')
+  return {
+    name: order.customer_name || pick(addr.name) || pick(addr.full_name) || '',
+    email: order.customer_email || pick(addr.email) || '',
+  }
+}

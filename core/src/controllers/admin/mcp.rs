@@ -1,5 +1,5 @@
 use axum::{
-    extract::Path,
+    extract::{DefaultBodyLimit, Multipart, Path},
     http::{header::AUTHORIZATION, HeaderMap, StatusCode},
     response::IntoResponse,
 };
@@ -22,6 +22,7 @@ use crate::{
         customers::{self, ListCustomersFilter},
         discounts::{self, CreateDiscountInput},
         media::{self, ListMediaFilter},
+        media_import::{self, ImportTarget, UploadMediaArgs},
         store_settings::{self, UpdateStoreSettingsInput},
     },
 };
@@ -229,6 +230,23 @@ fn all_tools() -> Vec<(String, Value)> {
             }),
         ),
         tool_def(
+            "upload_media",
+            "catalog",
+            "Uploads an image to the Media Library and optionally attaches it to a product and variant. Send exactly one of 'source_url' (public http/https image, max 10 MB, no redirects) or 'data_base64' (max 5 MB). For files on your own disk do not base64 them: POST multipart/form-data to /api/v1/mcp/media with the same Bearer MCP token (fields: file, alt_text, product_id, position, variant_id).",
+            json!({
+                "type": "object",
+                "properties": {
+                    "source_url": { "type": "string", "format": "uri", "description": "Public image URL to download" },
+                    "data_base64": { "type": "string", "description": "Image bytes as base64 or data URL" },
+                    "filename": { "type": "string", "description": "Name shown in the Media Library; the extension follows the real image format" },
+                    "alt_text": { "type": "string" },
+                    "product_id": { "type": "string", "format": "uuid", "description": "Attach to this product's gallery" },
+                    "position": { "type": "integer", "default": 0, "description": "Gallery order (0 = cover)" },
+                    "variant_id": { "type": "string", "format": "uuid", "description": "Also use as this variant's image (requires product_id)" }
+                }
+            }),
+        ),
+        tool_def(
             "attach_product_image",
             "catalog",
             "Attaches an existing Media Library asset (using media_id from list_media) to a product.",
@@ -386,6 +404,7 @@ fn required_scope_for_tool(name: &str) -> Option<&'static str> {
         | "list_collections"
         | "create_collection"
         | "list_media"
+        | "upload_media"
         | "attach_product_image"
         | "get_store_settings"
         | "update_store_settings" => Some("catalog"),
@@ -476,6 +495,11 @@ async fn execute_tool(ctx: &AppContext, name: &str, args: Value) -> Result<Value
                 .map_err(|e| Error::BadRequest(format!("invalid args: {e}")))?;
             Ok(serde_json::to_value(media::list_media(ctx, filter).await?)?)
         }
+        "upload_media" => {
+            let input: UploadMediaArgs = serde_json::from_value(args)
+                .map_err(|e| Error::BadRequest(format!("invalid args: {e}")))?;
+            media_import::upload_from_args(ctx, input).await
+        }
         "attach_product_image" => {
             let product_id: Uuid = serde_json::from_value(args["product_id"].clone())
                 .map_err(|_| Error::BadRequest("valid UUID 'product_id' is required".to_string()))?;
@@ -562,22 +586,82 @@ async fn execute_tool(ctx: &AppContext, name: &str, args: Value) -> Result<Value
     }
 }
 
+/// JSON-RPC body limit: a 5 MB image grows by a third as base64.
+const MCP_BODY_LIMIT: usize = 8 * 1024 * 1024;
+/// Multipart body limit: the largest image plus the form fields.
+const MCP_UPLOAD_LIMIT: usize = media_import::MAX_IMAGE_BYTES + 64 * 1024;
+
+fn bearer_token(headers: &HeaderMap) -> Result<&str> {
+    headers
+        .get(AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .ok_or_else(|| Error::Unauthorized("missing Authorization Bearer MCP token".to_string()))?
+        .strip_prefix("Bearer ")
+        .ok_or_else(|| Error::Unauthorized("expected Bearer token".to_string()))
+}
+
+/// Upload de arquivo local por agentes de IA: `POST /api/v1/mcp/media` (multipart/form-data).
+/// O token é validado antes de o corpo ser lido.
+async fn mcp_upload_media(
+    State(ctx): State<AppContext>,
+    headers: HeaderMap,
+    mut multipart: Multipart,
+) -> Result<Response> {
+    let token = api_tokens::verify_mcp_token(&ctx, bearer_token(&headers)?).await?;
+    if !token.scopes.iter().any(|s| s == "catalog") {
+        return Err(Error::Unauthorized(
+            "token does not have required scope 'catalog'".to_string(),
+        ));
+    }
+
+    let invalid = |e: axum::extract::multipart::MultipartError| {
+        Error::BadRequest(format!("invalid multipart payload: {e}"))
+    };
+    let mut file: Option<(Option<String>, Vec<u8>)> = None;
+    let mut fields = serde_json::Map::new();
+
+    while let Some(field) = multipart.next_field().await.map_err(invalid)? {
+        let Some(name) = field.name().map(ToString::to_string) else {
+            continue;
+        };
+        match name.as_str() {
+            "file" => {
+                let file_name = field.file_name().map(ToString::to_string);
+                file = Some((file_name, field.bytes().await.map_err(invalid)?.to_vec()));
+            }
+            "alt_text" | "product_id" | "variant_id" => {
+                let text = field.text().await.map_err(invalid)?;
+                if !text.trim().is_empty() {
+                    fields.insert(name, Value::String(text.trim().to_string()));
+                }
+            }
+            "position" => {
+                let text = field.text().await.map_err(invalid)?;
+                let position: i32 = text
+                    .trim()
+                    .parse()
+                    .map_err(|_| Error::BadRequest("'position' must be an integer".to_string()))?;
+                fields.insert(name, json!(position));
+            }
+            _ => {}
+        }
+    }
+
+    let (file_name, bytes) =
+        file.ok_or_else(|| Error::BadRequest("multipart field 'file' is required".to_string()))?;
+    let target: ImportTarget = serde_json::from_value(Value::Object(fields))
+        .map_err(|e| Error::BadRequest(format!("invalid fields: {e}")))?;
+
+    format::json(media_import::import_bytes(&ctx, file_name.as_deref(), bytes, target).await?)
+}
+
 /// Endpoint MCP Streamable HTTP (JSON-RPC 2.0): `POST /api/v1/mcp`
 async fn mcp_endpoint(
     State(ctx): State<AppContext>,
     headers: HeaderMap,
     Json(req): Json<JsonRpcRequest>,
 ) -> Result<Response> {
-    let auth_header = headers
-        .get(AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .ok_or_else(|| Error::Unauthorized("missing Authorization Bearer MCP token".to_string()))?;
-
-    let raw_token = auth_header
-        .strip_prefix("Bearer ")
-        .ok_or_else(|| Error::Unauthorized("expected Bearer token".to_string()))?;
-
-    let token_meta = api_tokens::verify_mcp_token(&ctx, raw_token).await?;
+    let token_meta = api_tokens::verify_mcp_token(&ctx, bearer_token(&headers)?).await?;
 
     match req.method.as_str() {
         "initialize" => Ok(ok_rpc(
@@ -736,7 +820,14 @@ async fn revoke_token(
 
 pub fn routes() -> Routes {
     Routes::new()
-        .add("/api/v1/mcp", post(mcp_endpoint))
+        .add(
+            "/api/v1/mcp",
+            post(mcp_endpoint).layer(DefaultBodyLimit::max(MCP_BODY_LIMIT)),
+        )
+        .add(
+            "/api/v1/mcp/media",
+            post(mcp_upload_media).layer(DefaultBodyLimit::max(MCP_UPLOAD_LIMIT)),
+        )
         .add("/api/v1/admin/ai/tokens", get(list_tokens))
         .add("/api/v1/admin/ai/tokens", post(create_token))
         .add("/api/v1/admin/ai/tokens/{id}", delete(revoke_token))

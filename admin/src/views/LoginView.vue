@@ -3,15 +3,17 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { apiRequest, setToken, type AuthResponse } from '../lib/api'
 import { AVAILABLE_LOCALES, currentLocale, setLocale, t } from '../lib/i18n'
+import { useFeedback } from '../composables/useFeedback'
+import FeedbackBar from '../components/FeedbackBar.vue'
 
 const router = useRouter()
 const email = ref('')
 const password = ref('')
-const error = ref('')
+const { error, showError, clear } = useFeedback()
 const loading = ref(false)
 
 async function submit() {
-  error.value = ''
+  clear()
   loading.value = true
   try {
     const res = await apiRequest<AuthResponse>('/api/v1/admin/auth/login', {
@@ -21,7 +23,7 @@ async function submit() {
     setToken(res.token)
     router.push('/')
   } catch (err) {
-    error.value = err instanceof Error ? err.message : t('login.invalid')
+    showError(err instanceof Error ? err : t('login.invalid'))
   } finally {
     loading.value = false
   }
@@ -41,6 +43,9 @@ async function submit() {
             class="tag"
             :class="{ 'tag--primary': currentLocale === loc.code }"
             style="cursor: pointer; background: transparent"
+            :aria-pressed="currentLocale === loc.code"
+            :aria-label="loc.label"
+            :lang="loc.code"
             @click="setLocale(loc.code)"
           >
             {{ loc.short }}
@@ -69,8 +74,10 @@ async function submit() {
             type="email"
             required
             placeholder="admin@oxidstore.local"
+            autocomplete="username"
             class="field"
             :class="{ 'field--error': Boolean(error) }"
+            :aria-invalid="Boolean(error)"
           />
         </div>
 
@@ -82,22 +89,21 @@ async function submit() {
             type="password"
             required
             placeholder="••••••••"
+            autocomplete="current-password"
             class="field"
             :class="{ 'field--error': Boolean(error) }"
+            :aria-invalid="Boolean(error)"
           />
         </div>
 
-        <div v-if="error" class="toast">
-          <span class="toast__key">{{ t('common.error') }}</span>
-          <span>{{ error }}</span>
-        </div>
+        <FeedbackBar :error="error" />
 
         <button type="submit" :disabled="loading" class="btn btn--primary" style="width: 100%; margin-top: 6px">
           {{ loading ? t('login.submitting') : t('login.submit') }}
         </button>
       </form>
 
-      <div class="cross" style="margin-top: 28px">+ + + + + +</div>
+      <div class="cross" style="margin-top: 28px" aria-hidden="true">+ + + + + +</div>
     </section>
   </div>
 </template>

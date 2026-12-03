@@ -2,12 +2,14 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { apiRequest, type ApiTokenView, type CreatedApiToken } from '../lib/api'
 import { formatDateTime, t } from '../lib/i18n'
+import { useFeedback } from '../composables/useFeedback'
+import FeedbackBar from '../components/FeedbackBar.vue'
 
 const ALL_SCOPES = ['catalog', 'orders', 'customers', 'discounts', 'plugins'] as const
 
 const tokens = ref<ApiTokenView[]>([])
 const loading = ref(true)
-const error = ref('')
+const { error, feedback, showError, showSuccess, clear } = useFeedback()
 const newlyCreated = ref<CreatedApiToken | null>(null)
 const activeClient = ref<'claude' | 'antigravity' | 'opencode'>('claude')
 const copiedKey = ref('')
@@ -18,7 +20,7 @@ const form = reactive({
 })
 
 const mcpEndpoint = computed(() => `${window.location.origin}/api/v1/mcp`)
-const displayToken = computed(() => newlyCreated.value?.token || 'SEU_TOKEN_OXID_MCP')
+const displayToken = computed(() => newlyCreated.value?.token || 'YOUR_OXID_MCP_TOKEN')
 
 const snippetText = computed(() => {
   if (activeClient.value === 'claude') {
@@ -60,18 +62,18 @@ async function copyText(text: string, key: string) {
 
 async function loadTokens() {
   loading.value = true
-  error.value = ''
+  clear()
   try {
     tokens.value = await apiRequest<ApiTokenView[]>('/api/v1/admin/ai/tokens')
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    showError(err)
   } finally {
     loading.value = false
   }
 }
 
 async function createToken() {
-  error.value = ''
+  clear()
   try {
     const res = await apiRequest<CreatedApiToken>('/api/v1/admin/ai/tokens', {
       method: 'POST',
@@ -83,18 +85,21 @@ async function createToken() {
     newlyCreated.value = res
     form.name = ''
     await loadTokens()
+    showSuccess(t('ai.created', { name: res.meta.name }))
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    showError(err)
   }
 }
 
 async function revokeToken(tok: ApiTokenView) {
-  if (!confirm(`Revogar o token "${tok.name}"? Agentes usando esta chave perderão acesso imediatamente.`)) return
+  if (!confirm(t('ai.confirmRevoke', { name: tok.name }))) return
+  clear()
   try {
     await apiRequest(`/api/v1/admin/ai/tokens/${tok.id}`, { method: 'DELETE' })
     await loadTokens()
+    showSuccess(t('ai.revoked', { name: tok.name }))
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    showError(err)
   }
 }
 
@@ -105,16 +110,13 @@ onMounted(loadTokens)
   <div class="ob-page enter">
     <header class="ob-header">
       <div>
-        <div class="label" style="margin-bottom: 8px">09 / AI-NATIVE · MODEL CONTEXT PROTOCOL</div>
-        <h1 class="display display--md">IA &amp; MCP</h1>
+        <div class="label" style="margin-bottom: 8px">{{ t('ai.eyebrow') }}</div>
+        <h1 class="display display--md">{{ t('nav.ai') }}</h1>
       </div>
-      <span class="status status--on">MCP SERVER ATIVO</span>
+      <span class="status status--on">{{ t('ai.serverOn') }}</span>
     </header>
 
-    <div v-if="error" class="toast">
-      <span class="toast__key">{{ t('common.error') }}</span>
-      <span>{{ error }}</span>
-    </div>
+    <FeedbackBar :error="error" :feedback="feedback" />
 
     <!-- Token recém-gerado (exibido 1 única vez) -->
     <section
@@ -123,9 +125,9 @@ onMounted(loadTokens)
       style="border-color: var(--color-primary); display: grid; gap: 14px"
     >
       <div class="card__head" style="margin-bottom: 0">
-        <span style="color: var(--color-primary)">TOKEN CRIADO · COPIE AGORA (EXIBIDO APENAS UMA VEZ)</span>
+        <span style="color: var(--color-primary)">{{ t('ai.createdTitle') }}</span>
         <button type="button" class="btn btn--primary btn--sm" @click="copyText(newlyCreated.token, 'token')">
-          {{ copiedKey === 'token' ? t('common.copied') : 'Copiar Token' }}
+          {{ copiedKey === 'token' ? t('common.copied') : t('ai.copyToken') }}
         </button>
       </div>
       <pre
@@ -145,15 +147,15 @@ onMounted(loadTokens)
     <div class="bento">
       <!-- Gerar novo token -->
       <section class="card col-5" style="display: grid; gap: 16px">
-        <div class="card__head" style="margin-bottom: 0"><span>NOVO TOKEN DE AGENTE IA</span><span>01</span></div>
+        <div class="card__head" style="margin-bottom: 0"><span>{{ t('ai.newCard') }}</span></div>
         <form style="display: grid; gap: 16px" @submit.prevent="createToken">
           <div class="field-wrap">
-            <label class="label">Nome do agente / máquina</label>
-            <input v-model="form.name" required placeholder="Ex.: Claude Code - Workstation" class="field" />
+            <label class="label" for="ai-name">{{ t('ai.agentName') }}</label>
+            <input id="ai-name" v-model="form.name" required :placeholder="t('ai.agentNamePh')" class="field" />
           </div>
 
-          <div class="field-wrap">
-            <label class="label">Escopos permitidos</label>
+          <div class="field-wrap" role="group" aria-labelledby="ai-scopes-label">
+            <span id="ai-scopes-label" class="label">{{ t('ai.scopes') }}</span>
             <div class="ob-row" style="gap: 8px">
               <button
                 v-for="s in ALL_SCOPES"
@@ -162,6 +164,7 @@ onMounted(loadTokens)
                 class="tag"
                 :class="{ 'tag--primary': form.scopes.includes(s) }"
                 style="cursor: pointer; background: transparent"
+                :aria-pressed="form.scopes.includes(s)"
                 @click="toggleScope(s)"
               >
                 {{ form.scopes.includes(s) ? '✓ ' : '+ ' }}{{ s }}
@@ -170,7 +173,7 @@ onMounted(loadTokens)
           </div>
 
           <button type="submit" class="btn btn--primary" :disabled="form.scopes.length === 0">
-            + Gerar Token MCP
+            {{ t('ai.generate') }}
           </button>
         </form>
       </section>
@@ -178,20 +181,20 @@ onMounted(loadTokens)
       <!-- Snippets prontos de conexão -->
       <section class="card col-7" style="display: grid; gap: 16px">
         <div class="card__head" style="margin-bottom: 0">
-          <span>CONECTAR CLI / IDE</span>
+          <span>{{ t('ai.connectCard') }}</span>
           <button type="button" class="btn btn--sm" @click="copyText(snippetText, 'snippet')">
             {{ copiedKey === 'snippet' ? t('common.copied') : t('common.copy') }}
           </button>
         </div>
 
         <div class="tabs" role="tablist">
-          <button type="button" class="tab" :aria-selected="activeClient === 'claude'" @click="activeClient = 'claude'">
+          <button type="button" role="tab" class="tab" :aria-selected="activeClient === 'claude'" @click="activeClient = 'claude'">
             Claude Code
           </button>
-          <button type="button" class="tab" :aria-selected="activeClient === 'antigravity'" @click="activeClient = 'antigravity'">
+          <button type="button" role="tab" class="tab" :aria-selected="activeClient === 'antigravity'" @click="activeClient = 'antigravity'">
             Antigravity
           </button>
-          <button type="button" class="tab" :aria-selected="activeClient === 'opencode'" @click="activeClient = 'opencode'">
+          <button type="button" role="tab" class="tab" :aria-selected="activeClient === 'opencode'" @click="activeClient = 'opencode'">
             OpenCode / Cursor
           </button>
         </div>
@@ -210,30 +213,28 @@ onMounted(loadTokens)
         >{{ snippetText }}</pre>
 
         <div class="muted" style="font-size: 13px">
-          Endpoint MCP: <code class="mono">{{ mcpEndpoint }}</code> · Expõe <strong>18 tools</strong> administrativas + <strong>2 resources</strong> de documentação (Storefront &amp; AI Guide).
+          {{ t('ai.endpoint') }}: <code class="mono">{{ mcpEndpoint }}</code> · {{ t('ai.endpointInfo') }}
         </div>
       </section>
 
       <!-- Tokens ativos -->
       <section class="card col-12">
         <div class="card__head">
-          <span>TOKENS ATIVOS</span>
+          <span>{{ t('ai.activeCard') }}</span>
           <span>{{ tokens.length }} {{ t('common.records') }}</span>
         </div>
 
         <div v-if="loading" class="loader"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-        <p v-else-if="tokens.length === 0" class="muted">
-          Nenhum token MCP criado ainda. Gere um acima para conectar seu Antigravity, Claude Code ou OpenCode.
-        </p>
+        <p v-else-if="tokens.length === 0" class="muted">{{ t('ai.noTokens') }}</p>
 
         <table v-else class="table">
           <thead>
             <tr>
-              <th>Nome</th>
-              <th>Prefixo</th>
-              <th>Escopos</th>
-              <th>Último Uso</th>
-              <th class="num">Ações</th>
+              <th>{{ t('ai.colName') }}</th>
+              <th>{{ t('ai.colPrefix') }}</th>
+              <th>{{ t('ai.colScopes') }}</th>
+              <th>{{ t('ai.colLastUsed') }}</th>
+              <th class="num">{{ t('ai.colActions') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -248,7 +249,7 @@ onMounted(loadTokens)
               <td class="mono muted" style="font-size: 12px">{{ formatDateTime(tok.last_used_at) }}</td>
               <td class="num">
                 <button type="button" class="btn btn--ghost btn--sm" @click="revokeToken(tok)">
-                  Revogar
+                  {{ t('ai.revoke') }}
                 </button>
               </td>
             </tr>
@@ -256,7 +257,7 @@ onMounted(loadTokens)
         </table>
       </section>
 
-      <div class="col-12 cross">+ + + + + + + + + + + +</div>
+      <div class="col-12 cross" aria-hidden="true">+ + + + + + + + + + + +</div>
     </div>
   </div>
 </template>

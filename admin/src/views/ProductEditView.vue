@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import {
   apiRequest,
   formatCents,
@@ -9,19 +9,36 @@ import {
   type ProductDetail,
   type VariantDto,
 } from '../lib/api'
-import { t } from '../lib/i18n'
+import { statusLabel, t } from '../lib/i18n'
+import { useFeedback } from '../composables/useFeedback'
+import { deleteOrArchiveProduct } from '../composables/useProductDelete'
+import FeedbackBar from '../components/FeedbackBar.vue'
+import MoneyInput from '../components/MoneyInput.vue'
 import MediaPickerModal from '../components/MediaPickerModal.vue'
+
+type Tab = 'general' | 'variants' | 'media'
+
+interface VariantForm {
+  sku: string
+  title: string
+  price: number | null
+  compare: number | null
+  stock: number
+  weight_grams: number
+  length_cm: number
+  width_cm: number
+  height_cm: number
+}
 
 const route = useRoute()
 const router = useRouter()
+const { error, feedback, showError, showSuccess, clear } = useFeedback()
 
 const product = ref<ProductDetail | null>(null)
 const allCollections = ref<CollectionModel[]>([])
-const activeTab = ref<'general' | 'variants' | 'media'>('general')
+const activeTab = ref<Tab>('general')
 const loading = ref(true)
 const saving = ref(false)
-const error = ref('')
-const feedback = ref('')
 const pickerTarget = ref<{ kind: 'product' } | { kind: 'variant'; variantId: string } | null>(null)
 
 const form = reactive({
@@ -34,65 +51,138 @@ const form = reactive({
   seo_description: '',
   collection_ids: [] as string[],
 })
+const formSnapshot = ref('')
 
-const variantEdits = reactive<
-  Record<
-    string,
-    {
-      sku: string
-      title: string
-      priceBrl: string
-      compareBrl: string
-      stock: number
-      weight_grams: number
-      length_cm: number
-      width_cm: number
-      height_cm: number
-    }
-  >
->({})
+const variantEdits = reactive<Record<string, VariantForm>>({})
+const variantSnapshots = reactive<Record<string, string>>({})
+const invalidMoney = reactive<Record<string, boolean>>({})
 
-const newVariant = reactive({
-  sku: '',
-  title: '',
-  priceBrl: '99.90',
-  compareBrl: '',
-  stock: 10,
-  weight_grams: 300,
-  length_cm: 20,
-  width_cm: 15,
-  height_cm: 5,
+function blankVariant(): VariantForm {
+  return {
+    sku: '',
+    title: '',
+    price: 9990,
+    compare: null,
+    stock: 10,
+    weight_grams: 300,
+    length_cm: 20,
+    width_cm: 15,
+    height_cm: 5,
+  }
+}
+const newVariant = reactive<VariantForm>(blankVariant())
+
+function setMoneyInvalid(key: string, value: boolean) {
+  if (value) invalidMoney[key] = true
+  else delete invalidMoney[key]
+}
+
+// ---- dirty tracking -------------------------------------------------------
+
+const generalDirty = computed(
+  () => Boolean(product.value) && JSON.stringify(form) !== formSnapshot.value,
+)
+
+function variantDirty(id: string): boolean {
+  const edit = variantEdits[id]
+  return Boolean(edit) && JSON.stringify(edit) !== variantSnapshots[id]
+}
+
+const newVariantDirty = computed(() => Boolean(newVariant.sku || newVariant.title))
+
+const variantsDirty = computed(
+  () => newVariantDirty.value || Object.keys(variantEdits).some((id) => variantDirty(id)),
+)
+
+const anyDirty = computed(() => generalDirty.value || variantsDirty.value)
+
+function tabDirty(tab: Tab): boolean {
+  if (tab === 'general') return generalDirty.value
+  if (tab === 'variants') return variantsDirty.value
+  return false
+}
+
+function selectTab(tab: Tab) {
+  if (tab === activeTab.value) return
+  if (tabDirty(activeTab.value)) {
+    if (!confirm(t('ax.unsavedTab'))) return
+    if (activeTab.value === 'general') resetGeneral()
+    else resetVariants()
+  }
+  activeTab.value = tab
+}
+
+onBeforeRouteLeave(() => {
+  if (anyDirty.value && !confirm(t('ax.unsaved'))) return false
+  return true
 })
 
-function centsToInput(cents: number | null | undefined): string {
-  if (!cents) return ''
-  return (cents / 100).toFixed(2)
+function onBeforeUnload(event: BeforeUnloadEvent) {
+  if (!anyDirty.value) return
+  event.preventDefault()
+  event.returnValue = ''
 }
 
-function inputToCents(raw: string): number {
-  const num = Number(raw.replace(',', '.'))
-  return Number.isFinite(num) ? Math.round(num * 100) : 0
+// ---- hydration ------------------------------------------------------------
+
+function resetGeneral() {
+  const p = product.value
+  if (!p) return
+  form.title = p.title
+  form.slug = p.slug
+  form.brand = p.brand || ''
+  form.status = p.status
+  form.description = p.description || ''
+  form.seo_title = p.seo_title || ''
+  form.seo_description = p.seo_description || ''
+  form.collection_ids = [...p.collection_ids]
+  formSnapshot.value = JSON.stringify(form)
 }
 
-function hydrateVariantForms(variants: VariantDto[]) {
-  for (const v of variants) {
-    variantEdits[v.id] = {
-      sku: v.sku,
-      title: v.title,
-      priceBrl: centsToInput(v.price_cents),
-      compareBrl: centsToInput(v.compare_at_price_cents),
-      stock: v.stock_quantity,
-      weight_grams: v.weight_grams,
-      length_cm: v.length_cm,
-      width_cm: v.width_cm,
-      height_cm: v.height_cm,
+function hydrateVariant(v: VariantDto) {
+  variantEdits[v.id] = {
+    sku: v.sku,
+    title: v.title,
+    price: v.price_cents,
+    compare: v.compare_at_price_cents || null,
+    stock: v.stock_quantity,
+    weight_grams: v.weight_grams,
+    length_cm: v.length_cm,
+    width_cm: v.width_cm,
+    height_cm: v.height_cm,
+  }
+  variantSnapshots[v.id] = JSON.stringify(variantEdits[v.id])
+  setMoneyInvalid(`${v.id}:price`, false)
+  setMoneyInvalid(`${v.id}:compare`, false)
+}
+
+function resetVariants() {
+  for (const v of product.value?.variants ?? []) hydrateVariant(v)
+  Object.assign(newVariant, blankVariant())
+  setMoneyInvalid('new:price', false)
+  setMoneyInvalid('new:compare', false)
+}
+
+/** Reload the product without touching forms the user may be editing. */
+async function refreshProduct(hydrateIds: string[] = []) {
+  if (!product.value) return
+  const p = await apiRequest<ProductDetail>(`/api/v1/admin/products/${product.value.id}`)
+  product.value = p
+  const ids = new Set(p.variants.map((v) => v.id))
+  for (const id of Object.keys(variantEdits)) {
+    if (!ids.has(id)) {
+      delete variantEdits[id]
+      delete variantSnapshots[id]
     }
+  }
+  for (const v of p.variants) {
+    if (!variantEdits[v.id] || hydrateIds.includes(v.id)) hydrateVariant(v)
   }
 }
 
 async function loadData() {
   loading.value = true
-  error.value = ''
+  clear()
   try {
     const id = String(route.params.id)
     const [p, cols] = await Promise.all([
@@ -101,17 +191,10 @@ async function loadData() {
     ])
     product.value = p
     allCollections.value = cols
-    form.title = p.title
-    form.slug = p.slug
-    form.brand = p.brand || ''
-    form.status = p.status
-    form.description = p.description || ''
-    form.seo_title = p.seo_title || ''
-    form.seo_description = p.seo_description || ''
-    form.collection_ids = [...p.collection_ids]
-    hydrateVariantForms(p.variants)
+    resetGeneral()
+    for (const v of p.variants) hydrateVariant(v)
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    showError(err)
   } finally {
     loading.value = false
   }
@@ -123,11 +206,12 @@ function toggleCollection(id: string) {
   else form.collection_ids.push(id)
 }
 
+// ---- actions --------------------------------------------------------------
+
 async function saveProduct() {
   if (!product.value) return
   saving.value = true
-  error.value = ''
-  feedback.value = ''
+  clear()
   try {
     const updated = await apiRequest<ProductDetail>(`/api/v1/admin/products/${product.value.id}`, {
       method: 'PUT',
@@ -143,11 +227,25 @@ async function saveProduct() {
       }),
     })
     product.value = updated
-    feedback.value = 'Produto salvo com sucesso.'
+    resetGeneral()
+    showSuccess(t('pe.saved'))
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    showError(err)
   } finally {
     saving.value = false
+  }
+}
+
+function variantPayload(v: VariantForm) {
+  return {
+    sku: v.sku,
+    title: v.title,
+    price_cents: v.price ?? 0,
+    stock_quantity: Number(v.stock),
+    weight_grams: Number(v.weight_grams),
+    length_cm: Number(v.length_cm),
+    width_cm: Number(v.width_cm),
+    height_cm: Number(v.height_cm),
   }
 }
 
@@ -155,71 +253,56 @@ async function saveVariant(variantId: string) {
   if (!product.value) return
   const v = variantEdits[variantId]
   if (!v) return
-  error.value = ''
-  feedback.value = ''
+  clear()
+  if (invalidMoney[`${variantId}:price`] || invalidMoney[`${variantId}:compare`] || v.price === null) {
+    showError(t('pe.fixErrors'))
+    return
+  }
   try {
     await apiRequest(`/api/v1/admin/products/${product.value.id}/variants/${variantId}`, {
       method: 'PUT',
-      body: JSON.stringify({
-        sku: v.sku,
-        title: v.title,
-        price_cents: inputToCents(v.priceBrl),
-        compare_at_price_cents: v.compareBrl ? inputToCents(v.compareBrl) : 0,
-        stock_quantity: Number(v.stock),
-        weight_grams: Number(v.weight_grams),
-        length_cm: Number(v.length_cm),
-        width_cm: Number(v.width_cm),
-        height_cm: Number(v.height_cm),
-      }),
+      body: JSON.stringify({ ...variantPayload(v), compare_at_price_cents: v.compare ?? 0 }),
     })
-    feedback.value = `SKU ${v.sku} atualizado.`
-    await loadData()
+    await refreshProduct([variantId])
+    showSuccess(t('pe.skuSaved', { sku: v.sku }))
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    showError(err)
   }
 }
 
 async function addVariant() {
   if (!product.value) return
-  error.value = ''
-  feedback.value = ''
+  clear()
+  if (invalidMoney['new:price'] || invalidMoney['new:compare'] || newVariant.price === null) {
+    showError(t('pe.fixErrors'))
+    return
+  }
   try {
     await apiRequest(`/api/v1/admin/products/${product.value.id}/variants`, {
       method: 'POST',
-      body: JSON.stringify({
-        sku: newVariant.sku,
-        title: newVariant.title,
-        price_cents: inputToCents(newVariant.priceBrl),
-        compare_at_price_cents: newVariant.compareBrl ? inputToCents(newVariant.compareBrl) : null,
-        stock_quantity: Number(newVariant.stock),
-        weight_grams: Number(newVariant.weight_grams),
-        length_cm: Number(newVariant.length_cm),
-        width_cm: Number(newVariant.width_cm),
-        height_cm: Number(newVariant.height_cm),
-      }),
+      body: JSON.stringify({ ...variantPayload(newVariant), compare_at_price_cents: newVariant.compare }),
     })
     newVariant.sku = ''
     newVariant.title = ''
-    newVariant.compareBrl = ''
-    feedback.value = 'Novo SKU criado.'
-    await loadData()
+    newVariant.compare = null
+    await refreshProduct()
+    showSuccess(t('pe.skuCreated'))
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    showError(err)
   }
 }
 
 async function deleteVariant(variantId: string) {
-  if (!product.value || !confirm('Excluir este SKU?')) return
-  error.value = ''
-  feedback.value = ''
+  if (!product.value || !confirm(t('pe.confirmSkuDelete'))) return
+  clear()
   try {
     await apiRequest(`/api/v1/admin/products/${product.value.id}/variants/${variantId}`, {
       method: 'DELETE',
     })
-    feedback.value = 'SKU excluído.'
-    await loadData()
+    await refreshProduct()
+    showSuccess(t('pe.skuDeleted'))
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    showError(err)
   }
 }
 
@@ -227,8 +310,7 @@ async function handleMediaSelected(asset: MediaAsset) {
   const target = pickerTarget.value
   pickerTarget.value = null
   if (!product.value || !target) return
-  error.value = ''
-  feedback.value = ''
+  clear()
   try {
     if (target.kind === 'product') {
       await apiRequest(`/api/v1/admin/products/${product.value.id}/images/attach`, {
@@ -238,7 +320,8 @@ async function handleMediaSelected(asset: MediaAsset) {
           position: product.value.images.length,
         }),
       })
-      feedback.value = 'Foto vinculada ao produto.'
+      await refreshProduct()
+      showSuccess(t('pe.photoLinked'))
     } else {
       await apiRequest(
         `/api/v1/admin/products/${product.value.id}/variants/${target.variantId}`,
@@ -247,27 +330,26 @@ async function handleMediaSelected(asset: MediaAsset) {
           body: JSON.stringify({ image_url: asset.url }),
         },
       )
-      feedback.value = 'Foto da variação atualizada.'
+      await refreshProduct()
+      showSuccess(t('pe.variantPhotoSet'))
     }
-    await loadData()
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    showError(err)
   }
 }
 
 async function clearVariantImage(variantId: string) {
   if (!product.value) return
-  error.value = ''
-  feedback.value = ''
+  clear()
   try {
     await apiRequest(`/api/v1/admin/products/${product.value.id}/variants/${variantId}`, {
       method: 'PUT',
       body: JSON.stringify({ image_url: '' }),
     })
-    feedback.value = 'Foto da variação removida.'
-    await loadData()
+    await refreshProduct()
+    showSuccess(t('pe.variantPhotoCleared'))
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    showError(err)
   }
 }
 
@@ -278,40 +360,59 @@ async function moveImage(index: number, delta: number) {
   const ids = product.value.images.map((i) => i.id)
   const [moved] = ids.splice(index, 1)
   ids.splice(target, 0, moved)
+  clear()
   try {
     await apiRequest(`/api/v1/admin/products/${product.value.id}/images/reorder`, {
       method: 'PUT',
       body: JSON.stringify({ image_ids: ids }),
     })
-    await loadData()
+    await refreshProduct()
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    showError(err)
   }
 }
 
 async function deleteImage(imageId: string) {
   if (!product.value) return
+  clear()
   try {
     await apiRequest(`/api/v1/admin/products/${product.value.id}/images/${imageId}`, {
       method: 'DELETE',
     })
-    await loadData()
+    await refreshProduct()
+    showSuccess(t('pe.photoDeleted'))
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    showError(err)
   }
 }
 
 async function deleteProduct() {
-  if (!product.value || !confirm(t('prod.confirmDelete'))) return
+  if (!product.value) return
+  clear()
   try {
-    await apiRequest(`/api/v1/admin/products/${product.value.id}`, { method: 'DELETE' })
-    router.push('/products')
+    const result = await deleteOrArchiveProduct(product.value)
+    if (result.outcome === 'deleted') {
+      // The product is gone: leaving must not ask about unsaved edits.
+      resetGeneral()
+      resetVariants()
+      router.push('/products')
+    } else if (result.outcome === 'archived' && result.product) {
+      const hadEdits = generalDirty.value
+      product.value = result.product
+      if (hadEdits) form.status = 'archived'
+      else resetGeneral()
+      showSuccess(t('prod.archived'))
+    }
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Error'
+    showError(err)
   }
 }
 
-onMounted(loadData)
+onMounted(() => {
+  window.addEventListener('beforeunload', onBeforeUnload)
+  loadData()
+})
+onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload))
 </script>
 
 <template>
@@ -322,14 +423,15 @@ onMounted(loadData)
           <router-link to="/products" class="btn btn--ghost btn--sm" style="padding-left: 0">
             {{ t('common.back') }}
           </router-link>
-          <span class="label">02 / EDITAR PRODUTO</span>
+          <span class="label">{{ t('pe.eyebrow') }}</span>
         </div>
         <h1 class="display display--md">{{ product ? product.title : '...' }}</h1>
       </div>
 
       <div v-if="product" class="ob-row">
+        <span v-if="anyDirty" class="tag tag--primary">{{ t('ax.unsavedBadge') }}</span>
         <span class="status" :class="{ 'status--on': product.status === 'active' }">
-          {{ product.status }}
+          {{ statusLabel(product.status) }}
         </span>
         <button type="button" class="btn btn--ghost btn--sm" @click="deleteProduct">
           {{ t('common.delete') }}
@@ -337,24 +439,41 @@ onMounted(loadData)
       </div>
     </header>
 
-    <div v-if="error" class="toast">
-      <span class="toast__key">{{ t('common.error') }}</span>
-      <span>{{ error }}</span>
-    </div>
-    <div v-if="feedback" class="toast">
-      <span class="toast__key">{{ t('common.sync') }}</span>
-      <span>{{ feedback }}</span>
-    </div>
+    <FeedbackBar :error="error" :feedback="feedback" />
 
     <div class="tabs" role="tablist">
-      <button type="button" class="tab" :aria-selected="activeTab === 'general'" @click="activeTab = 'general'">
-        Geral &amp; SEO
+      <button
+        id="pe-tab-general"
+        type="button"
+        role="tab"
+        class="tab"
+        aria-controls="pe-panel"
+        :aria-selected="activeTab === 'general'"
+        @click="selectTab('general')"
+      >
+        {{ t('pe.tabGeneral') }}
       </button>
-      <button type="button" class="tab" :aria-selected="activeTab === 'variants'" @click="activeTab = 'variants'">
-        Variações / SKUs ({{ product?.variants.length ?? 0 }})
+      <button
+        id="pe-tab-variants"
+        type="button"
+        role="tab"
+        class="tab"
+        aria-controls="pe-panel"
+        :aria-selected="activeTab === 'variants'"
+        @click="selectTab('variants')"
+      >
+        {{ t('pe.tabVariants', { count: product?.variants.length ?? 0 }) }}
       </button>
-      <button type="button" class="tab" :aria-selected="activeTab === 'media'" @click="activeTab = 'media'">
-        Fotos / Galeria ({{ product?.images.length ?? 0 }})
+      <button
+        id="pe-tab-media"
+        type="button"
+        role="tab"
+        class="tab"
+        aria-controls="pe-panel"
+        :aria-selected="activeTab === 'media'"
+        @click="selectTab('media')"
+      >
+        {{ t('pe.tabMedia', { count: product?.images.length ?? 0 }) }}
       </button>
     </div>
 
@@ -362,238 +481,292 @@ onMounted(loadData)
       <div class="loader"><i></i><i></i><i></i><i></i><i></i><i></i></div>
     </div>
 
-    <!-- ABA 1: GERAL, SEO & COLEÇÕES -->
-    <form v-else-if="product && activeTab === 'general'" class="bento" @submit.prevent="saveProduct">
-      <section class="card col-8" style="display: grid; gap: 18px">
-        <div class="card__head"><span>DADOS DO PRODUTO</span><span>01</span></div>
+    <div v-else-if="product" id="pe-panel" role="tabpanel" :aria-labelledby="`pe-tab-${activeTab}`">
+      <!-- General, SEO and collections -->
+      <form v-if="activeTab === 'general'" class="bento" @submit.prevent="saveProduct">
+        <section class="card col-8" style="display: grid; gap: 18px">
+          <div class="card__head"><span>{{ t('pe.cardData') }}</span></div>
 
-        <div class="ob-grid-2">
-          <div class="field-wrap">
-            <label class="label">Título</label>
-            <input v-model="form.title" required class="field" />
-          </div>
-          <div class="field-wrap">
-            <label class="label">Slug (URL)</label>
-            <input v-model="form.slug" required class="field mono" />
-          </div>
-        </div>
-
-        <div class="ob-grid-2">
-          <div class="field-wrap">
-            <label class="label">Marca (Brand)</label>
-            <input v-model="form.brand" placeholder="Ex.: OxidStore" class="field" />
-          </div>
-          <div class="field-wrap">
-            <label class="label">Status</label>
-            <select v-model="form.status" class="field">
-              <option value="active">active</option>
-              <option value="draft">draft</option>
-              <option value="archived">archived</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="field-wrap">
-          <label class="label">Descrição</label>
-          <textarea
-            v-model="form.description"
-            rows="4"
-            class="field"
-            style="height: auto; padding: 12px 14px"
-          ></textarea>
-        </div>
-
-        <div class="ob-grid-2" style="padding-top: 12px; border-top: 1px solid var(--color-hairline)">
-          <div class="field-wrap">
-            <label class="label">SEO Title</label>
-            <input v-model="form.seo_title" class="field" />
-          </div>
-          <div class="field-wrap">
-            <label class="label">SEO Description</label>
-            <input v-model="form.seo_description" class="field" />
-          </div>
-        </div>
-
-        <div>
-          <button type="submit" :disabled="saving" class="btn btn--primary">
-            {{ saving ? 'Salvando...' : 'Salvar Alterações' }}
-          </button>
-        </div>
-      </section>
-
-      <section class="card col-4" style="display: flex; flex-direction: column; gap: 14px">
-        <div class="card__head"><span>COLEÇÕES / CATEGORIAS</span><span>02</span></div>
-        <p v-if="allCollections.length === 0" class="muted" style="font-size: 13px">
-          Nenhuma coleção criada. Crie em <router-link to="/collections" style="color: var(--color-white)">Coleções</router-link>.
-        </p>
-        <div v-else class="ob-row" style="flex-direction: column; align-items: stretch; gap: 8px">
-          <button
-            v-for="col in allCollections"
-            :key="col.id"
-            type="button"
-            class="btn btn--sm"
-            :class="{ 'btn--primary': form.collection_ids.includes(col.id) }"
-            style="justify-content: space-between"
-            @click="toggleCollection(col.id)"
-          >
-            <span>{{ col.name }}</span>
-            <span class="mono">{{ form.collection_ids.includes(col.id) ? '✓' : '+' }}</span>
-          </button>
-        </div>
-      </section>
-    </form>
-
-    <!-- ABA 2: VARIAÇÕES / SKUS -->
-    <div v-else-if="product && activeTab === 'variants'" class="ob-page">
-      <section v-for="v in product.variants" :key="v.id" class="card" style="display: grid; gap: 16px">
-        <div class="card__head">
-          <div class="ob-row">
-            <div v-if="v.image_url" style="position: relative; display: inline-block">
-              <img :src="v.image_url" alt="" class="ob-thumb" style="width: 44px; height: 44px" />
-              <button
-                type="button"
-                title="Remover foto da variação"
-                style="
-                  position: absolute;
-                  top: -6px;
-                  right: -6px;
-                  width: 18px;
-                  height: 18px;
-                  border: 1px solid var(--color-hairline-strong);
-                  background: var(--color-canvas);
-                  color: var(--color-white);
-                  font: 10px var(--font-mono);
-                  cursor: pointer;
-                  display: grid;
-                  place-items: center;
-                "
-                @click="clearVariantImage(v.id)"
-              >
-                ×
-              </button>
+          <div class="ob-grid-2">
+            <div class="field-wrap">
+              <label class="label" for="pe-title">{{ t('prod.fieldTitle') }}</label>
+              <input id="pe-title" v-model="form.title" required class="field" />
             </div>
-            <span class="mono" style="color: var(--color-white)">{{ v.sku }}</span>
-            <span class="tag">{{ formatCents(v.price_cents) }}</span>
-            <span v-if="v.compare_at_price_cents" class="muted" style="text-decoration: line-through; font-size: 13px">
-              {{ formatCents(v.compare_at_price_cents) }}
-            </span>
+            <div class="field-wrap">
+              <label class="label" for="pe-slug">{{ t('pe.fSlug') }}</label>
+              <input id="pe-slug" v-model="form.slug" required class="field mono" />
+            </div>
           </div>
-          <div class="ob-row">
-            <span class="label">DISP: {{ v.available_stock }} · RES: {{ v.reserved_quantity }}</span>
+
+          <div class="ob-grid-2">
+            <div class="field-wrap">
+              <label class="label" for="pe-brand">{{ t('pe.fBrand') }}</label>
+              <input id="pe-brand" v-model="form.brand" :placeholder="t('pe.fBrandPh')" class="field" />
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="pe-status">{{ t('prod.fieldStatus') }}</label>
+              <select id="pe-status" v-model="form.status" class="field">
+                <option value="active">{{ statusLabel('active') }}</option>
+                <option value="draft">{{ statusLabel('draft') }}</option>
+                <option value="archived">{{ statusLabel('archived') }}</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field-wrap">
+            <label class="label" for="pe-desc">{{ t('pe.fDesc') }}</label>
+            <textarea id="pe-desc" v-model="form.description" rows="4" class="field field--area"></textarea>
+          </div>
+
+          <div class="ob-grid-2 ob-divider">
+            <div class="field-wrap">
+              <label class="label" for="pe-seo-title">{{ t('pe.fSeoTitle') }}</label>
+              <input id="pe-seo-title" v-model="form.seo_title" class="field" />
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="pe-seo-desc">{{ t('pe.fSeoDesc') }}</label>
+              <input id="pe-seo-desc" v-model="form.seo_description" class="field" />
+            </div>
+          </div>
+
+          <div>
+            <button type="submit" :disabled="saving" class="btn btn--primary">
+              {{ saving ? t('ax.saving') : t('pe.save') }}
+            </button>
+          </div>
+        </section>
+
+        <section class="card col-4" style="display: flex; flex-direction: column; gap: 14px">
+          <div class="card__head"><span>{{ t('pe.cardCollections') }}</span></div>
+          <p v-if="allCollections.length === 0" class="muted" style="font-size: 13px">
+            {{ t('pe.noCollections') }}
+            <router-link to="/collections" style="color: var(--color-white)">{{ t('nav.collections') }}</router-link>
+          </p>
+          <div v-else class="ob-row" style="flex-direction: column; align-items: stretch; gap: 8px">
             <button
+              v-for="col in allCollections"
+              :key="col.id"
               type="button"
               class="btn btn--sm"
-              @click="pickerTarget = { kind: 'variant', variantId: v.id }"
+              :class="{ 'btn--primary': form.collection_ids.includes(col.id) }"
+              style="justify-content: space-between"
+              :aria-pressed="form.collection_ids.includes(col.id)"
+              :aria-label="t('pe.toggleCollection', { name: col.name })"
+              @click="toggleCollection(col.id)"
             >
-              {{ v.image_url ? 'Trocar Foto' : '+ Foto SKU' }}
-            </button>
-            <button type="button" class="btn btn--ghost btn--sm" @click="deleteVariant(v.id)">
-              Excluir SKU
+              <span>{{ col.name }}</span>
+              <span class="mono" aria-hidden="true">{{ form.collection_ids.includes(col.id) ? '✓' : '+' }}</span>
             </button>
           </div>
-        </div>
+        </section>
+      </form>
 
-        <form v-if="variantEdits[v.id]" style="display: grid; gap: 12px" @submit.prevent="saveVariant(v.id)">
-          <div class="ob-grid-5">
-            <div class="field-wrap">
-              <label class="label">SKU</label>
-              <input v-model="variantEdits[v.id].sku" required class="field mono" />
+      <!-- Variants / SKUs -->
+      <div v-else-if="activeTab === 'variants'" class="ob-page">
+        <section v-for="v in product.variants" :key="v.id" class="card" style="display: grid; gap: 16px">
+          <div class="card__head">
+            <div class="ob-row">
+              <div v-if="v.image_url" class="thumb-wrap">
+                <img :src="v.image_url" alt="" class="ob-thumb" style="width: 44px; height: 44px" />
+                <button
+                  type="button"
+                  class="thumb-remove"
+                  :title="t('pe.removeVariantPhoto')"
+                  :aria-label="t('pe.removeVariantPhoto')"
+                  @click="clearVariantImage(v.id)"
+                >
+                  <span aria-hidden="true">×</span>
+                </button>
+              </div>
+              <span class="mono" style="color: var(--color-white)">{{ v.sku }}</span>
+              <span class="tag">{{ formatCents(v.price_cents) }}</span>
+              <span v-if="v.compare_at_price_cents" class="muted" style="text-decoration: line-through; font-size: 13px">
+                {{ formatCents(v.compare_at_price_cents) }}
+              </span>
+              <span v-if="variantDirty(v.id)" class="tag tag--primary">{{ t('ax.unsavedBadge') }}</span>
             </div>
-            <div class="field-wrap">
-              <label class="label">Título</label>
-              <input v-model="variantEdits[v.id].title" required class="field" />
-            </div>
-            <div class="field-wrap">
-              <label class="label">Preço (R$)</label>
-              <input v-model="variantEdits[v.id].priceBrl" required class="field mono" />
-            </div>
-            <div class="field-wrap">
-              <label class="label">Preço "De" (R$)</label>
-              <input v-model="variantEdits[v.id].compareBrl" placeholder="Opcional" class="field mono" />
-            </div>
-            <div class="field-wrap">
-              <label class="label">Estoque Total</label>
-              <input v-model.number="variantEdits[v.id].stock" type="number" min="0" required class="field mono" />
+            <div class="ob-row">
+              <span class="label">{{ t('pe.stockLine', { avail: v.available_stock, res: v.reserved_quantity }) }}</span>
+              <button
+                type="button"
+                class="btn btn--sm"
+                @click="pickerTarget = { kind: 'variant', variantId: v.id }"
+              >
+                {{ v.image_url ? t('pe.changePhoto') : t('pe.addSkuPhoto') }}
+              </button>
+              <button type="button" class="btn btn--ghost btn--sm" @click="deleteVariant(v.id)">
+                {{ t('pe.deleteSku') }}
+              </button>
             </div>
           </div>
 
-          <div class="ob-grid-5" style="align-items: end">
-            <div class="field-wrap">
-              <label class="label">Peso (g)</label>
-              <input v-model.number="variantEdits[v.id].weight_grams" type="number" min="0" class="field mono" />
+          <form v-if="variantEdits[v.id]" style="display: grid; gap: 12px" @submit.prevent="saveVariant(v.id)">
+            <div class="ob-grid-5">
+              <div class="field-wrap">
+                <label class="label" :for="`v-${v.id}-sku`">{{ t('pe.fSku') }}</label>
+                <input :id="`v-${v.id}-sku`" v-model="variantEdits[v.id].sku" required class="field mono" />
+              </div>
+              <div class="field-wrap">
+                <label class="label" :for="`v-${v.id}-title`">{{ t('prod.fieldTitle') }}</label>
+                <input :id="`v-${v.id}-title`" v-model="variantEdits[v.id].title" required class="field" />
+              </div>
+              <div class="field-wrap">
+                <label class="label" :for="`v-${v.id}-price`">{{ t('pe.fPrice') }}</label>
+                <MoneyInput
+                  :id="`v-${v.id}-price`"
+                  v-model="variantEdits[v.id].price"
+                  required
+                  @invalid="setMoneyInvalid(`${v.id}:price`, $event)"
+                />
+              </div>
+              <div class="field-wrap">
+                <label class="label" :for="`v-${v.id}-compare`">{{ t('pe.fCompare') }}</label>
+                <MoneyInput
+                  :id="`v-${v.id}-compare`"
+                  v-model="variantEdits[v.id].compare"
+                  :placeholder="t('pe.optional')"
+                  @invalid="setMoneyInvalid(`${v.id}:compare`, $event)"
+                />
+              </div>
+              <div class="field-wrap">
+                <label class="label" :for="`v-${v.id}-stock`">{{ t('pe.fStock') }}</label>
+                <input :id="`v-${v.id}-stock`" v-model.number="variantEdits[v.id].stock" type="number" min="0" required class="field mono" />
+              </div>
             </div>
-            <div class="field-wrap">
-              <label class="label">Comp (cm)</label>
-              <input v-model.number="variantEdits[v.id].length_cm" type="number" min="0" class="field mono" />
-            </div>
-            <div class="field-wrap">
-              <label class="label">Larg (cm)</label>
-              <input v-model.number="variantEdits[v.id].width_cm" type="number" min="0" class="field mono" />
-            </div>
-            <div class="field-wrap">
-              <label class="label">Alt (cm)</label>
-              <input v-model.number="variantEdits[v.id].height_cm" type="number" min="0" class="field mono" />
-            </div>
-            <button type="submit" class="btn">Salvar SKU</button>
-          </div>
-        </form>
-      </section>
 
-      <section class="card">
-        <div class="card__head"><span>ADICIONAR NOVO SKU</span><span>+</span></div>
-        <form style="display: grid; gap: 12px" @submit.prevent="addVariant">
-          <div class="ob-grid-5">
-            <input v-model="newVariant.sku" required placeholder="SKU (OXID-G)" class="field mono" />
-            <input v-model="newVariant.title" required placeholder="Título (Preta G)" class="field" />
-            <input v-model="newVariant.priceBrl" required placeholder="Preço R$ (129.90)" class="field mono" />
-            <input v-model="newVariant.compareBrl" placeholder="Preço De R$" class="field mono" />
-            <input v-model.number="newVariant.stock" type="number" min="0" required placeholder="Estoque" class="field mono" />
-          </div>
-          <div class="ob-grid-5">
-            <input v-model.number="newVariant.weight_grams" type="number" min="0" placeholder="Peso (g)" class="field mono" />
-            <input v-model.number="newVariant.length_cm" type="number" min="0" placeholder="Comp (cm)" class="field mono" />
-            <input v-model.number="newVariant.width_cm" type="number" min="0" placeholder="Larg (cm)" class="field mono" />
-            <input v-model.number="newVariant.height_cm" type="number" min="0" placeholder="Alt (cm)" class="field mono" />
-            <button type="submit" class="btn btn--primary">+ Adicionar SKU</button>
-          </div>
-        </form>
-      </section>
-    </div>
+            <div class="ob-grid-5" style="align-items: end">
+              <div class="field-wrap">
+                <label class="label" :for="`v-${v.id}-weight`">{{ t('pe.fWeight') }}</label>
+                <input :id="`v-${v.id}-weight`" v-model.number="variantEdits[v.id].weight_grams" type="number" min="0" class="field mono" />
+              </div>
+              <div class="field-wrap">
+                <label class="label" :for="`v-${v.id}-length`">{{ t('pe.fLength') }}</label>
+                <input :id="`v-${v.id}-length`" v-model.number="variantEdits[v.id].length_cm" type="number" min="0" class="field mono" />
+              </div>
+              <div class="field-wrap">
+                <label class="label" :for="`v-${v.id}-width`">{{ t('pe.fWidth') }}</label>
+                <input :id="`v-${v.id}-width`" v-model.number="variantEdits[v.id].width_cm" type="number" min="0" class="field mono" />
+              </div>
+              <div class="field-wrap">
+                <label class="label" :for="`v-${v.id}-height`">{{ t('pe.fHeight') }}</label>
+                <input :id="`v-${v.id}-height`" v-model.number="variantEdits[v.id].height_cm" type="number" min="0" class="field mono" />
+              </div>
+              <button type="submit" class="btn">{{ t('pe.saveSku') }}</button>
+            </div>
+          </form>
+        </section>
 
-    <!-- ABA 3: FOTOS & REORDENAÇÃO -->
-    <div v-else-if="product && activeTab === 'media'" class="ob-page">
-      <div class="ob-row" style="justify-content: space-between">
-        <span class="muted">A primeira foto da lista é usada como capa na vitrine.</span>
-        <button type="button" class="btn btn--primary" @click="pickerTarget = { kind: 'product' }">
-          + Adicionar Foto da Galeria
-        </button>
+        <section class="card">
+          <div class="card__head"><span>{{ t('pe.addSkuCard') }}</span></div>
+          <form style="display: grid; gap: 12px" @submit.prevent="addVariant">
+            <div class="ob-grid-5">
+              <div class="field-wrap">
+                <label class="label" for="nv-sku">{{ t('pe.fSku') }}</label>
+                <input id="nv-sku" v-model="newVariant.sku" required placeholder="OXID-G" class="field mono" />
+              </div>
+              <div class="field-wrap">
+                <label class="label" for="nv-title">{{ t('prod.fieldTitle') }}</label>
+                <input id="nv-title" v-model="newVariant.title" required class="field" />
+              </div>
+              <div class="field-wrap">
+                <label class="label" for="nv-price">{{ t('pe.fPrice') }}</label>
+                <MoneyInput id="nv-price" v-model="newVariant.price" required @invalid="setMoneyInvalid('new:price', $event)" />
+              </div>
+              <div class="field-wrap">
+                <label class="label" for="nv-compare">{{ t('pe.fCompare') }}</label>
+                <MoneyInput
+                  id="nv-compare"
+                  v-model="newVariant.compare"
+                  :placeholder="t('pe.optional')"
+                  @invalid="setMoneyInvalid('new:compare', $event)"
+                />
+              </div>
+              <div class="field-wrap">
+                <label class="label" for="nv-stock">{{ t('pe.fStock') }}</label>
+                <input id="nv-stock" v-model.number="newVariant.stock" type="number" min="0" required class="field mono" />
+              </div>
+            </div>
+            <div class="ob-grid-5" style="align-items: end">
+              <div class="field-wrap">
+                <label class="label" for="nv-weight">{{ t('pe.fWeight') }}</label>
+                <input id="nv-weight" v-model.number="newVariant.weight_grams" type="number" min="0" class="field mono" />
+              </div>
+              <div class="field-wrap">
+                <label class="label" for="nv-length">{{ t('pe.fLength') }}</label>
+                <input id="nv-length" v-model.number="newVariant.length_cm" type="number" min="0" class="field mono" />
+              </div>
+              <div class="field-wrap">
+                <label class="label" for="nv-width">{{ t('pe.fWidth') }}</label>
+                <input id="nv-width" v-model.number="newVariant.width_cm" type="number" min="0" class="field mono" />
+              </div>
+              <div class="field-wrap">
+                <label class="label" for="nv-height">{{ t('pe.fHeight') }}</label>
+                <input id="nv-height" v-model.number="newVariant.height_cm" type="number" min="0" class="field mono" />
+              </div>
+              <button type="submit" class="btn btn--primary">{{ t('prod.addSku') }}</button>
+            </div>
+          </form>
+        </section>
       </div>
 
-      <section v-if="product.images.length === 0" class="card ob-ma">
-        <span class="label">NENHUMA FOTO VINCULADA</span>
-      </section>
+      <!-- Photos -->
+      <div v-else-if="activeTab === 'media'" class="ob-page">
+        <div class="ob-row" style="justify-content: space-between">
+          <span class="muted">{{ t('pe.coverHint') }}</span>
+          <button type="button" class="btn btn--primary" @click="pickerTarget = { kind: 'product' }">
+            {{ t('pe.addGalleryPhoto') }}
+          </button>
+        </div>
 
-      <div v-else class="bento">
-        <article
-          v-for="(img, idx) in product.images"
-          :key="img.id"
-          class="card col-4"
-          style="padding: 16px; display: grid; gap: 12px"
-        >
-          <div style="aspect-ratio: 4 / 3; overflow: hidden; border: 1px solid var(--color-hairline); background: var(--color-surface2)">
-            <img :src="img.url" alt="" style="width: 100%; height: 100%; object-fit: cover" />
-          </div>
-          <div class="ob-row" style="justify-content: space-between">
-            <span class="tag" :class="{ 'tag--primary': idx === 0 }">
-              {{ idx === 0 ? 'CAPA' : `#${idx + 1}` }}
-            </span>
-            <div class="ob-row" style="gap: 6px">
-              <button type="button" class="btn btn--sm" :disabled="idx === 0" @click="moveImage(idx, -1)">←</button>
-              <button type="button" class="btn btn--sm" :disabled="idx === product.images.length - 1" @click="moveImage(idx, 1)">→</button>
-              <button type="button" class="btn btn--ghost btn--sm" @click="deleteImage(img.id)">×</button>
+        <section v-if="product.images.length === 0" class="card ob-ma">
+          <span class="label">{{ t('pe.noPhotos') }}</span>
+        </section>
+
+        <div v-else class="bento">
+          <article
+            v-for="(img, idx) in product.images"
+            :key="img.id"
+            class="card col-4"
+            style="padding: 16px; display: grid; gap: 12px"
+          >
+            <div style="aspect-ratio: 4 / 3; overflow: hidden; border: 1px solid var(--color-hairline); background: var(--color-surface2)">
+              <img :src="img.url" alt="" style="width: 100%; height: 100%; object-fit: cover" />
             </div>
-          </div>
-        </article>
+            <div class="ob-row" style="justify-content: space-between">
+              <span class="tag" :class="{ 'tag--primary': idx === 0 }">
+                {{ idx === 0 ? t('pe.cover') : `#${idx + 1}` }}
+              </span>
+              <div class="ob-row" style="gap: 6px">
+                <button
+                  type="button"
+                  class="btn btn--sm"
+                  :disabled="idx === 0"
+                  :aria-label="t('pe.movePhotoBack', { n: idx + 1 })"
+                  @click="moveImage(idx, -1)"
+                >
+                  <span aria-hidden="true">←</span>
+                </button>
+                <button
+                  type="button"
+                  class="btn btn--sm"
+                  :disabled="idx === product.images.length - 1"
+                  :aria-label="t('pe.movePhotoForward', { n: idx + 1 })"
+                  @click="moveImage(idx, 1)"
+                >
+                  <span aria-hidden="true">→</span>
+                </button>
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm"
+                  :aria-label="t('pe.removePhoto', { n: idx + 1 })"
+                  @click="deleteImage(img.id)"
+                >
+                  <span aria-hidden="true">×</span>
+                </button>
+              </div>
+            </div>
+          </article>
+        </div>
       </div>
     </div>
 
@@ -604,3 +777,21 @@ onMounted(loadData)
     />
   </div>
 </template>
+
+<style scoped>
+.thumb-wrap { position: relative; display: inline-block; }
+.thumb-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--color-hairline-strong);
+  background: var(--color-canvas);
+  color: var(--color-white);
+  font: 12px var(--font-mono);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+</style>

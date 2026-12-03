@@ -8,6 +8,7 @@ import {
   type Paginated,
 } from '../lib/api'
 import { statusLabel, t } from '../lib/i18n'
+import FeedbackBar from '../components/FeedbackBar.vue'
 
 const stats = ref<DashboardStats | null>(null)
 const recentOrders = ref<OrderDetail[]>([])
@@ -53,14 +54,11 @@ onMounted(async () => {
       <div class="loader"><i></i><i></i><i></i><i></i><i></i><i></i></div>
     </div>
 
-    <div v-else-if="error" class="toast">
-      <span class="toast__key">{{ t('common.error') }}</span>
-      <span>{{ error }}</span>
-    </div>
+    <FeedbackBar v-else-if="error" :error="error" />
 
     <div v-else-if="stats" class="bento">
       <section class="card card--lift col-6">
-        <div class="card__head"><span>{{ t('dash.paidRevenue') }}</span><span>01</span></div>
+        <div class="card__head"><span>{{ t('dash.paidRevenue') }}</span></div>
         <div class="num-xl">{{ formatCents(stats.paid_revenue_cents) }}</div>
         <p class="muted" style="margin: 12px 0 18px">
           {{ t('dash.confirmedRate', { count: stats.paid_orders, rate: paidRatio }) }}
@@ -69,7 +67,7 @@ onMounted(async () => {
       </section>
 
       <section class="card card--lift col-6">
-        <div class="card__head"><span>{{ t('dash.orders') }}</span><span>02</span></div>
+        <div class="card__head"><span>{{ t('dash.orders') }}</span></div>
         <div class="num-xl">{{ stats.total_orders }}</div>
         <ul class="list" style="margin-top: 16px">
           <li>
@@ -84,7 +82,7 @@ onMounted(async () => {
       </section>
 
       <section class="card card--lift col-4">
-        <div class="card__head"><span>{{ t('dash.catalogStock') }}</span><span>03</span></div>
+        <div class="card__head"><span>{{ t('dash.catalogStock') }}</span></div>
         <ul class="list">
           <li>
             <span>{{ t('dash.totalProducts') }}</span>
@@ -96,9 +94,15 @@ onMounted(async () => {
           </li>
           <li>
             <span>{{ t('dash.lowStock') }}</span>
-            <span class="tag" :class="{ 'tag--primary': stats.low_stock_variants > 0 }">
+            <router-link
+              to="/products"
+              class="tag"
+              :class="{ 'tag--primary': stats.low_stock_variants > 0 }"
+              style="text-decoration: none"
+              :aria-label="t('dash.lowStockLink', { count: stats.low_stock_variants })"
+            >
               {{ stats.low_stock_variants }}
-            </span>
+            </router-link>
           </li>
         </ul>
       </section>
@@ -113,7 +117,8 @@ onMounted(async () => {
 
         <p v-if="recentOrders.length === 0" class="muted">{{ t('dash.noOrders') }}</p>
 
-        <table v-else class="table">
+        <div v-else style="overflow-x: auto">
+        <table class="table">
           <thead>
             <tr>
               <th>{{ t('dash.colOrder') }}</th>
@@ -142,9 +147,8 @@ onMounted(async () => {
             </tr>
           </tbody>
         </table>
+        </div>
       </section>
-
-      <div class="col-12 cross">+ + + + + + + + + + + +</div>
     </div>
   </div>
 </template>

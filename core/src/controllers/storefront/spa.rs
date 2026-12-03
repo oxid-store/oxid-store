@@ -22,6 +22,8 @@ fn sanitize_relative(path: &str) -> Option<PathBuf> {
     let mut clean = PathBuf::new();
     for comp in std::path::Path::new(path).components() {
         match comp {
+            // O histórico de temas mora dentro da pasta servida e nunca é público.
+            Component::Normal(part) if part == crate::services::themes::HISTORY_DIR => return None,
             Component::Normal(part) => clean.push(part),
             Component::CurDir => {}
             Component::ParentDir | Component::RootDir | Component::Prefix(_) => return None,

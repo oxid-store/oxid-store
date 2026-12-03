@@ -7,6 +7,7 @@ pub mod discounts;
 pub mod media_assets;
 pub mod order_items;
 pub mod orders;
+pub mod plugin_versions;
 pub mod plugins;
 pub mod product_images;
 pub mod product_variants;

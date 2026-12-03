@@ -5,7 +5,30 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use zip::ZipArchive;
 
+use crate::services::versioning;
+
 const ALLOWED_TYPES: [&str; 5] = ["payment", "shipping", "storage", "address", "event_hook"];
+pub const CATEGORIES: [&str; 7] = [
+    "payments",
+    "shipping",
+    "address",
+    "storage",
+    "marketing",
+    "fiscal",
+    "other",
+];
+
+/// Categoria usada quando o manifest não informa uma.
+pub fn default_category(plugin_type: &str) -> &'static str {
+    match plugin_type {
+        "payment" => "payments",
+        "shipping" => "shipping",
+        "address" => "address",
+        "storage" => "storage",
+        _ => "other",
+    }
+}
+
 const MAX_AGENTS_MD_BYTES: u64 = 64 * 1024;
 const WASM_MAGIC: [u8; 4] = [0x00, 0x61, 0x73, 0x6d]; // \0asm
 
@@ -38,6 +61,11 @@ pub struct PluginManifest {
     pub description: Option<String>,
     #[serde(rename = "type")]
     pub plugin_type: String,
+    /// Organização no Admin. As funções exigidas continuam vindo de `type`.
+    #[serde(default)]
+    pub category: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_oxidstore_version: Option<String>,
     #[serde(default)]
     pub permissions: Vec<String>,
     #[serde(default)]
@@ -90,6 +118,27 @@ impl PluginManifest {
             }
         }
         incoming
+    }
+
+    /// Configuração que acompanha a troca de `self` para `next`.
+    /// `snapshot` é a configuração guardada de `next`; os valores atuais prevalecem.
+    pub fn carry_config(&self, current: &Value, next: &PluginManifest, snapshot: Option<&Value>) -> Value {
+        let mut out = snapshot
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        if let Some(map) = current.as_object() {
+            for (key, value) in map {
+                out.insert(key.clone(), value.clone());
+            }
+        }
+        // Um segredo não pode virar campo legível em outra versão.
+        for field in self.config_schema.iter().filter(|f| f.is_secret()) {
+            if !next.config_schema.iter().any(|f| f.key == field.key && f.is_secret()) {
+                out.remove(&field.key);
+            }
+        }
+        Value::Object(out)
     }
 
     /// Chaves obrigatórias sem valor.
@@ -203,6 +252,21 @@ pub fn parse_plugin_zip(bytes: Vec<u8>) -> Result<ExtractedPluginPackage> {
         )));
     }
 
+    versioning::parse("version", &manifest.version)?;
+    if let Some(min) = &manifest.min_oxidstore_version {
+        versioning::parse("min_oxidstore_version", min)?;
+    }
+    if manifest.category.is_empty() {
+        manifest.category = default_category(&manifest.plugin_type).to_string();
+    }
+    if !CATEGORIES.contains(&manifest.category.as_str()) {
+        return Err(Error::BadRequest(format!(
+            "invalid category '{}'. Allowed: {}",
+            manifest.category,
+            CATEGORIES.join(", ")
+        )));
+    }
+
     Ok(ExtractedPluginPackage {
         manifest,
         manifest_raw,
@@ -236,6 +300,18 @@ mod tests {
         assert_eq!(changed["token"], "new");
         let unset = manifest().restore_secrets(json!({ "token": SECRET_MASK }), &json!({}));
         assert!(unset.get("token").is_none());
+    }
+
+    #[test]
+    fn carry_config_never_exposes_old_secrets() {
+        let mut next = manifest();
+        next.config_schema.retain(|f| f.key != "token");
+        let carried = manifest().carry_config(
+            &json!({ "token": "abc", "sandbox": true }),
+            &next,
+            Some(&json!({ "sandbox": false, "legacy": 1 })),
+        );
+        assert_eq!(carried, json!({ "sandbox": true, "legacy": 1 }));
     }
 
     #[test]

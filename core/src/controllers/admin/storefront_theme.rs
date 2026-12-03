@@ -4,7 +4,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-use axum::extract::Multipart;
+use axum::extract::{Multipart, Path as UrlPath};
 use chrono::{DateTime, Utc};
 use loco_rs::prelude::*;
 use serde::Serialize;
@@ -12,7 +12,11 @@ use zip::ZipArchive;
 
 use crate::{
     controllers::storefront::spa::storefront_dir,
-    services::auth::AuthAdmin,
+    services::{
+        auth::AuthAdmin,
+        themes::{self, ThemeManifest, HISTORY_DIR},
+        versioning,
+    },
 };
 
 const MAX_ZIP_BYTES: usize = 50 * 1024 * 1024; // 50 MB compressed
@@ -27,6 +31,11 @@ pub struct StorefrontThemeStatus {
     pub files_count: usize,
     pub total_bytes: u64,
     pub updated_at: Option<DateTime<Utc>>,
+    /// Ausente no tema padrão e em temas enviados antes de existir `theme.json`.
+    pub theme: Option<ThemeManifest>,
+    /// Preenchido na resposta de upload ou rollback.
+    pub previous_version: Option<String>,
+    pub change: Option<String>,
 }
 
 fn dir_stats(root: &Path) -> (usize, u64) {
@@ -39,6 +48,9 @@ fn dir_stats(root: &Path) -> (usize, u64) {
         };
         for entry in entries.flatten() {
             let p = entry.path();
+            if entry.file_name() == HISTORY_DIR {
+                continue;
+            }
             if p.is_dir() {
                 stack.push(p);
             } else if let Ok(meta) = entry.metadata() {
@@ -65,6 +77,9 @@ fn current_status() -> StorefrontThemeStatus {
             files_count,
             total_bytes,
             updated_at,
+            theme: themes::read_manifest(&dir),
+            previous_version: None,
+            change: None,
         }
     } else {
         StorefrontThemeStatus {
@@ -73,6 +88,9 @@ fn current_status() -> StorefrontThemeStatus {
             files_count: 0,
             total_bytes: 0,
             updated_at: None,
+            theme: None,
+            previous_version: None,
+            change: None,
         }
     }
 }
@@ -83,7 +101,7 @@ fn safe_zip_relpath(raw: &str) -> Option<PathBuf> {
         match comp {
             Component::Normal(p) => {
                 let s = p.to_string_lossy();
-                if s == "__MACOSX" || s == ".DS_Store" {
+                if s == "__MACOSX" || s == ".DS_Store" || s == HISTORY_DIR {
                     return None;
                 }
                 out.push(p);
@@ -107,7 +125,7 @@ fn extract_theme_zip(zip_bytes: Vec<u8>, target_dir: &Path) -> std::result::Resu
         return Err("ZIP exceeds 50 MB limit".to_string());
     }
 
-    let cursor = Cursor::new(zip_bytes);
+    let cursor = Cursor::new(zip_bytes.as_slice());
     let mut archive = ZipArchive::new(cursor).map_err(|e| format!("invalid ZIP archive: {e}"))?;
 
     // Collect valid file entries first so we can detect a single top-level wrapper folder (e.g. dist/)
@@ -202,10 +220,18 @@ fn extract_theme_zip(zip_bytes: Vec<u8>, target_dir: &Path) -> std::result::Resu
         fs::write(&dest, buf).map_err(|e| format!("failed writing file: {e}"))?;
     }
 
+    if let Err(message) = register_version(&staging, target_dir, &zip_bytes) {
+        let _ = fs::remove_dir_all(&staging);
+        return Err(message);
+    }
+
     // Replace target_dir cleanly (works even if target_dir is a Docker volume mount point)
     fs::create_dir_all(target_dir).map_err(|e| format!("failed preparing storefront dir: {e}"))?;
     if let Ok(existing) = fs::read_dir(target_dir) {
         for item in existing.flatten() {
+            if item.file_name() == HISTORY_DIR {
+                continue;
+            }
             let p = item.path();
             if p.is_dir() {
                 let _ = fs::remove_dir_all(&p);
@@ -233,8 +259,71 @@ fn extract_theme_zip(zip_bytes: Vec<u8>, target_dir: &Path) -> std::result::Resu
     let copy_res = copy_dir_recursive(&staging, target_dir);
     let _ = fs::remove_dir_all(&staging);
     copy_res.map_err(|e| format!("failed installing storefront files: {e}"))?;
+    themes::prune(target_dir);
 
     Ok(())
+}
+
+fn staged_files(root: &Path) -> std::io::Result<Vec<(String, Vec<u8>)>> {
+    let mut out = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for entry in fs::read_dir(dir)? {
+            let path = entry?.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else {
+                let name = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().into_owned();
+                out.push((name, fs::read(&path)?));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Exige um `theme.json` válido e compatível, e guarda a versão para rollback.
+fn register_version(staging: &Path, root: &Path, zip: &[u8]) -> std::result::Result<(), String> {
+    let raw = fs::read(staging.join(themes::THEME_FILE))
+        .map_err(|_| "theme.json is required next to index.html (slug, name, version)".to_string())?;
+    let manifest = themes::parse_manifest(&raw)?;
+    if let Some(reason) = versioning::incompatibility(manifest.min_oxidstore_version.as_deref()) {
+        return Err(reason);
+    }
+    let files = staged_files(staging).map_err(|e| format!("failed reading theme files: {e}"))?;
+    let hash = themes::hash_files(files.iter().map(|(n, d)| (n.as_str(), d.as_slice())));
+    themes::remember(root, &manifest, &hash, zip)
+}
+
+async fn install(bytes: Vec<u8>) -> Result<Response> {
+    let target = storefront_dir();
+    let before = themes::read_manifest(&target);
+
+    tokio::task::spawn_blocking(move || extract_theme_zip(bytes, &target))
+        .await
+        .map_err(|e| Error::Message(format!("task join error: {e}")))?
+        .map_err(Error::BadRequest)?;
+
+    let mut status = current_status();
+    if let Some(now) = &status.theme {
+        let same_theme = before.as_ref().filter(|b| b.slug == now.slug);
+        status.change = Some(
+            versioning::change(same_theme.map(|b| b.version.as_str()), &now.version, None).to_string(),
+        );
+        status.previous_version = same_theme.map(|b| b.version.clone());
+    }
+    format::json(status)
+}
+
+async fn list_versions(_admin: AuthAdmin) -> Result<Response> {
+    format::json(themes::list(&storefront_dir()))
+}
+
+async fn activate_version(
+    _admin: AuthAdmin,
+    UrlPath((slug, version)): UrlPath<(String, String)>,
+) -> Result<Response> {
+    let bytes = themes::stored_zip(&storefront_dir(), &slug, &version).ok_or_else(|| Error::NotFound)?;
+    install(bytes).await
 }
 
 async fn get_theme(_admin: AuthAdmin) -> Result<Response> {
@@ -262,14 +351,7 @@ async fn upload_theme(_admin: AuthAdmin, mut multipart: Multipart) -> Result<Res
     }
 
     let bytes = zip_bytes.ok_or_else(|| Error::BadRequest("missing 'file' field".to_string()))?;
-    let target = storefront_dir();
-
-    tokio::task::spawn_blocking(move || extract_theme_zip(bytes, &target))
-        .await
-        .map_err(|e| Error::Message(format!("task join error: {e}")))?
-        .map_err(Error::BadRequest)?;
-
-    format::json(current_status())
+    install(bytes).await
 }
 
 async fn reset_theme(_admin: AuthAdmin) -> Result<Response> {
@@ -277,6 +359,9 @@ async fn reset_theme(_admin: AuthAdmin) -> Result<Response> {
     if target.exists() {
         if let Ok(entries) = fs::read_dir(&target) {
             for entry in entries.flatten() {
+                if entry.file_name() == HISTORY_DIR {
+                    continue;
+                }
                 let p = entry.path();
                 if p.is_dir() {
                     let _ = fs::remove_dir_all(p);
@@ -295,4 +380,6 @@ pub fn routes() -> Routes {
         .add("/theme", get(get_theme))
         .add("/theme/upload", post(upload_theme))
         .add("/theme", delete(reset_theme))
+        .add("/theme/versions", get(list_versions))
+        .add("/theme/versions/{slug}/{version}/activate", post(activate_version))
 }

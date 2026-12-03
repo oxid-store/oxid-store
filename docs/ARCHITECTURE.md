@@ -33,6 +33,7 @@ flowchart LR
 - **MCP & Automation:** Dedicated API tokens prefixed with `oxid_mcp_...`, stored in PostgreSQL strictly as **SHA-256** hashes with granular scopes (`catalog`, `orders`, `customers`, `discounts`, `plugins`).
 
 ### 4. WebAssembly Plugin Engine (`.oxid`)
+- Plugin versions are recorded in `plugin_versions` with a copy under `{plugins}/{slug}/versions/`; themes keep their history in the storefront volume.
 - Plugins are standard ZIP archives (`.oxid`) containing `manifest.json` + `plugin.wasm`, plus an optional `AGENTS.md`.
 - Packages are reviewed before install: required exports per type are validated, and updates that change type, add domains or leave required settings empty disable the plugin.
 - Executed inside an **Extism** sandbox with:

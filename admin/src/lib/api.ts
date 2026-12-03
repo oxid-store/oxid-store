@@ -149,6 +149,8 @@ export interface PluginManifest {
   version: string
   author: string
   description?: string
+  category: string
+  min_oxidstore_version?: string
   type: 'payment' | 'shipping' | 'storage' | 'address' | 'event_hook'
   agents_md?: string
   permissions: string[]
@@ -179,6 +181,21 @@ export interface PluginInspection {
   installed: { version: string; plugin_type: string; is_active: boolean } | null
   new_permissions: string[]
   will_deactivate: boolean
+  change: 'new' | 'update' | 'downgrade' | 'reinstall' | 'conflict'
+  incompatible: string | null
+}
+
+export interface PluginVersion {
+  version: string
+  sha256: string
+  installed_at: string
+  is_current: boolean
+  incompatible: string | null
+}
+
+export interface ThemeVersion extends PluginVersion {
+  slug: string
+  name: string
 }
 
 export interface PluginView {
@@ -275,6 +292,9 @@ export interface StorefrontThemeStatus {
   files_count: number
   total_bytes: number
   updated_at: string | null
+  theme: { slug: string; name: string; version: string; description?: string } | null
+  previous_version: string | null
+  change: 'new' | 'update' | 'downgrade' | 'reinstall' | null
 }
 
 export function getToken(): string | null {

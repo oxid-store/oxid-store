@@ -12,30 +12,37 @@ const inspecting = ref(false)
 const installing = ref(false)
 const pending = ref<{ file: File; inspection: PluginInspection } | null>(null)
 const query = ref('')
-const typeFilter = ref('')
+const categoryFilter = ref('')
 const statusFilter = ref('')
 const { error, feedback, showError, showSuccess, clear } = useFeedback()
 
-const types = computed(() => [...new Set(plugins.value.map((p) => p.plugin_type))].sort())
+// Os embutidos ficam fora da lista até serem escolhidos no filtro.
+const NATIVE = 'native'
+const categories = computed(() => [...new Set(plugins.value.map((p) => p.manifest.category))].sort())
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase()
   return plugins.value.filter(
     (p) =>
       (!q || p.name.toLowerCase().includes(q) || p.slug.includes(q)) &&
-      (!typeFilter.value || p.plugin_type === typeFilter.value) &&
+      (!categoryFilter.value || p.manifest.category === categoryFilter.value) &&
       (!statusFilter.value || p.is_active === (statusFilter.value === 'active')),
   )
 })
 
 const groups = computed(() =>
-  [...new Set(filtered.value.map((p) => p.plugin_type))].sort().map((type) => ({
-    type,
-    items: filtered.value.filter((p) => p.plugin_type === type),
-    // Só um responde nesses tipos: avisa quando há mais de um ligado.
-    shadowed:
-      ['storage', 'address'].includes(type) &&
-      plugins.value.filter((p) => p.plugin_type === type && p.is_active).length > 1,
-  })),
+  [...new Set(filtered.value.map((p) => p.manifest.category))].sort().map((category) => {
+    const items = filtered.value.filter((p) => p.manifest.category === category)
+    return {
+      category,
+      items,
+      // Só um responde em `storage` e `address`: avisa quando há mais de um ligado.
+      shadowed: ['storage', 'address'].some(
+        (type) =>
+          items.some((p) => p.plugin_type === type) &&
+          plugins.value.filter((p) => p.plugin_type === type && p.is_active).length > 1,
+      ),
+    }
+  }),
 )
 
 async function loadPlugins() {
@@ -136,7 +143,22 @@ onMounted(loadPlugins)
 
     <FeedbackBar :error="error" :feedback="feedback" />
 
-    <section class="card">
+
+    <div class="ob-row" style="flex-wrap: wrap">
+      <input v-model="query" type="search" class="field" style="flex: 1; min-width: 220px" :placeholder="t('plugins.search')" :aria-label="t('plugins.search')" />
+      <select v-model="categoryFilter" class="field" style="width: auto" :aria-label="t('plugins.allCategories')">
+        <option value="">{{ t('plugins.allCategories') }}</option>
+        <option v-for="category in categories" :key="category" :value="category">{{ t(`plugins.cat.${category}`) }}</option>
+        <option :value="NATIVE">{{ t('plugins.cat.native') }}</option>
+      </select>
+      <select v-model="statusFilter" class="field" style="width: auto" :aria-label="t('plugins.allStatus')">
+        <option value="">{{ t('plugins.allStatus') }}</option>
+        <option value="active">{{ t('common.active') }}</option>
+        <option value="inactive">{{ t('common.inactive') }}</option>
+      </select>
+    </div>
+
+    <section v-if="categoryFilter === NATIVE" class="card">
       <div class="card__head">
         <span>{{ t('plugins.nativeCard') }}</span>
         <span class="status status--on">{{ t('common.active') }}</span>
@@ -153,7 +175,7 @@ onMounted(loadPlugins)
       </div>
     </section>
 
-    <div v-if="loading" class="card">
+    <div v-else-if="loading" class="card">
       <div class="loader"><i></i><i></i><i></i><i></i><i></i><i></i></div>
     </div>
 
@@ -163,23 +185,10 @@ onMounted(loadPlugins)
     </section>
 
     <template v-else>
-      <div class="ob-row" style="flex-wrap: wrap">
-        <input v-model="query" type="search" class="field" style="flex: 1; min-width: 220px" :placeholder="t('plugins.search')" :aria-label="t('plugins.search')" />
-        <select v-model="typeFilter" class="field" style="width: auto" :aria-label="t('plugins.allTypes')">
-          <option value="">{{ t('plugins.allTypes') }}</option>
-          <option v-for="type in types" :key="type" :value="type">{{ type }}</option>
-        </select>
-        <select v-model="statusFilter" class="field" style="width: auto" :aria-label="t('plugins.allStatus')">
-          <option value="">{{ t('plugins.allStatus') }}</option>
-          <option value="active">{{ t('common.active') }}</option>
-          <option value="inactive">{{ t('common.inactive') }}</option>
-        </select>
-      </div>
-
       <p v-if="filtered.length === 0" class="card muted" style="margin: 0">{{ t('plugins.noMatch') }}</p>
-      <section v-for="group in groups" :key="group.type" class="card" style="display: grid; gap: 0">
+      <section v-for="group in groups" :key="group.category" class="card" style="display: grid; gap: 0">
         <div class="card__head">
-          <span>{{ group.type }} · {{ group.items.length }}</span>
+          <span>{{ t(`plugins.cat.${group.category}`) }} · {{ group.items.length }}</span>
         </div>
         <p v-if="group.shadowed" class="muted" style="margin: 0; font-size: 13px">{{ t('plugins.shadowed') }}</p>
         <div
@@ -193,6 +202,7 @@ onMounted(loadPlugins)
             <div class="mono muted" style="font-size: 12px">{{ plugin.slug }} · v{{ plugin.version }}</div>
           </router-link>
           <div class="ob-row">
+            <span class="tag">{{ plugin.plugin_type }}</span>
             <span v-if="plugin.in_use" class="tag tag--primary">{{ t('plugins.inUse') }}</span>
             <span v-if="plugin.missing_config.length > 0" class="tag tag--primary">{{ t('plugins.needsConfig') }}</span>
             <span v-if="plugin.manifest.agents_md" class="tag">AGENTS.md</span>

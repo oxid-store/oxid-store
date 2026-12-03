@@ -3,7 +3,10 @@ use loco_rs::prelude::*;
 use serde_json::Value;
 
 use crate::{
-    plugins::manager::{self, TogglePluginInput},
+    plugins::{
+        manager::{self, TogglePluginInput},
+        versions,
+    },
     services::auth::AuthAdmin,
 };
 
@@ -67,6 +70,22 @@ async fn test(
     format::json(manager::test_plugin(&ctx, &slug, input).await?)
 }
 
+async fn list_versions(
+    _admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    Path(slug): Path<String>,
+) -> Result<Response> {
+    format::json(versions::list(&ctx, &slug).await?)
+}
+
+async fn activate_version(
+    _admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    Path((slug, version)): Path<(String, String)>,
+) -> Result<Response> {
+    format::json(versions::activate(&ctx, &slug, &version).await?)
+}
+
 async fn toggle(
     _admin: AuthAdmin,
     State(ctx): State<AppContext>,
@@ -107,4 +126,6 @@ pub fn routes() -> Routes {
         .add("/{slug}", get(detail))
         .add("/{slug}", delete(remove))
         .add("/{slug}/test", post(test))
+        .add("/{slug}/versions", get(list_versions))
+        .add("/{slug}/versions/{version}/activate", post(activate_version))
 }

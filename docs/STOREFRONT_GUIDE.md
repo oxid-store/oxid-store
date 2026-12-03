@@ -88,9 +88,14 @@ You have **two ways** to deploy and update a custom storefront on an already-run
 
 ### Option A — Upload a `.zip` directly in Admin (Static Builds: Vue, React, Vite, Astro, Svelte)
 1. Build your storefront locally (`npm run build` → `dist/`).
-2. Zip the `dist/` folder (must include `index.html` at root or inside a single top-level folder like `dist/index.html`).
-3. Open **Admin → Storefront** (`/admin/storefront`) and upload the `.zip` archive.
-4. OxidStore extracts it into `/data/storefront` and serves it live at `/` immediately — zero restart, zero downtime, and OxidStore Core updates never overwrite it. You can also click **Reset to Default** at any time.
+2. Add a `theme.json` next to `index.html` (in Vite, put it in `public/`):
+   ```json
+   { "slug": "my-theme", "name": "My Theme", "version": "1.0.0", "min_oxidstore_version": "0.0.3-alpha" }
+   ```
+   `slug`, `name` and a SemVer `version` are required. The same version with different content is refused. The last 5 previous versions of each theme can be restored in **Admin → Storefront**. A theme installed before this requirement keeps working, but is not in the history.
+3. Zip the `dist/` folder (must include `index.html` at root or inside a single top-level folder like `dist/index.html`).
+4. Open **Admin → Storefront** (`/admin/storefront`) and upload the `.zip` archive.
+5. OxidStore extracts it into `/data/storefront` and serves it live at `/` immediately — zero restart, zero downtime, and OxidStore Core updates never overwrite it. You can also click **Reset to Default** at any time.
 
 ### Option B — Host Externally via Headless API (SSR: Next.js, Nuxt, Remix, Mobile)
 1. Keep OxidStore running at `https://api.yourstore.com` (serving `/api/v1/*` and `/admin`).

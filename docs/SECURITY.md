@@ -43,6 +43,10 @@ Every third-party plugin executes inside an isolated **Extism WebAssembly sandbo
 - The Admin **Test** tab calls real external services. It is limited to `address` and `shipping` plugins.
 - `GET /api/v1/storefront/address/{zip}` is public and has **no rate limit**. Add one at your reverse proxy.
 
+### Version History
+- Plugin rollback verifies the stored files against the recorded hash.
+- Theme history lives in `.oxid-versions/` inside the storefront volume and is never served over HTTP.
+
 ### Rules for Payment Plugin Authors (Webhooks)
 - **Always verify webhook signatures inside `handle_webhook`!** The Core passes raw `headers` and raw `body` bytes + your encrypted `config` (containing your webhook signing secret) to your Wasm plugin. Verify HMAC-SHA256 / Stripe-Signature / MercadoPago signature before returning `WebhookAction::MarkPaid`.
 - **Never trust unauthenticated webhooks in production:** OxidStore automatically disables the built-in `pix-mock` provider whenever `LOCO_ENV=production` (unless explicitly overridden with `ENABLE_MOCK_PAYMENTS=true` for staging).

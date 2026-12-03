@@ -17,6 +17,7 @@ mod m20250107_000014_discounts;
 mod m20250108_000015_api_tokens;
 mod m20250108_000016_variant_image;
 mod m20250109_000017_store_settings;
+mod m20250110_000018_plugin_versions;
 
 pub struct Migrator;
 
@@ -41,6 +42,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20250108_000015_api_tokens::Migration),
             Box::new(m20250108_000016_variant_image::Migration),
             Box::new(m20250109_000017_store_settings::Migration),
+            Box::new(m20250110_000018_plugin_versions::Migration),
         ]
     }
 }

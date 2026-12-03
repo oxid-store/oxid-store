@@ -24,6 +24,8 @@ my-plugin.oxid (ZIP)
 ```json
 {
   "slug": "s3-storage",
+  "category": "storage",
+  "min_oxidstore_version": "0.0.3-alpha",
   "name": "S3 / R2 / MinIO Storage",
   "version": "0.1.0",
   "type": "storage",
@@ -112,8 +114,16 @@ zip -j s3-storage.oxid manifest.json plugin.wasm
 
 ---
 
-## 5. Roadmap (not implemented yet)
+## 5. Categories, Versions and Rollback
 
-- **Categories:** a `category` manifest field to organize and filter plugins, including built-in providers.
-- **Versioning and rollback:** SemVer validation, minimum OxidStore version, version history and rollback for plugins.
-- **Theme versioning:** a `theme.json` manifest with version history and rollback for storefront themes.
+| Manifest field | Rule |
+| :--- | :--- |
+| `version` | Required, SemVer (`1.2.0`). The same version with different content is refused. |
+| `category` | `payments`, `shipping`, `address`, `storage`, `marketing`, `fiscal` or `other`. Derived from `type` when absent. |
+| `min_oxidstore_version` | Optional. Older cores refuse the package. A pre-release such as `0.0.3-alpha` is older than `0.0.3`. |
+
+- The install review says whether the package is new, an update, a downgrade or a reinstall.
+- The current and previous versions are kept (5 in total) and can be restored in the **Versions** tab.
+- On update or rollback, current settings win; settings that only the target version knows come back from its snapshot. A secret is dropped if the target version no longer declares it as secret.
+- A change of type or new domains, or empty required settings, disables the plugin.
+- Built-in providers are listed under the **Built-in** category filter.

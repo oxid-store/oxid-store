@@ -4,6 +4,8 @@
   "version": "0.1.0",
   "author": "OxidStore",
   "type": "payment",
+  "category": "payments",
+  "min_oxidstore_version": "0.0.3-alpha",
   "permissions": ["api.example.com"],
   "config_schema": [
     {

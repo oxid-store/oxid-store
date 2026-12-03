@@ -9,4 +9,6 @@ pub mod discounts;
 pub mod media;
 pub mod media_import;
 pub mod store_settings;
+pub mod themes;
 pub mod updater;
+pub mod versioning;

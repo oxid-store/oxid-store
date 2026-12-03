@@ -13,12 +13,13 @@ use crate::{
     plugins::{
         crypto,
         local_storage::LocalStorageProvider,
-        manifest::{parse_plugin_zip, required_exports, PluginManifest},
+        manifest::{default_category, parse_plugin_zip, required_exports, PluginManifest},
+        versions,
         pix_mock::PixMockProvider,
         traits::{AddressLookup, PaymentProvider, ShippingItem, ShippingProvider, ShippingRate, StorageProvider},
         wasm_host::{self, ExtismPaymentProvider, ExtismShippingProvider, ExtismStorageProvider},
     },
-    services::catalog,
+    services::{catalog, versioning},
 };
 
 #[derive(Clone, Debug, Serialize)]
@@ -68,9 +69,18 @@ pub fn plugins_base_path(ctx: &AppContext) -> PathBuf {
     PathBuf::from(std::env::var("PLUGINS_PATH").unwrap_or_else(|_| "/data/plugins".to_string()))
 }
 
-fn to_plugin_view(model: plugins_model::Model) -> Result<PluginView> {
-    let manifest: PluginManifest = serde_json::from_value(model.manifest.clone())
+/// Lê um manifest salvo, completando campos que versões antigas não tinham.
+pub fn parse_manifest(raw: Value) -> Result<PluginManifest> {
+    let mut manifest: PluginManifest = serde_json::from_value(raw)
         .map_err(|e| Error::string(&format!("corrupted plugin manifest in db: {e}")))?;
+    if manifest.category.is_empty() {
+        manifest.category = default_category(&manifest.plugin_type).to_string();
+    }
+    Ok(manifest)
+}
+
+fn to_plugin_view(model: plugins_model::Model) -> Result<PluginView> {
+    let manifest = parse_manifest(model.manifest.clone())?;
     let config = crypto::decrypt_config(&model.config_encrypted)?;
     let missing_config = manifest.missing_required(&config);
     let config = manifest.mask_secrets(config);
@@ -111,6 +121,10 @@ pub struct PluginInspection {
     pub new_permissions: Vec<String>,
     /// A instalação vai desativar o plugin até o lojista revisar e reativar.
     pub will_deactivate: bool,
+    /// `new`, `update`, `downgrade`, `reinstall` ou `conflict`.
+    pub change: String,
+    /// Preenchido quando este core é antigo demais para o pacote.
+    pub incompatible: Option<String>,
 }
 
 /// Mudança de tipo ou de domínios exige nova ativação.
@@ -136,6 +150,7 @@ pub async fn inspect_plugin_package(ctx: &AppContext, zip_bytes: Vec<u8>) -> Res
     let pkg = parse_plugin_zip(zip_bytes)?;
     let required = required_exports(&pkg.manifest.plugin_type);
     let wasm_size = pkg.wasm_bytes.len();
+    let content = versions::content_hash(&pkg.manifest, &pkg.wasm_bytes)?;
     let missing_exports = wasm_host::missing_exports(pkg.wasm_bytes, required).await?;
 
     let existing = plugins_model::Entity::find()
@@ -143,7 +158,26 @@ pub async fn inspect_plugin_package(ctx: &AppContext, zip_bytes: Vec<u8>) -> Res
         .one(&ctx.db)
         .await?;
 
+    let same_content = match &existing {
+        Some(model) => {
+            versions::ensure_current(ctx, model).await?;
+            versions::find(ctx, model.id, &pkg.manifest.version)
+                .await?
+                .map(|row| row.sha256 == content)
+        }
+        None => None,
+    };
+    let change = versioning::change(
+        existing.as_ref().map(|m| m.version.as_str()),
+        &pkg.manifest.version,
+        same_content,
+    )
+    .to_string();
+    let incompatible = versioning::incompatibility(pkg.manifest.min_oxidstore_version.as_deref());
+
     Ok(PluginInspection {
+        change,
+        incompatible,
         wasm_size,
         sha256,
         required_exports: required.iter().map(|s| (*s).to_string()).collect(),
@@ -169,74 +203,102 @@ pub async fn inspect_plugin_package(ctx: &AppContext, zip_bytes: Vec<u8>) -> Res
 /// Instala ou atualiza um pacote `.zip`/`.oxid` em `/data/plugins/{slug}` e registra no banco.
 pub async fn install_plugin_package(ctx: &AppContext, zip_bytes: Vec<u8>) -> Result<PluginView> {
     let pkg = parse_plugin_zip(zip_bytes)?;
-    let slug = pkg.manifest.slug.clone();
+    let next = pkg.manifest;
 
-    let missing = wasm_host::missing_exports(
-        pkg.wasm_bytes.clone(),
-        required_exports(&pkg.manifest.plugin_type),
-    )
-    .await?;
+    if let Some(reason) = versioning::incompatibility(next.min_oxidstore_version.as_deref()) {
+        return Err(Error::BadRequest(reason));
+    }
+    let missing = wasm_host::missing_exports(pkg.wasm_bytes.clone(), required_exports(&next.plugin_type))
+        .await?;
     if !missing.is_empty() {
         return Err(Error::BadRequest(format!(
             "plugin.wasm is missing exports required by type '{}': {}",
-            pkg.manifest.plugin_type,
+            next.plugin_type,
             missing.join(", ")
         )));
     }
 
-    let plugin_dir = plugins_base_path(ctx).join(&slug);
-    tokio::fs::create_dir_all(&plugin_dir)
-        .await
-        .map_err(|e| Error::string(&format!("failed to create plugin dir: {e}")))?;
-
-    tokio::fs::write(plugin_dir.join("manifest.json"), &pkg.manifest_raw)
-        .await
-        .map_err(|e| Error::string(&format!("failed to write manifest.json: {e}")))?;
-
-    tokio::fs::write(plugin_dir.join("plugin.wasm"), &pkg.wasm_bytes)
-        .await
-        .map_err(|e| Error::string(&format!("failed to write plugin.wasm: {e}")))?;
-
-    let manifest_json = serde_json::to_value(&pkg.manifest)
-        .map_err(|e| Error::string(&format!("manifest serialize error: {e}")))?;
-
-    let now = Utc::now().fixed_offset();
-
     let existing = plugins_model::Entity::find()
-        .filter(plugins_model::Column::Slug.eq(&slug))
+        .filter(plugins_model::Column::Slug.eq(&next.slug))
         .one(&ctx.db)
         .await?;
 
+    let config = match &existing {
+        Some(model) => {
+            versions::ensure_current(ctx, model).await?;
+            let stored = versions::find(ctx, model.id, &next.version).await?;
+            let hash = versions::content_hash(&next, &pkg.wasm_bytes)?;
+            if stored.as_ref().is_some_and(|row| row.sha256 != hash) {
+                return Err(Error::BadRequest(format!(
+                    "version {} already exists with different content; bump the version",
+                    next.version
+                )));
+            }
+            let current = parse_manifest(model.manifest.clone())?;
+            let saved = crypto::decrypt_config(&model.config_encrypted)?;
+            let snapshot = stored
+                .map(|row| crypto::decrypt_config(&row.config_encrypted))
+                .transpose()?;
+            versions::snapshot_config(ctx, model).await?;
+            current.carry_config(&saved, &next, snapshot.as_ref())
+        }
+        None => {
+            // Popula defaults do config_schema na primeira instalação
+            let defaults: serde_json::Map<String, Value> = next
+                .config_schema
+                .iter()
+                .filter_map(|f| f.default.clone().map(|d| (f.key.clone(), d)))
+                .collect();
+            Value::Object(defaults)
+        }
+    };
+
+    apply_version(ctx, existing, &next, &pkg.wasm_bytes, config).await
+}
+
+/// Coloca `next` em uso: arquivos ativos, linha do plugin e histórico.
+pub async fn apply_version(
+    ctx: &AppContext,
+    existing: Option<plugins_model::Model>,
+    next: &PluginManifest,
+    wasm: &[u8],
+    config: Value,
+) -> Result<PluginView> {
+    let plugin_dir = plugins_base_path(ctx).join(&next.slug);
+    tokio::fs::create_dir_all(&plugin_dir)
+        .await
+        .map_err(|e| Error::string(&format!("failed to create plugin dir: {e}")))?;
+    tokio::fs::write(plugin_dir.join("manifest.json"), serde_json::to_vec_pretty(next)?)
+        .await
+        .map_err(|e| Error::string(&format!("failed to write manifest.json: {e}")))?;
+    tokio::fs::write(plugin_dir.join("plugin.wasm"), wasm)
+        .await
+        .map_err(|e| Error::string(&format!("failed to write plugin.wasm: {e}")))?;
+
+    let manifest_json = serde_json::to_value(next)?;
+    let encrypted = crypto::encrypt_config(&config)?;
+    let now = Utc::now().fixed_offset();
+
     let saved = if let Some(model) = existing {
-        let saved_config = crypto::decrypt_config(&model.config_encrypted)?;
-        let deactivate = needs_reactivation(&model, &pkg.manifest)
-            || !pkg.manifest.missing_required(&saved_config).is_empty();
+        let deactivate = needs_reactivation(&model, next) || !next.missing_required(&config).is_empty();
         let mut active: plugins_model::ActiveModel = model.into();
         if deactivate {
             active.is_active = Set(false);
         }
-        active.name = Set(pkg.manifest.name);
-        active.version = Set(pkg.manifest.version);
-        active.plugin_type = Set(pkg.manifest.plugin_type);
+        active.name = Set(next.name.clone());
+        active.version = Set(next.version.clone());
+        active.plugin_type = Set(next.plugin_type.clone());
         active.manifest = Set(manifest_json);
+        active.config_encrypted = Set(encrypted);
         active.updated_at = Set(now);
         active.update(&ctx.db).await?
     } else {
-        // Popula defaults do config_schema na primeira instalação
-        let mut default_cfg = serde_json::Map::new();
-        for field in &pkg.manifest.config_schema {
-            if let Some(def) = &field.default {
-                default_cfg.insert(field.key.clone(), def.clone());
-            }
-        }
-        let encrypted = crypto::encrypt_config(&Value::Object(default_cfg))?;
-
         plugins_model::ActiveModel {
             id: Set(Uuid::new_v4()),
-            slug: Set(slug),
-            name: Set(pkg.manifest.name),
-            version: Set(pkg.manifest.version),
-            plugin_type: Set(pkg.manifest.plugin_type),
+            slug: Set(next.slug.clone()),
+            name: Set(next.name.clone()),
+            version: Set(next.version.clone()),
+            plugin_type: Set(next.plugin_type.clone()),
             is_active: Set(false),
             manifest: Set(manifest_json),
             config_encrypted: Set(encrypted),
@@ -247,6 +309,8 @@ pub async fn install_plugin_package(ctx: &AppContext, zip_bytes: Vec<u8>) -> Res
         .await?
     };
 
+    versions::record(ctx, &saved, next, wasm).await?;
+    versions::prune(ctx, &saved).await?;
     to_plugin_view(saved)
 }
 
@@ -290,7 +354,7 @@ pub struct PluginDetail {
     pub missing_exports: Vec<String>,
 }
 
-async fn find_plugin(ctx: &AppContext, slug: &str) -> Result<plugins_model::Model> {
+pub async fn find_plugin(ctx: &AppContext, slug: &str) -> Result<plugins_model::Model> {
     plugins_model::Entity::find()
         .filter(plugins_model::Column::Slug.eq(slug))
         .one(&ctx.db)

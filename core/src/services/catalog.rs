@@ -2,14 +2,18 @@ use std::{collections::HashMap, path::PathBuf};
 
 use chrono::Utc;
 use loco_rs::prelude::*;
-use sea_orm::{ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, Set};
+use sea_orm::{
+    ColumnTrait, DatabaseTransaction, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, Set,
+    TransactionTrait,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
 use crate::{
     models::{
-        collection_products, collections, media_assets, product_images, product_variants, products,
+        cart_items, collection_products, collections, media_assets, order_items, product_images,
+        product_variants, products,
     },
     services::media,
 };
@@ -520,11 +524,52 @@ pub async fn update_product(
     get_product_by_id(ctx, id).await
 }
 
+/// Prepares variants for deletion. Order history is permanent, so it blocks the deletion;
+/// cart lines are disposable and are removed.
+async fn release_variants(
+    txn: &DatabaseTransaction,
+    variant_ids: Vec<Uuid>,
+    blocked_message: &str,
+) -> Result<()> {
+    if variant_ids.is_empty() {
+        return Ok(());
+    }
+    let ordered = order_items::Entity::find()
+        .filter(order_items::Column::VariantId.is_in(variant_ids.clone()))
+        .count(txn)
+        .await?;
+    if ordered > 0 {
+        return Err(Error::BadRequest(blocked_message.to_string()));
+    }
+    cart_items::Entity::delete_many()
+        .filter(cart_items::Column::VariantId.is_in(variant_ids))
+        .exec(txn)
+        .await?;
+    Ok(())
+}
+
 pub async fn delete_product(ctx: &AppContext, id: Uuid) -> Result<()> {
-    let result = products::Entity::delete_by_id(id).exec(&ctx.db).await?;
+    let txn = ctx.db.begin().await?;
+
+    let variant_ids = product_variants::Entity::find()
+        .filter(product_variants::Column::ProductId.eq(id))
+        .all(&txn)
+        .await?
+        .into_iter()
+        .map(|v| v.id)
+        .collect();
+    release_variants(
+        &txn,
+        variant_ids,
+        "this product has orders and cannot be deleted; change its status to 'archived' to remove it from the store",
+    )
+    .await?;
+
+    let result = products::Entity::delete_by_id(id).exec(&txn).await?;
     if result.rows_affected == 0 {
         return Err(Error::NotFound);
     }
+    txn.commit().await?;
     Ok(())
 }
 
@@ -683,9 +728,17 @@ pub async fn delete_variant(ctx: &AppContext, product_id: Uuid, variant_id: Uuid
         .await?
         .ok_or_else(|| Error::NotFound)?;
 
+    let txn = ctx.db.begin().await?;
+    release_variants(
+        &txn,
+        vec![existing.id],
+        "this variant has orders and cannot be deleted; set its stock to 0 to stop selling it",
+    )
+    .await?;
     product_variants::Entity::delete_by_id(existing.id)
-        .exec(&ctx.db)
+        .exec(&txn)
         .await?;
+    txn.commit().await?;
     Ok(())
 }
 

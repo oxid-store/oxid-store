@@ -19,7 +19,10 @@ use crate::{
         traits::{AddressLookup, PaymentProvider, ShippingItem, ShippingProvider, ShippingRate, StorageProvider},
         wasm_host::{self, ExtismPaymentProvider, ExtismShippingProvider, ExtismStorageProvider},
     },
-    services::{catalog, versioning},
+    services::{
+        audit::{self, AuditActor},
+        catalog, store_settings, versioning,
+    },
 };
 
 #[derive(Clone, Debug, Serialize)]
@@ -48,7 +51,8 @@ pub struct TogglePluginInput {
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct ShippingRatesInput {
-    pub origin_zip: String,
+    #[serde(default)]
+    pub origin_zip: Option<String>,
     pub dest_zip: String,
     pub items: Vec<ShippingItem>,
 }
@@ -201,7 +205,11 @@ pub async fn inspect_plugin_package(ctx: &AppContext, zip_bytes: Vec<u8>) -> Res
 }
 
 /// Instala ou atualiza um pacote `.zip`/`.oxid` em `/data/plugins/{slug}` e registra no banco.
-pub async fn install_plugin_package(ctx: &AppContext, zip_bytes: Vec<u8>) -> Result<PluginView> {
+pub async fn install_plugin_package(
+    ctx: &AppContext,
+    zip_bytes: Vec<u8>,
+    actor: &AuditActor,
+) -> Result<PluginView> {
     let pkg = parse_plugin_zip(zip_bytes)?;
     let next = pkg.manifest;
 
@@ -222,6 +230,15 @@ pub async fn install_plugin_package(ctx: &AppContext, zip_bytes: Vec<u8>) -> Res
         .filter(plugins_model::Column::Slug.eq(&next.slug))
         .one(&ctx.db)
         .await?;
+
+    let before_meta = existing.as_ref().map(|m| {
+        json!({
+            "name": m.name,
+            "version": m.version,
+            "plugin_type": m.plugin_type,
+            "is_active": m.is_active,
+        })
+    });
 
     let config = match &existing {
         Some(model) => {
@@ -253,7 +270,25 @@ pub async fn install_plugin_package(ctx: &AppContext, zip_bytes: Vec<u8>) -> Res
         }
     };
 
-    apply_version(ctx, existing, &next, &pkg.wasm_bytes, config).await
+    let view = apply_version(ctx, existing, &next, &pkg.wasm_bytes, config).await?;
+    let after_meta = json!({
+        "name": view.name,
+        "version": view.version,
+        "plugin_type": view.plugin_type,
+        "is_active": view.is_active,
+    });
+    let diff = audit::diff_objects(&before_meta.unwrap_or_else(|| json!({})), &after_meta);
+    audit::record(
+        &ctx.db,
+        actor,
+        "plugin.install",
+        "plugin",
+        view.slug.clone(),
+        diff,
+    )
+    .await?;
+
+    Ok(view)
 }
 
 /// Coloca `next` em uso: arquivos ativos, linha do plugin e histórico.
@@ -452,6 +487,7 @@ pub async fn toggle_plugin(
     ctx: &AppContext,
     slug: &str,
     is_active: bool,
+    actor: &AuditActor,
 ) -> Result<PluginView> {
     let model = plugins_model::Entity::find()
         .filter(plugins_model::Column::Slug.eq(slug))
@@ -464,10 +500,25 @@ pub async fn toggle_plugin(
         require_complete(&view.missing_config)?;
     }
 
+    let was_active = model.is_active;
     let mut active: plugins_model::ActiveModel = model.into();
     active.is_active = Set(is_active);
     active.updated_at = Set(Utc::now().fixed_offset());
     let updated = active.update(&ctx.db).await?;
+
+    if was_active != updated.is_active {
+        audit::record(
+            &ctx.db,
+            actor,
+            "plugin.toggle",
+            "plugin",
+            updated.slug.clone(),
+            json!({
+                "is_active": { "before": was_active, "after": updated.is_active },
+            }),
+        )
+        .await?;
+    }
 
     to_plugin_view(updated)
 }
@@ -476,6 +527,7 @@ pub async fn update_plugin_config(
     ctx: &AppContext,
     slug: &str,
     config: Value,
+    actor: &AuditActor,
 ) -> Result<PluginView> {
     if !config.is_object() {
         return Err(Error::BadRequest(
@@ -503,15 +555,36 @@ pub async fn update_plugin_config(
     active.updated_at = Set(Utc::now().fixed_offset());
     let updated = active.update(&ctx.db).await?;
 
+    // Nunca armazena segredos de plugins no audit_logs; apenas nomes dos campos alterados (segredos viram [REDACTED]).
+    let diff = audit::diff_plugin_config(&manifest, &saved, &config);
+    if diff.as_object().is_some_and(|m| !m.is_empty()) {
+        audit::record(
+            &ctx.db,
+            actor,
+            "plugin.config_update",
+            "plugin",
+            updated.slug.clone(),
+            diff,
+        )
+        .await?;
+    }
+
     to_plugin_view(updated)
 }
 
-pub async fn delete_plugin(ctx: &AppContext, slug: &str) -> Result<()> {
+pub async fn delete_plugin(ctx: &AppContext, slug: &str, actor: &AuditActor) -> Result<()> {
     let model = plugins_model::Entity::find()
         .filter(plugins_model::Column::Slug.eq(slug))
         .one(&ctx.db)
         .await?
         .ok_or_else(|| Error::NotFound)?;
+
+    let before_meta = json!({
+        "name": model.name,
+        "version": model.version,
+        "plugin_type": model.plugin_type,
+        "is_active": model.is_active,
+    });
 
     plugins_model::Entity::delete_by_id(model.id)
         .exec(&ctx.db)
@@ -519,6 +592,10 @@ pub async fn delete_plugin(ctx: &AppContext, slug: &str) -> Result<()> {
 
     let plugin_dir = plugins_base_path(ctx).join(slug);
     let _ = tokio::fs::remove_dir_all(plugin_dir).await;
+
+    let changes = audit::diff_objects(&before_meta, &json!({}));
+    audit::record(&ctx.db, actor, "plugin.delete", "plugin", slug, changes).await?;
+
     Ok(())
 }
 
@@ -612,17 +689,25 @@ pub async fn resolve_payment_provider(
     Ok((Box::new(provider), model.slug, config))
 }
 
-/// Executa todos os plugins ativos do tipo `shipping` via Extism/Wasm.
-pub async fn calculate_shipping_rates(
-    ctx: &AppContext,
-    input: ShippingRatesInput,
-) -> Result<Vec<PluginShippingQuote>> {
-    let active_shipping = plugins_model::Entity::find()
-        .filter(plugins_model::Column::PluginType.eq("shipping"))
-        .filter(plugins_model::Column::IsActive.eq(true))
-        .all(&ctx.db)
-        .await?;
+/// Prefere o CEP de origem configurado na loja; só cai para o enviado pelo cliente se não houver configuração.
+pub fn resolve_origin_zip(
+    store_origin_zip: Option<&str>,
+    client_origin_zip: Option<&str>,
+) -> Option<String> {
+    store_origin_zip
+        .map(str::trim)
+        .filter(|z| !z.is_empty())
+        .or_else(|| client_origin_zip.map(str::trim).filter(|z| !z.is_empty()))
+        .map(str::to_string)
+}
 
+async fn run_shipping_plugins(
+    ctx: &AppContext,
+    active_shipping: Vec<plugins_model::Model>,
+    origin_zip: &str,
+    dest_zip: &str,
+    items: Vec<ShippingItem>,
+) -> Result<Vec<PluginShippingQuote>> {
     let mut quotes = Vec::new();
     for model in active_shipping {
         let manifest: PluginManifest = serde_json::from_value(model.manifest.clone())
@@ -638,9 +723,9 @@ pub async fn calculate_shipping_rates(
 
         let rates = provider
             .calculate_rates(
-                input.origin_zip.clone(),
-                input.dest_zip.clone(),
-                input.items.clone(),
+                origin_zip.to_string(),
+                dest_zip.to_string(),
+                items.clone(),
                 config,
             )
             .await?;
@@ -653,6 +738,74 @@ pub async fn calculate_shipping_rates(
     }
 
     Ok(quotes)
+}
+
+/// Indica se existe ao menos um plugin de frete ativo.
+pub async fn has_active_shipping_plugins(ctx: &AppContext) -> Result<bool> {
+    let active = plugins_model::Entity::find()
+        .filter(plugins_model::Column::PluginType.eq("shipping"))
+        .filter(plugins_model::Column::IsActive.eq(true))
+        .one(&ctx.db)
+        .await?;
+    Ok(active.is_some())
+}
+
+/// Executa todos os plugins ativos do tipo `shipping` via Extism/Wasm.
+/// Prefere o CEP de origem configurado em `store_settings` sobre o `origin_zip` enviado pelo cliente.
+pub async fn calculate_shipping_rates(
+    ctx: &AppContext,
+    input: ShippingRatesInput,
+) -> Result<Vec<PluginShippingQuote>> {
+    let active_shipping = plugins_model::Entity::find()
+        .filter(plugins_model::Column::PluginType.eq("shipping"))
+        .filter(plugins_model::Column::IsActive.eq(true))
+        .all(&ctx.db)
+        .await?;
+
+    if active_shipping.is_empty() {
+        return Ok(vec![]);
+    }
+
+    let settings = store_settings::get_settings(ctx).await?;
+    let origin_zip = resolve_origin_zip(
+        settings.shipping_origin_zip.as_deref(),
+        input.origin_zip.as_deref(),
+    )
+    .ok_or_else(|| {
+        Error::BadRequest("shipping origin postal code is not configured".to_string())
+    })?;
+
+    run_shipping_plugins(ctx, active_shipping, &origin_zip, &input.dest_zip, input.items).await
+}
+
+/// Recalcula cotações de frete no checkout usando exclusivamente o CEP de origem salvo na loja.
+pub async fn calculate_shipping_rates_for_checkout(
+    ctx: &AppContext,
+    dest_zip: &str,
+    items: Vec<ShippingItem>,
+) -> Result<(bool, Vec<PluginShippingQuote>)> {
+    let active_shipping = plugins_model::Entity::find()
+        .filter(plugins_model::Column::PluginType.eq("shipping"))
+        .filter(plugins_model::Column::IsActive.eq(true))
+        .all(&ctx.db)
+        .await?;
+
+    if active_shipping.is_empty() {
+        return Ok((false, vec![]));
+    }
+
+    let settings = store_settings::get_settings(ctx).await?;
+    let origin_zip = settings
+        .shipping_origin_zip
+        .as_deref()
+        .map(str::trim)
+        .filter(|z| !z.is_empty())
+        .ok_or_else(|| {
+            Error::BadRequest("store shipping_origin_zip is not configured".to_string())
+        })?;
+
+    let quotes = run_shipping_plugins(ctx, active_shipping, origin_zip, dest_zip, items).await?;
+    Ok((true, quotes))
 }
 
 /// Busca um endereço no plugin `address` ativo mais recente.

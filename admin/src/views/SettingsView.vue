@@ -47,6 +47,7 @@ const storeForm = reactive({
   timezone: 'America/Sao_Paulo',
   weight_unit: 'g',
   dimension_unit: 'cm',
+  shipping_origin_zip: '',
 })
 const savingStore = ref(false)
 const store = useFeedback()
@@ -90,6 +91,7 @@ async function loadStoreSettings() {
     storeForm.timezone = s.timezone
     storeForm.weight_unit = s.weight_unit
     storeForm.dimension_unit = s.dimension_unit
+    storeForm.shipping_origin_zip = s.shipping_origin_zip || ''
   } catch (err) {
     store.showError(err instanceof Error ? err : t('set.storeLoadFail'))
   }
@@ -112,6 +114,7 @@ async function saveStoreSettings() {
         timezone: storeForm.timezone,
         weight_unit: storeForm.weight_unit,
         dimension_unit: storeForm.dimension_unit,
+        shipping_origin_zip: storeForm.shipping_origin_zip,
       }),
     })
     storeForm.accepted_currencies = [...saved.accepted_currencies]
@@ -252,6 +255,17 @@ onMounted(async () => {
               <select id="set-dim" v-model="storeForm.dimension_unit" class="field">
                 <option v-for="u in ['cm', 'mm', 'in']" :key="u" :value="u">{{ t(`set.unit.${u}`) }}</option>
               </select>
+            </div>
+
+            <div class="field-wrap">
+              <label class="label" for="set-origin-zip">{{ t('set.shippingOriginZip') }}</label>
+              <input
+                id="set-origin-zip"
+                v-model="storeForm.shipping_origin_zip"
+                class="field mono"
+                maxlength="20"
+                :placeholder="t('set.shippingOriginZipPh')"
+              />
             </div>
           </div>
 

@@ -16,6 +16,7 @@ pub struct Model {
     pub timezone: String,
     pub weight_unit: String,
     pub dimension_unit: String,
+    pub shipping_origin_zip: Option<String>,
     pub updated_at: DateTimeWithTimeZone,
 }
 

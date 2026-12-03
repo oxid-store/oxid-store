@@ -68,7 +68,8 @@ Every third-party plugin executes inside an isolated **Extism WebAssembly sandbo
 
 - **Parameterized Queries:** SeaORM uses parameterized SQL queries everywhere — eliminating SQL injection.
 - **ACID Stock & Coupon Locking:** Checkout locks `product_variants` and `discounts` rows with `SELECT ... FOR UPDATE` inside a single PostgreSQL transaction, preventing overselling and coupon race conditions.
-- **Integer Cents (`i64`):** All prices and totals are server-computed in integer cents from database rows — client-supplied prices are never trusted.
+- **Integer Cents (`i64`):** All prices, discounts, shipping rates, and totals are server-computed in integer cents from database rows and active shipping plugins — client-supplied `discount_cents` and `shipping_cents` are ignored, and `POST /api/v1/storefront/shipping/rates` prefers the server-side `store_settings.shipping_origin_zip` setting.
+- **Read-Only Audit Trail (`audit_logs`):** Admin and MCP mutations (catalog, variants, prices, stock, collections, discounts, orders, customer toggles, settings, plugins, themes, and API tokens) as well as stock changes are recorded in PostgreSQL with before/after diffs of changed fields only. Passwords, raw tokens, and plugin secrets are sanitized and never persisted. `GET /api/v1/admin/audit-logs` and `GET /api/v1/admin/variants/{id}/stock-history` require the `admin` role (operators receive `403`) and expose no edit or delete endpoints.
 
 ---
 

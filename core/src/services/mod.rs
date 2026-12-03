@@ -1,5 +1,6 @@
 pub mod account;
 pub mod api_tokens;
+pub mod audit;
 pub mod auth;
 pub mod cart;
 pub mod catalog;

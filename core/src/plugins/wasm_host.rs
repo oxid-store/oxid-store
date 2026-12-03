@@ -7,7 +7,7 @@ use loco_rs::{Error, Result};
 use serde_json::{json, Value};
 
 use crate::plugins::traits::{
-    OrderPaymentContext, PaymentIntent, PaymentProvider, ShippingItem, ShippingProvider,
+    AddressLookup, OrderPaymentContext, PaymentIntent, PaymentProvider, ShippingItem, ShippingProvider,
     ShippingRate, StorageProvider, StoredObject, WebhookResult,
 };
 
@@ -167,6 +167,38 @@ impl ShippingProvider for ExtismShippingProvider {
         serde_json::from_value::<Vec<ShippingRate>>(out)
             .map_err(|e| Error::string(&format!("invalid ShippingRate[] from wasm plugin: {e}")))
     }
+}
+
+/// Carrega o módulo no sandbox, sem rede e sem chamar funções, e devolve os exports ausentes.
+pub async fn missing_exports(wasm: Vec<u8>, required: &'static [&'static str]) -> Result<Vec<String>> {
+    tokio::task::spawn_blocking(move || {
+        let manifest = Manifest::new([Wasm::data(wasm)])
+            .with_timeout(Duration::from_millis(WASM_EXEC_TIMEOUT_MS))
+            .with_memory_max(WASM_MAX_MEMORY_PAGES);
+        let plugin = Plugin::new(&manifest, [], true)
+            .map_err(|e| Error::BadRequest(format!("failed to load wasm plugin: {e}")))?;
+        Ok(required
+            .iter()
+            .filter(|name| !plugin.function_exists(name))
+            .map(|name| (*name).to_string())
+            .collect())
+    })
+    .await
+    .map_err(|e| Error::string(&format!("wasm inspection task panicked: {e}")))?
+}
+
+/// Consulta um plugin do tipo `address`. `None` significa código postal não encontrado.
+pub async fn lookup_address(
+    wasm_path: PathBuf,
+    allowed_hosts: Vec<String>,
+    zip: String,
+    config: Value,
+) -> Result<Option<AddressLookup>> {
+    let input = json!({ "zip": zip, "config": config });
+    let out = call_extism_json(wasm_path, allowed_hosts, "lookup_address".to_string(), input).await?;
+
+    serde_json::from_value::<Option<AddressLookup>>(out)
+        .map_err(|e| Error::string(&format!("invalid AddressLookup from wasm plugin: {e}")))
 }
 
 pub struct ExtismStorageProvider {

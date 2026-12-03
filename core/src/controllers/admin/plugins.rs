@@ -12,13 +12,7 @@ async fn list(_admin: AuthAdmin, State(ctx): State<AppContext>) -> Result<Respon
     format::json(plugins)
 }
 
-async fn upload(
-    _admin: AuthAdmin,
-    State(ctx): State<AppContext>,
-    mut multipart: Multipart,
-) -> Result<Response> {
-    let mut package_bytes: Option<Vec<u8>> = None;
-
+async fn package_from_multipart(mut multipart: Multipart) -> Result<Vec<u8>> {
     while let Some(field) = multipart
         .next_field()
         .await
@@ -29,17 +23,31 @@ async fn upload(
                 .bytes()
                 .await
                 .map_err(|e| Error::BadRequest(format!("failed to read plugin package: {e}")))?;
-            package_bytes = Some(data.to_vec());
-            break;
+            return Ok(data.to_vec());
         }
     }
 
-    let bytes = package_bytes.ok_or_else(|| {
-        Error::BadRequest("multipart field 'file' (.zip or .oxid) is required".to_string())
-    })?;
+    Err(Error::BadRequest(
+        "multipart field 'file' (.zip or .oxid) is required".to_string(),
+    ))
+}
 
-    let installed = manager::install_plugin_package(&ctx, bytes).await?;
-    format::json(installed)
+async fn inspect(
+    _admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    multipart: Multipart,
+) -> Result<Response> {
+    let bytes = package_from_multipart(multipart).await?;
+    format::json(manager::inspect_plugin_package(&ctx, bytes).await?)
+}
+
+async fn upload(
+    _admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    multipart: Multipart,
+) -> Result<Response> {
+    let bytes = package_from_multipart(multipart).await?;
+    format::json(manager::install_plugin_package(&ctx, bytes).await?)
 }
 
 async fn toggle(
@@ -75,6 +83,7 @@ pub fn routes() -> Routes {
     Routes::new()
         .prefix("/api/v1/admin/plugins")
         .add("/", get(list))
+        .add("/inspect", post(inspect))
         .add("/upload", post(upload))
         .add("/{slug}/toggle", patch(toggle))
         .add("/{slug}/config", put(update_config))

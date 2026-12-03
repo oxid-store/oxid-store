@@ -13,6 +13,7 @@ import OrderDetailView from './views/OrderDetailView.vue'
 import CustomersView from './views/CustomersView.vue'
 import CustomerDetailView from './views/CustomerDetailView.vue'
 import PluginsView from './views/PluginsView.vue'
+import PluginDetailView from './views/PluginDetailView.vue'
 import StorefrontView from './views/StorefrontView.vue'
 import AiMcpView from './views/AiMcpView.vue'
 import SettingsView from './views/SettingsView.vue'
@@ -33,6 +34,7 @@ const router = createRouter({
     { path: '/customers/:id', name: 'customer-detail', component: CustomerDetailView },
     { path: '/storefront', name: 'storefront', component: StorefrontView },
     { path: '/plugins', name: 'plugins', component: PluginsView },
+    { path: '/plugins/:slug', name: 'plugin-detail', component: PluginDetailView },
     { path: '/ai', name: 'ai-mcp', component: AiMcpView },
     { path: '/settings', name: 'settings', component: SettingsView },
   ],

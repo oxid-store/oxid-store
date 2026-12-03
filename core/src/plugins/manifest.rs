@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use zip::ZipArchive;
 
-const ALLOWED_TYPES: [&str; 4] = ["payment", "shipping", "storage", "event_hook"];
+const ALLOWED_TYPES: [&str; 5] = ["payment", "shipping", "storage", "address", "event_hook"];
+const MAX_AGENTS_MD_BYTES: u64 = 64 * 1024;
 const WASM_MAGIC: [u8; 4] = [0x00, 0x61, 0x73, 0x6d]; // \0asm
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -39,12 +40,26 @@ pub struct PluginManifest {
     pub permissions: Vec<String>,
     #[serde(default)]
     pub config_schema: Vec<ConfigField>,
+    /// Conteúdo do `AGENTS.md` opcional do pacote: instruções para quem integra o plugin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agents_md: Option<String>,
 }
 
 pub struct ExtractedPluginPackage {
     pub manifest: PluginManifest,
     pub manifest_raw: Vec<u8>,
     pub wasm_bytes: Vec<u8>,
+}
+
+/// Funções que o `plugin.wasm` precisa exportar para cada tipo.
+pub fn required_exports(plugin_type: &str) -> &'static [&'static str] {
+    match plugin_type {
+        "payment" => &["create_payment", "handle_webhook"],
+        "shipping" => &["calculate_rates"],
+        "storage" => &["upload_object", "delete_object"],
+        "address" => &["lookup_address"],
+        _ => &[],
+    }
 }
 
 fn validate_slug(slug: &str) -> Result<()> {
@@ -71,6 +86,8 @@ pub fn parse_plugin_zip(bytes: Vec<u8>) -> Result<ExtractedPluginPackage> {
     let mut manifest_raw: Option<Vec<u8>> = None;
     let mut wasm_bytes: Option<Vec<u8>> = None;
 
+    let mut agents_md: Option<String> = None;
+
     for i in 0..archive.len() {
         let mut file = archive
             .by_index(i)
@@ -93,6 +110,15 @@ pub fn parse_plugin_zip(bytes: Vec<u8>) -> Result<ExtractedPluginPackage> {
             file.read_to_end(&mut buf)
                 .map_err(|e| Error::BadRequest(format!("failed to read plugin.wasm: {e}")))?;
             wasm_bytes = Some(buf);
+        } else if name == "AGENTS.md" || name.ends_with("/AGENTS.md") {
+            let mut text = String::new();
+            file.take(MAX_AGENTS_MD_BYTES + 1)
+                .read_to_string(&mut text)
+                .map_err(|e| Error::BadRequest(format!("failed to read AGENTS.md: {e}")))?;
+            if text.len() as u64 > MAX_AGENTS_MD_BYTES {
+                return Err(Error::BadRequest("AGENTS.md exceeds 64 KB".to_string()));
+            }
+            agents_md = Some(text);
         }
     }
 
@@ -107,14 +133,17 @@ pub fn parse_plugin_zip(bytes: Vec<u8>) -> Result<ExtractedPluginPackage> {
         ));
     }
 
-    let manifest: PluginManifest = serde_json::from_slice(&manifest_raw)
+    let mut manifest: PluginManifest = serde_json::from_slice(&manifest_raw)
         .map_err(|e| Error::BadRequest(format!("invalid manifest.json: {e}")))?;
+
+    // Só o arquivo do pacote vale; um `agents_md` escrito no manifest.json é descartado.
+    manifest.agents_md = agents_md;
 
     validate_slug(&manifest.slug)?;
 
     if !ALLOWED_TYPES.contains(&manifest.plugin_type.as_str()) {
         return Err(Error::BadRequest(format!(
-            "invalid plugin type '{}'. Allowed: payment, shipping, storage, event_hook",
+            "invalid plugin type '{}'. Allowed: payment, shipping, storage, address, event_hook",
             manifest.plugin_type
         )));
     }

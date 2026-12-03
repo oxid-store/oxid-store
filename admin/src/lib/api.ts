@@ -148,9 +148,21 @@ export interface PluginManifest {
   name: string
   version: string
   author: string
-  type: 'payment' | 'shipping' | 'event_hook'
+  type: 'payment' | 'shipping' | 'storage' | 'address' | 'event_hook'
+  agents_md?: string
   permissions: string[]
   config_schema: PluginConfigField[]
+}
+
+export interface PluginInspection {
+  manifest: PluginManifest
+  wasm_size: number
+  sha256: string
+  required_exports: string[]
+  missing_exports: string[]
+  installed: { version: string; plugin_type: string; is_active: boolean } | null
+  new_permissions: string[]
+  will_deactivate: boolean
 }
 
 export interface PluginView {

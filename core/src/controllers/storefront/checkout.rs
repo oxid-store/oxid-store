@@ -52,6 +52,14 @@ async fn calculate_shipping(
     format::json(quotes)
 }
 
+async fn lookup_address(
+    State(ctx): State<AppContext>,
+    Path(zip): Path<String>,
+) -> Result<Response> {
+    let address = plugin_manager::lookup_address(&ctx, &zip).await?;
+    format::json(address)
+}
+
 async fn list_payment_methods(State(ctx): State<AppContext>) -> Result<Response> {
     let methods = plugin_manager::list_active_payment_methods(&ctx).await?;
     format::json(methods)
@@ -63,6 +71,7 @@ pub fn routes() -> Routes {
         .add("/checkout", post(create_order))
         .add("/payment-methods", get(list_payment_methods))
         .add("/shipping/rates", post(calculate_shipping))
+        .add("/address/{zip}", get(lookup_address))
         .add("/orders", get(list_my_orders))
         .add("/orders/{id}", get(get_my_order))
 }

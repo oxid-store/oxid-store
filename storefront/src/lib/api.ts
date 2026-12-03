@@ -82,6 +82,15 @@ export interface PaymentMethod {
   is_native: boolean
 }
 
+export interface AddressLookup {
+  zip: string
+  street: string
+  complement: string
+  neighborhood: string
+  city: string
+  state: string
+}
+
 export interface OrderItem {
   id: string
   sku_snapshot: string

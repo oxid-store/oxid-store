@@ -57,7 +57,7 @@ Create your first administrator account:
 ```bash
 docker exec oxidstore_core_dev cargo loco task create_admin \
   email:admin@oxidstore.local \
-  password:AdminPassword123
+  password:"<choose-a-strong-password>"
 ```
 
 Open in your browser:

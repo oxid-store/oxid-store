@@ -3,11 +3,11 @@ use std::{collections::HashMap, path::PathBuf};
 use chrono::Utc;
 use loco_rs::prelude::*;
 use sea_orm::{
-    ColumnTrait, DatabaseTransaction, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, Set,
-    TransactionTrait,
+    ColumnTrait, ConnectionTrait, DatabaseTransaction, EntityTrait, PaginatorTrait, QueryFilter,
+    QueryOrder, Set, TransactionTrait,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::{
@@ -15,7 +15,10 @@ use crate::{
         cart_items, collection_products, collections, media_assets, order_items, product_images,
         product_variants, products,
     },
-    services::media,
+    services::{
+        events::{self, DomainEventInput},
+        media,
+    },
 };
 
 const ALLOWED_STATUSES: [&str; 3] = ["draft", "active", "archived"];
@@ -289,8 +292,8 @@ async fn hydrate_products(
         .collect())
 }
 
-async fn sync_product_collections(
-    db: &DatabaseConnection,
+async fn sync_product_collections<C: ConnectionTrait>(
+    db: &C,
     product_id: Uuid,
     collection_ids: Vec<Uuid>,
 ) -> Result<()> {
@@ -428,6 +431,7 @@ pub async fn create_product(ctx: &AppContext, input: CreateProductInput) -> Resu
         return Err(Error::BadRequest(format!("slug '{slug}' already exists")));
     }
 
+    let txn = ctx.db.begin().await?;
     let now = Utc::now().fixed_offset();
     let model = products::ActiveModel {
         id: Set(Uuid::new_v4()),
@@ -442,13 +446,32 @@ pub async fn create_product(ctx: &AppContext, input: CreateProductInput) -> Resu
         created_at: Set(now),
         updated_at: Set(now),
     }
-    .insert(&ctx.db)
+    .insert(&txn)
     .await?;
 
     if let Some(col_ids) = input.collection_ids {
-        sync_product_collections(&ctx.db, model.id, col_ids).await?;
+        sync_product_collections(&txn, model.id, col_ids).await?;
     }
 
+    events::publish(
+        &txn,
+        DomainEventInput::new(
+            events::PRODUCT_CREATED,
+            "product",
+            model.id,
+            json!({
+                "id": model.id,
+                "title": model.title,
+                "slug": model.slug,
+                "brand": model.brand,
+                "status": model.status,
+                "created_at": model.created_at.to_rfc3339(),
+            }),
+        ),
+    )
+    .await?;
+
+    txn.commit().await?;
     get_product_by_id(ctx, model.id).await
 }
 
@@ -514,13 +537,33 @@ pub async fn update_product(
         active.metadata = Set(metadata);
     }
 
+    let txn = ctx.db.begin().await?;
     active.updated_at = Set(Utc::now().fixed_offset());
-    active.update(&ctx.db).await?;
+    let updated = active.update(&txn).await?;
 
     if let Some(col_ids) = input.collection_ids {
-        sync_product_collections(&ctx.db, id, col_ids).await?;
+        sync_product_collections(&txn, id, col_ids).await?;
     }
 
+    events::publish(
+        &txn,
+        DomainEventInput::new(
+            events::PRODUCT_UPDATED,
+            "product",
+            updated.id,
+            json!({
+                "id": updated.id,
+                "title": updated.title,
+                "slug": updated.slug,
+                "brand": updated.brand,
+                "status": updated.status,
+                "updated_at": updated.updated_at.to_rfc3339(),
+            }),
+        ),
+    )
+    .await?;
+
+    txn.commit().await?;
     get_product_by_id(ctx, id).await
 }
 
@@ -551,6 +594,11 @@ async fn release_variants(
 pub async fn delete_product(ctx: &AppContext, id: Uuid) -> Result<()> {
     let txn = ctx.db.begin().await?;
 
+    let existing = products::Entity::find_by_id(id)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| Error::NotFound)?;
+
     let variant_ids = product_variants::Entity::find()
         .filter(product_variants::Column::ProductId.eq(id))
         .all(&txn)
@@ -569,6 +617,23 @@ pub async fn delete_product(ctx: &AppContext, id: Uuid) -> Result<()> {
     if result.rows_affected == 0 {
         return Err(Error::NotFound);
     }
+
+    events::publish(
+        &txn,
+        DomainEventInput::new(
+            events::PRODUCT_DELETED,
+            "product",
+            existing.id,
+            json!({
+                "id": existing.id,
+                "title": existing.title,
+                "slug": existing.slug,
+                "deleted_at": Utc::now().fixed_offset().to_rfc3339(),
+            }),
+        ),
+    )
+    .await?;
+
     txn.commit().await?;
     Ok(())
 }
@@ -609,6 +674,7 @@ pub async fn create_variant(
         return Err(Error::BadRequest(format!("sku '{sku}' already exists")));
     }
 
+    let txn = ctx.db.begin().await?;
     let now = Utc::now().fixed_offset();
     let variant = product_variants::ActiveModel {
         id: Set(Uuid::new_v4()),
@@ -628,9 +694,33 @@ pub async fn create_variant(
         created_at: Set(now),
         updated_at: Set(now),
     }
-    .insert(&ctx.db)
+    .insert(&txn)
     .await?;
 
+    if variant.stock_quantity > 0 {
+        events::publish(
+            &txn,
+            DomainEventInput::new(
+                events::STOCK_CHANGED,
+                "product_variant",
+                variant.id,
+                json!({
+                    "variant_id": variant.id,
+                    "product_id": variant.product_id,
+                    "sku": variant.sku,
+                    "previous_stock_quantity": 0,
+                    "stock_quantity": variant.stock_quantity,
+                    "previous_reserved_quantity": 0,
+                    "reserved_quantity": variant.reserved_quantity,
+                    "available_stock": variant.available_stock(),
+                    "reason": "variant_created",
+                }),
+            ),
+        )
+        .await?;
+    }
+
+    txn.commit().await?;
     Ok(variant.into())
 }
 
@@ -647,6 +737,7 @@ pub async fn update_variant(
         .ok_or_else(|| Error::NotFound)?;
 
     let reserved = existing.reserved_quantity;
+    let previous_stock = existing.stock_quantity;
     let mut active: product_variants::ActiveModel = existing.into();
 
     if let Some(raw_sku) = input.sku {
@@ -715,9 +806,34 @@ pub async fn update_variant(
         active.attributes = Set(attributes);
     }
 
+    let txn = ctx.db.begin().await?;
     active.updated_at = Set(Utc::now().fixed_offset());
-    let updated = active.update(&ctx.db).await?;
+    let updated = active.update(&txn).await?;
 
+    if updated.stock_quantity != previous_stock {
+        events::publish(
+            &txn,
+            DomainEventInput::new(
+                events::STOCK_CHANGED,
+                "product_variant",
+                updated.id,
+                json!({
+                    "variant_id": updated.id,
+                    "product_id": updated.product_id,
+                    "sku": updated.sku,
+                    "previous_stock_quantity": previous_stock,
+                    "stock_quantity": updated.stock_quantity,
+                    "previous_reserved_quantity": reserved,
+                    "reserved_quantity": updated.reserved_quantity,
+                    "available_stock": updated.available_stock(),
+                    "reason": "manual_update",
+                }),
+            ),
+        )
+        .await?;
+    }
+
+    txn.commit().await?;
     Ok(updated.into())
 }
 

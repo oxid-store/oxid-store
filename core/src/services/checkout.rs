@@ -17,7 +17,11 @@ use crate::{
         product_variants, products, users,
     },
     plugins::{self, traits::OrderPaymentContext},
-    services::{discounts, store_settings},
+    services::{
+        discounts,
+        events::{self, DomainEventInput},
+        store_settings,
+    },
 };
 
 const RESERVATION_TTL_MINUTES: i64 = 30;
@@ -234,6 +238,7 @@ pub async fn checkout_from_cart(
     let now = Utc::now().fixed_offset();
     let mut subtotal_cents: i64 = 0;
     let mut snapshots: Vec<(Uuid, String, String, i32, i64)> = Vec::with_capacity(raw_items.len());
+    let mut stock_events: Vec<Value> = Vec::with_capacity(raw_items.len());
 
     for item in &raw_items {
         // SELECT ... FOR UPDATE na linha da variação (bloqueio pessimista contra overselling)
@@ -263,15 +268,30 @@ pub async fn checkout_from_cart(
             )));
         }
 
+        let prev_stock = variant.stock_quantity;
+        let prev_reserved = variant.reserved_quantity;
         let new_reserved = variant.reserved_quantity + item.quantity;
         let unit_price_cents = variant.price_cents;
         let title_snapshot = format!("{} - {}", product.title, variant.title);
         let sku_snapshot = variant.sku.clone();
+        let product_id = variant.product_id;
 
         let mut active_variant: product_variants::ActiveModel = variant.into();
         active_variant.reserved_quantity = Set(new_reserved);
         active_variant.updated_at = Set(now);
-        active_variant.update(&txn).await?;
+        let updated_variant = active_variant.update(&txn).await?;
+
+        stock_events.push(json!({
+            "variant_id": updated_variant.id,
+            "product_id": product_id,
+            "sku": sku_snapshot.clone(),
+            "previous_stock_quantity": prev_stock,
+            "stock_quantity": updated_variant.stock_quantity,
+            "previous_reserved_quantity": prev_reserved,
+            "reserved_quantity": updated_variant.reserved_quantity,
+            "available_stock": updated_variant.available_stock(),
+            "reason": "order_reserved",
+        }));
 
         subtotal_cents += unit_price_cents * i64::from(item.quantity);
         snapshots.push((
@@ -329,10 +349,10 @@ pub async fn checkout_from_cart(
         subtotal_cents: Set(subtotal_cents),
         shipping_cents: Set(shipping_cents),
         discount_cents: Set(applied_discount_cents),
-        discount_code: Set(applied_discount_code),
+        discount_code: Set(applied_discount_code.clone()),
         total_cents: Set(total_cents),
         shipping_address: Set(input.shipping_address),
-        payment_plugin_id: Set(Some(canonical_slug)),
+        payment_plugin_id: Set(Some(canonical_slug.clone())),
         payment_external_id: Set(None),
         payment_payload: Set(json!({})),
         reservation_expires_at: Set(Some(expires_at)),
@@ -342,7 +362,15 @@ pub async fn checkout_from_cart(
     .insert(&txn)
     .await?;
 
+    let mut order_items_payload: Vec<Value> = Vec::with_capacity(snapshots.len());
     for (variant_id, sku_snapshot, title_snapshot, quantity, unit_price_cents) in snapshots {
+        order_items_payload.push(json!({
+            "variant_id": variant_id,
+            "sku": sku_snapshot,
+            "title": title_snapshot,
+            "quantity": quantity,
+            "unit_price_cents": unit_price_cents,
+        }));
         order_items::ActiveModel {
             id: Set(Uuid::new_v4()),
             order_id: Set(order_id),
@@ -368,6 +396,51 @@ pub async fn checkout_from_cart(
     active_cart.discount_code = Set(None);
     active_cart.updated_at = Set(now);
     active_cart.update(&txn).await?;
+
+    for mut stock_payload in stock_events {
+        if let Some(obj) = stock_payload.as_object_mut() {
+            obj.insert("order_id".to_string(), json!(order_id));
+        }
+        let variant_id = stock_payload["variant_id"]
+            .as_str()
+            .and_then(|s| Uuid::parse_str(s).ok())
+            .unwrap_or(order_id);
+        events::publish(
+            &txn,
+            DomainEventInput::new(
+                events::STOCK_CHANGED,
+                "product_variant",
+                variant_id,
+                stock_payload,
+            ),
+        )
+        .await?;
+    }
+
+    events::publish(
+        &txn,
+        DomainEventInput::new(
+            events::ORDER_CREATED,
+            "order",
+            order_id,
+            json!({
+                "id": order_id,
+                "order_number": order_number,
+                "customer_id": customer_id,
+                "status": "pending_payment",
+                "subtotal_cents": subtotal_cents,
+                "shipping_cents": shipping_cents,
+                "discount_cents": applied_discount_cents,
+                "discount_code": applied_discount_code,
+                "total_cents": total_cents,
+                "currency": cart_currency,
+                "payment_plugin_id": canonical_slug,
+                "items": order_items_payload,
+                "created_at": now.to_rfc3339(),
+            }),
+        ),
+    )
+    .await?;
 
     txn.commit().await?;
 
@@ -498,21 +571,97 @@ pub async fn confirm_payment_by_external_id(
             .one(&txn)
             .await?
         {
+            let prev_stock = variant.stock_quantity;
+            let prev_reserved = variant.reserved_quantity;
+            let product_id = variant.product_id;
+            let sku = variant.sku.clone();
             let new_stock = (variant.stock_quantity - item.quantity).max(0);
             let new_reserved = (variant.reserved_quantity - item.quantity).max(0);
             let mut active: product_variants::ActiveModel = variant.into();
             active.stock_quantity = Set(new_stock);
             active.reserved_quantity = Set(new_reserved);
             active.updated_at = Set(now);
-            active.update(&txn).await?;
+            let updated_variant = active.update(&txn).await?;
+
+            events::publish(
+                &txn,
+                DomainEventInput::new(
+                    events::STOCK_CHANGED,
+                    "product_variant",
+                    updated_variant.id,
+                    json!({
+                        "variant_id": updated_variant.id,
+                        "product_id": product_id,
+                        "sku": sku,
+                        "previous_stock_quantity": prev_stock,
+                        "stock_quantity": updated_variant.stock_quantity,
+                        "previous_reserved_quantity": prev_reserved,
+                        "reserved_quantity": updated_variant.reserved_quantity,
+                        "available_stock": updated_variant.available_stock(),
+                        "reason": "order_paid",
+                        "order_id": order_id,
+                    }),
+                ),
+            )
+            .await?;
         }
     }
+
+    let previous_status = order.status.clone();
+    let order_number = order.order_number.clone();
+    let customer_id = order.customer_id;
+    let subtotal_cents = order.subtotal_cents;
+    let shipping_cents = order.shipping_cents;
+    let discount_cents = order.discount_cents;
+    let total_cents = order.total_cents;
+    let payment_plugin_id = order.payment_plugin_id.clone();
 
     let mut active_order: orders::ActiveModel = order.into();
     active_order.status = Set("paid".to_string());
     active_order.reservation_expires_at = Set(None);
     active_order.updated_at = Set(now);
     active_order.update(&txn).await?;
+
+    events::publish(
+        &txn,
+        DomainEventInput::new(
+            events::ORDER_PAID,
+            "order",
+            order_id,
+            json!({
+                "id": order_id,
+                "order_number": order_number,
+                "customer_id": customer_id,
+                "status": "paid",
+                "subtotal_cents": subtotal_cents,
+                "shipping_cents": shipping_cents,
+                "discount_cents": discount_cents,
+                "total_cents": total_cents,
+                "payment_plugin_id": payment_plugin_id,
+                "paid_at": now.to_rfc3339(),
+            }),
+        ),
+    )
+    .await?;
+
+    events::publish(
+        &txn,
+        DomainEventInput::new(
+            events::ORDER_STATUS_CHANGED,
+            "order",
+            order_id,
+            json!({
+                "id": order_id,
+                "order_number": order_number,
+                "customer_id": customer_id,
+                "previous_status": previous_status,
+                "status": "paid",
+                "total_cents": total_cents,
+                "updated_at": now.to_rfc3339(),
+            }),
+        ),
+    )
+    .await?;
 
     txn.commit().await?;
     get_order_by_id(ctx, order_id).await
@@ -550,6 +699,10 @@ async fn cancel_order(ctx: &AppContext, order_id: Uuid, only_pending: bool) -> R
     }
 
     let should_release_reservation = order.status == "pending_payment";
+    let previous_status = order.status.clone();
+    let order_number = order.order_number.clone();
+    let customer_id = order.customer_id;
+    let total_cents = order.total_cents;
     let now = Utc::now().fixed_offset();
 
     if should_release_reservation {
@@ -565,11 +718,37 @@ async fn cancel_order(ctx: &AppContext, order_id: Uuid, only_pending: bool) -> R
                 .one(&txn)
                 .await?
             {
+                let prev_stock = variant.stock_quantity;
+                let prev_reserved = variant.reserved_quantity;
+                let product_id = variant.product_id;
+                let sku = variant.sku.clone();
                 let new_reserved = (variant.reserved_quantity - item.quantity).max(0);
                 let mut active: product_variants::ActiveModel = variant.into();
                 active.reserved_quantity = Set(new_reserved);
                 active.updated_at = Set(now);
-                active.update(&txn).await?;
+                let updated_variant = active.update(&txn).await?;
+
+                events::publish(
+                    &txn,
+                    DomainEventInput::new(
+                        events::STOCK_CHANGED,
+                        "product_variant",
+                        updated_variant.id,
+                        json!({
+                            "variant_id": updated_variant.id,
+                            "product_id": product_id,
+                            "sku": sku,
+                            "previous_stock_quantity": prev_stock,
+                            "stock_quantity": updated_variant.stock_quantity,
+                            "previous_reserved_quantity": prev_reserved,
+                            "reserved_quantity": updated_variant.reserved_quantity,
+                            "available_stock": updated_variant.available_stock(),
+                            "reason": "order_canceled",
+                            "order_id": order_id,
+                        }),
+                    ),
+                )
+                .await?;
             }
         }
     }
@@ -579,6 +758,44 @@ async fn cancel_order(ctx: &AppContext, order_id: Uuid, only_pending: bool) -> R
     active_order.reservation_expires_at = Set(None);
     active_order.updated_at = Set(now);
     active_order.update(&txn).await?;
+
+    events::publish(
+        &txn,
+        DomainEventInput::new(
+            events::ORDER_CANCELED,
+            "order",
+            order_id,
+            json!({
+                "id": order_id,
+                "order_number": order_number,
+                "customer_id": customer_id,
+                "previous_status": previous_status,
+                "status": "canceled",
+                "total_cents": total_cents,
+                "canceled_at": now.to_rfc3339(),
+            }),
+        ),
+    )
+    .await?;
+
+    events::publish(
+        &txn,
+        DomainEventInput::new(
+            events::ORDER_STATUS_CHANGED,
+            "order",
+            order_id,
+            json!({
+                "id": order_id,
+                "order_number": order_number,
+                "customer_id": customer_id,
+                "previous_status": previous_status,
+                "status": "canceled",
+                "total_cents": total_cents,
+                "updated_at": now.to_rfc3339(),
+            }),
+        ),
+    )
+    .await?;
 
     txn.commit().await?;
     get_order_by_id(ctx, order_id).await
@@ -746,22 +963,84 @@ pub async fn update_order_status(
         return cancel_order_by_id(ctx, order_id).await;
     }
 
+    let txn = ctx.db.begin().await?;
     let order = orders::Entity::find_by_id(order_id)
-        .one(&ctx.db)
+        .lock_exclusive()
+        .one(&txn)
         .await?
         .ok_or_else(|| Error::NotFound)?;
 
     if new_status == "paid" && order.status == "pending_payment" {
         if let Some(ext_id) = order.payment_external_id.clone() {
+            drop(txn);
             return confirm_payment_by_external_id(ctx, &ext_id).await;
         }
     }
 
-    let mut active: orders::ActiveModel = order.into();
-    active.status = Set(new_status);
-    active.updated_at = Set(Utc::now().fixed_offset());
-    active.update(&ctx.db).await?;
+    let previous_status = order.status.clone();
+    let order_number = order.order_number.clone();
+    let customer_id = order.customer_id;
+    let subtotal_cents = order.subtotal_cents;
+    let shipping_cents = order.shipping_cents;
+    let discount_cents = order.discount_cents;
+    let total_cents = order.total_cents;
+    let payment_plugin_id = order.payment_plugin_id.clone();
 
+    if previous_status == new_status {
+        txn.commit().await?;
+        return get_order_by_id(ctx, order_id).await;
+    }
+
+    let now = Utc::now().fixed_offset();
+    let mut active: orders::ActiveModel = order.into();
+    active.status = Set(new_status.clone());
+    active.updated_at = Set(now);
+    active.update(&txn).await?;
+
+    if new_status == "paid" {
+        events::publish(
+            &txn,
+            DomainEventInput::new(
+                events::ORDER_PAID,
+                "order",
+                order_id,
+                json!({
+                    "id": order_id,
+                    "order_number": order_number,
+                    "customer_id": customer_id,
+                    "status": "paid",
+                    "subtotal_cents": subtotal_cents,
+                    "shipping_cents": shipping_cents,
+                    "discount_cents": discount_cents,
+                    "total_cents": total_cents,
+                    "payment_plugin_id": payment_plugin_id,
+                    "paid_at": now.to_rfc3339(),
+                }),
+            ),
+        )
+        .await?;
+    }
+
+    events::publish(
+        &txn,
+        DomainEventInput::new(
+            events::ORDER_STATUS_CHANGED,
+            "order",
+            order_id,
+            json!({
+                "id": order_id,
+                "order_number": order_number,
+                "customer_id": customer_id,
+                "previous_status": previous_status,
+                "status": new_status,
+                "total_cents": total_cents,
+                "updated_at": now.to_rfc3339(),
+            }),
+        ),
+    )
+    .await?;
+
+    txn.commit().await?;
     get_order_by_id(ctx, order_id).await
 }
 

@@ -25,6 +25,7 @@ use crate::{
         media_import::{self, ImportTarget, UploadMediaArgs},
         order_messages::{self, ListConversationsFilter, NewMessageInput, ResolveInput},
         store_settings::{self, UpdateStoreSettingsInput},
+        webhooks::{self, CreateWebhookInput},
     },
 };
 
@@ -441,6 +442,54 @@ fn all_tools() -> Vec<(String, Value)> {
                 }
             }),
         ),
+        tool_def(
+            "list_webhooks",
+            "webhooks",
+            "Lists outbound webhook subscriptions (URLs, subscribed events, secret prefixes, and active status). Signing secrets are never returned.",
+            json!({ "type": "object", "properties": {} }),
+        ),
+        tool_def(
+            "create_webhook",
+            "webhooks",
+            "Creates a new outbound webhook subscription. The signing_secret is returned only once at creation time. Public URLs only unless WEBHOOKS_ALLOW_PRIVATE_TARGETS is enabled.",
+            json!({
+                "type": "object",
+                "required": ["url", "events"],
+                "properties": {
+                    "url": { "type": "string", "format": "uri" },
+                    "events": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "*",
+                                "order.created",
+                                "order.paid",
+                                "order.status_changed",
+                                "order.canceled",
+                                "stock.changed",
+                                "product.created",
+                                "product.updated",
+                                "product.deleted",
+                                "customer.created"
+                            ]
+                        }
+                    },
+                    "description": { "type": "string" },
+                    "is_active": { "type": "boolean", "default": true }
+                }
+            }),
+        ),
+        tool_def(
+            "delete_webhook",
+            "webhooks",
+            "Deletes an outbound webhook subscription and its delivery history by UUID.",
+            json!({
+                "type": "object",
+                "required": ["id"],
+                "properties": { "id": { "type": "string", "format": "uuid" } }
+            }),
+        ),
     ]
 }
 
@@ -470,6 +519,7 @@ fn required_scope_for_tool(name: &str) -> Option<&'static str> {
         "list_customers" | "get_customer" => Some("customers"),
         "list_discounts" | "create_discount" => Some("discounts"),
         "list_plugins" | "toggle_plugin" => Some("plugins"),
+        "list_webhooks" | "create_webhook" | "delete_webhook" => Some("webhooks"),
         _ => None,
     }
 }
@@ -671,6 +721,21 @@ async fn execute_tool(ctx: &AppContext, name: &str, args: Value) -> Result<Value
                 plugin_manager::toggle_plugin(ctx, slug, is_active).await?,
             )?)
         }
+        "list_webhooks" => Ok(serde_json::to_value(
+            webhooks::list_subscriptions(ctx).await?,
+        )?),
+        "create_webhook" => {
+            let input: CreateWebhookInput = serde_json::from_value(args)
+                .map_err(|e| Error::BadRequest(format!("invalid args: {e}")))?;
+            Ok(serde_json::to_value(
+                webhooks::create_subscription(ctx, input).await?,
+            )?)
+        }
+        "delete_webhook" => {
+            let id = uuid_arg(&args, "id")?;
+            webhooks::delete_subscription(ctx, id).await?;
+            Ok(json!({ "deleted": true, "id": id }))
+        }
         other => Err(Error::BadRequest(format!("unknown MCP tool '{other}'"))),
     }
 }
@@ -830,6 +895,12 @@ async fn mcp_endpoint(
                     "name": "AI & MCP Administration Guide",
                     "description": "Guide for connecting and administering OxidStore via Antigravity, Claude Code, and OpenCode.",
                     "mimeType": "text/markdown"
+                }),
+                json!({
+                    "uri": "oxidstore://docs/webhooks-guide",
+                    "name": "Outbound Webhooks Guide",
+                    "description": "Guide to domain events, outbound webhook payloads, retries, SSRF rules, and HMAC-SHA256 signature verification.",
+                    "mimeType": "text/markdown"
                 })
             ];
             if token_meta.scopes.iter().any(|s| s == "plugins") {
@@ -865,6 +936,14 @@ async fn mcp_endpoint(
                     read_doc_file(
                         "AI_MCP_GUIDE.md",
                         "# OxidStore AI MCP Guide\nConnect via POST /api/v1/mcp with Bearer oxid_mcp_... token.",
+                    )
+                    .await,
+                    true,
+                ),
+                "oxidstore://docs/webhooks-guide" => (
+                    read_doc_file(
+                        "WEBHOOKS_GUIDE.md",
+                        "# OxidStore Outbound Webhooks Guide\nVerify X-OxidStore-Signature using HMAC-SHA256 over '{timestamp}.{raw_body}'.",
                     )
                     .await,
                     true,

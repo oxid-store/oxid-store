@@ -124,7 +124,7 @@ fn is_public_v6(ip: Ipv6Addr) -> bool {
         && s[0] != 0x2002
 }
 
-fn is_public_ip(ip: IpAddr) -> bool {
+pub(crate) fn is_public_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => is_public_v4(v4),
         IpAddr::V6(v6) => is_public_v6(v6),
@@ -134,7 +134,7 @@ fn is_public_ip(ip: IpAddr) -> bool {
 /// Rejects hosts that resolve to non-public addresses (SSRF). Filtering inside the resolver means
 /// the address that is checked is the address that gets connected.
 #[derive(Debug, Default)]
-struct PublicOnlyResolver(DefaultResolver);
+pub(crate) struct PublicOnlyResolver(DefaultResolver);
 
 impl Resolver for PublicOnlyResolver {
     fn resolve(

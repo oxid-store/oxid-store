@@ -1,15 +1,18 @@
 use axum::{
     extract::{FromRef, FromRequestParts},
-    http::{header::AUTHORIZATION, request::Parts},
+    http::{header::AUTHORIZATION, request::Parts, StatusCode},
 };
 use chrono::Utc;
-use loco_rs::{auth::jwt::JWT, hash, prelude::*};
-use sea_orm::Set;
+use loco_rs::{auth::jwt::JWT, controller::ErrorDetail, hash, prelude::*};
+use sea_orm::{Set, TransactionTrait};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 use uuid::Uuid;
 
-use crate::models::users::{self, PublicUser};
+use crate::{
+    models::users::{self, PublicUser},
+    services::events::{self, DomainEventInput},
+};
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct RegisterInput {
@@ -87,6 +90,7 @@ pub async fn create_user_with_role(
     let password_hash = hash::hash_password(&password)?;
     let now = Utc::now().fixed_offset();
 
+    let txn = ctx.db.begin().await?;
     let active_model = users::ActiveModel {
         id: Set(Uuid::new_v4()),
         email: Set(normalized_email),
@@ -99,7 +103,28 @@ pub async fn create_user_with_role(
         updated_at: Set(now),
     };
 
-    let created = active_model.insert(&ctx.db).await?;
+    let created = active_model.insert(&txn).await?;
+
+    if created.role == "customer" {
+        events::publish(
+            &txn,
+            DomainEventInput::new(
+                events::CUSTOMER_CREATED,
+                "customer",
+                created.id,
+                json!({
+                    "id": created.id,
+                    "name": created.name,
+                    "email": created.email,
+                    "is_active": created.is_active,
+                    "created_at": created.created_at.to_rfc3339(),
+                }),
+            ),
+        )
+        .await?;
+    }
+
+    txn.commit().await?;
     Ok(created)
 }
 
@@ -240,6 +265,37 @@ where
         if !user.is_admin_panel_user() {
             return Err(Error::Unauthorized(
                 "admin or operator role required".to_string(),
+            ));
+        }
+
+        Ok(Self { user })
+    }
+}
+
+/// Axum Extractor restrito à role `admin` (rejeita `operator` e `customer` com HTTP 403).
+#[derive(Clone, Debug)]
+pub struct AuthStrictAdmin {
+    pub user: users::Model,
+}
+
+impl<S> FromRequestParts<S> for AuthStrictAdmin
+where
+    AppContext: FromRef<S>,
+    S: Send + Sync,
+{
+    type Rejection = Error;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &S,
+    ) -> std::result::Result<Self, Self::Rejection> {
+        let ctx = AppContext::from_ref(state);
+        let user = extract_authenticated_user(parts, &ctx).await?;
+
+        if user.role != "admin" {
+            return Err(Error::CustomError(
+                StatusCode::FORBIDDEN,
+                ErrorDetail::new("forbidden", "admin role required"),
             ));
         }
 

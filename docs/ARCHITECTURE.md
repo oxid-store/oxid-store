@@ -30,7 +30,7 @@ flowchart LR
 
 ### 3. Authentication & Authorization
 - **Users & Admins:** Passwords hashed with **Argon2id** and **JWT HS512** tokens (`JWT_SECRET` in Base64).
-- **MCP & Automation:** Dedicated API tokens prefixed with `oxid_mcp_...`, stored in PostgreSQL strictly as **SHA-256** hashes with granular scopes (`catalog`, `orders`, `customers`, `discounts`, `plugins`).
+- **MCP & Automation:** Dedicated API tokens prefixed with `oxid_mcp_...`, stored in PostgreSQL strictly as **SHA-256** hashes with granular scopes (`catalog`, `orders`, `customers`, `discounts`, `plugins`, `webhooks`).
 
 ### 4. WebAssembly Plugin Engine (`.oxid`)
 - Plugin versions are recorded in `plugin_versions` with a copy under `{plugins}/{slug}/versions/`; themes keep their history in the storefront volume.
@@ -45,6 +45,11 @@ flowchart LR
   - Address lookup (`address` plugins behind `GET /api/v1/storefront/address/{zip}`)
   - `StorageProvider` (media upload/delete; native `local-storage` fallback or S3/R2/MinIO Wasm plugin)
 
-### 5. GitHub Releases Updates
+### 5. Domain Event Outbox & Outbound Webhooks
+- Domain events (`order.created`, `order.paid`, `order.status_changed`, `order.canceled`, `stock.changed`, `product.created`, `product.updated`, `product.deleted`, `customer.created`) are written to `domain_events` inside the **same database transaction** as the mutation that caused them.
+- A background worker (`WebhookDispatcherInitializer`) drains `domain_events` with `FOR UPDATE SKIP LOCKED` through the `EventSubscriber` trait (allowing future integration plugins to consume the same queue alongside outbound webhooks).
+- Outbound HTTP webhooks (`webhook_subscriptions`, `webhook_deliveries`) store AES-256-GCM encrypted signing secrets, sign requests with HMAC-SHA256 over `"{timestamp}.{body}"`, refuse redirects and non-public/SSRF targets (including after DNS resolution), and retry with exponential backoff.
+
+### 6. GitHub Releases Updates
 - In **Settings (`/admin/settings`)**, the Admin checks the latest GitHub Release (including pre-release fallback) via `GET /api/v1/admin/system/update-check`.
 - Optionally, Docker deployments started with `--profile auto-update` (Watchtower sidecar) can trigger a 1-click update via `POST /api/v1/admin/system/update-trigger`.

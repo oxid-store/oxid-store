@@ -55,6 +55,7 @@ export default defineConfig({
           { text: 'Store Owner · Production Deploy', link: '/DEPLOY_GUIDE' },
           { text: 'Storefront Dev · Headless API', link: '/STOREFRONT_GUIDE' },
           { text: 'Plugin Author · Wasm (.oxid)', link: '/PLUGINS_GUIDE' },
+          { text: 'Integrations · Webhooks & Events', link: '/WEBHOOKS_GUIDE' },
           { text: 'Core Contributor · System Dev', link: '/CONTRIBUTING_GUIDE' },
         ],
       },

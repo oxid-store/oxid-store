@@ -46,7 +46,7 @@ Create your Store Owner admin account:
 ```bash
 docker exec oxidstore_core oxidstore-cli task create_admin \
   email:owner@yourstore.com \
-  password:UseAStrongPassword123
+  password:"<choose-a-strong-password>"
 ```
 
 Verify health:

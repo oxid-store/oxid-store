@@ -6,13 +6,15 @@ import { formatDateTime, t } from '../lib/i18n'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
 import MarkdownView from '../components/MarkdownView.vue'
+import PluginVersions from '../components/PluginVersions.vue'
 import PluginTestPanel from '../components/PluginTestPanel.vue'
 
-type Tab = 'overview' | 'config' | 'test' | 'agents'
+type Tab = 'overview' | 'config' | 'test' | 'versions' | 'agents'
 const tabs: { id: Tab; label: string }[] = [
   { id: 'overview', label: 'plugins.tabOverview' },
   { id: 'config', label: 'plugins.tabConfig' },
   { id: 'test', label: 'plugins.tabTest' },
+  { id: 'versions', label: 'plugins.tabVersions' },
   { id: 'agents', label: 'plugins.tabAgents' },
 ]
 
@@ -85,6 +87,12 @@ async function removePlugin() {
   }
 }
 
+async function onVersionChanged(version: string) {
+  clear()
+  await load()
+  showSuccess(t('plugins.restored', { version }))
+}
+
 async function copyAgents() {
   try {
     await navigator.clipboard.writeText(plugin.value?.manifest.agents_md || '')
@@ -137,6 +145,11 @@ onMounted(load)
       <section v-if="tab === 'overview'" class="card" style="display: grid; gap: 16px">
         <p style="margin: 0">{{ plugin.manifest.description || t('plugins.noDescription') }}</p>
         <div v-if="plugin.manifest.author" class="muted">{{ plugin.manifest.author }}</div>
+        <div class="ob-row" style="flex-wrap: wrap">
+          <span class="label">{{ t('plugins.category') }}</span>
+          <span class="tag">{{ t(`plugins.cat.${plugin.manifest.category}`) }}</span>
+          <span v-if="plugin.manifest.min_oxidstore_version" class="muted" style="font-size: 13px">OxidStore ≥ {{ plugin.manifest.min_oxidstore_version }}</span>
+        </div>
         <div v-if="plugin.in_use" class="ob-row"><span class="tag tag--primary">{{ t('plugins.inUse') }}</span></div>
         <div class="ob-row" style="flex-wrap: wrap">
           <span class="label">{{ t('plugins.sandboxHttp') }}</span>
@@ -214,6 +227,8 @@ onMounted(load)
       </section>
 
       <PluginTestPanel v-else-if="tab === 'test'" :key="plugin.slug" :slug="plugin.slug" :type="plugin.plugin_type" />
+
+      <PluginVersions v-else-if="tab === 'versions'" :key="plugin.slug" :slug="plugin.slug" @changed="onVersionChanged" />
 
       <section v-else class="card" style="display: grid; gap: 12px">
         <p v-if="!plugin.manifest.agents_md" class="muted" style="margin: 0">{{ t('plugins.noAgents') }}</p>

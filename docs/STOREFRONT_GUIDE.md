@@ -20,13 +20,16 @@ This guide documents every rule, endpoint contract, and best practice for buildi
 
 ### Store Settings & Health
 - `GET /api/v1/storefront/status` — Returns API health/version status.
-- `GET /api/v1/storefront/settings` — Returns store name, description, support email, default locale, default currency, accepted currencies, country, timezone, and measurement units.
+- `GET /api/v1/storefront/settings` — Returns store name, description, support email, default locale, default currency, accepted currencies, country, timezone, measurement units, and `shipping_origin_zip`.
 
-### Catalog & Collections
+### Catalog, Collections & Manufacturers
 - `GET /api/v1/storefront/collections`
   - Lists all collections/categories ordered by `position`.
-- `GET /api/v1/storefront/products?search=&collection=&page=1&per_page=20`
-  - Returns only `active` products, hydrated with `variants` (including `image_url` and `compare_at_price_cents`), `images`, and `collections`.
+- `GET /api/v1/storefront/manufacturers`
+  - Lists all manufacturers ordered by `name` (`id`, `name`, `slug`, `logo_url`, `website`). Admin integration IDs (`external_id`) are never exposed.
+- `GET /api/v1/storefront/products?search=&collection=&manufacturer=&page=1&per_page=20`
+  - Returns only `active` products, hydrated with `manufacturer` (and `brand` filled with the manufacturer name), `variants` (including `gtin`, `image_url`, and `compare_at_price_cents`; `cost_cents` and `external_id` are never exposed), `images`, and `collections`.
+  - Pass `manufacturer=<slug>` to filter by manufacturer.
 - `GET /api/v1/storefront/products/{slug}`
   - Returns full details for an active product by `slug`.
 
@@ -46,7 +49,7 @@ This guide documents every rule, endpoint contract, and best practice for buildi
 - `POST /api/v1/storefront/carts/{id}/attach` *(Requires Customer JWT)*
 
 ### Customer Authentication
-- `POST /api/v1/storefront/auth/register` — `{ "name", "email", "password" }` (minimum 8 characters)
+- `POST /api/v1/storefront/auth/register` — `{ "name", "email", "password" }` (minimum 8 characters) plus optional `document` (generic tax ID, normalized without country-specific rules) and `phone`
 - `POST /api/v1/storefront/auth/login` — `{ "email", "password" }`
 - `GET /api/v1/storefront/auth/me` *(Requires `Authorization: Bearer <token>`)*
 
@@ -54,7 +57,19 @@ This guide documents every rule, endpoint contract, and best practice for buildi
 - `GET /api/v1/storefront/payment-methods`
   - Lists active payment methods (native `pix-mock` + active `payment` Wasm plugins).
 - `POST /api/v1/storefront/shipping/rates`
-  - Body: `{ "origin_zip": "10001", "dest_zip": "94107", "items": [{ "sku": "...", "quantity": 1, "weight_grams": 300 }] }`.
+  - Body: `{ "dest_zip": "94107", "items": [{ "sku": "...", "quantity": 1, "weight_grams": 300 }] }` (an optional `origin_zip` is only used as fallback if `shipping_origin_zip` is not configured in Admin → Settings).
+### Customer account *(Requires Customer JWT)*
+
+- `PATCH /api/v1/storefront/account/profile` — `{ "name" }` plus optional `document` and `phone` (empty string clears the field)
+- `POST /api/v1/storefront/account/password` — `{ "current_password", "new_password" }` (minimum 8 characters)
+  - Invalidates every token issued before and returns a new `{ "token", "user", ... }`. Store the new token.
+- `GET` / `POST /api/v1/storefront/account/addresses`
+- `PUT` / `DELETE /api/v1/storefront/account/addresses/{id}`
+- `POST /api/v1/storefront/account/addresses/{id}/default`
+  - Body for `POST` and `PUT`: `{ "recipient_name", "zip", "street", "city", "state" }` plus optional `label`, `phone`, `number`, `complement`, `neighborhood`, `is_default`.
+  - Up to 20 addresses per customer. The first one becomes the default; deleting the default promotes the most recent remaining one.
+  - Orders keep their own copy in `shipping_address`, so editing the address book never changes past orders.
+
 - `GET /api/v1/storefront/address/{zip}`
   - Postal code lookup answered by the active `address` plugin. Returns `{ "zip", "street", "complement", "neighborhood", "city", "state" }`.
   - `404` when not found or no `address` plugin is active; `400` for invalid characters or a failed lookup. Keep every field editable and fall back to manual input.
@@ -65,7 +80,7 @@ This guide documents every rule, endpoint contract, and best practice for buildi
       "cart_id": "<uuid>",
       "payment_plugin_id": "pix-mock",
       "customer_email": "customer@example.com",
-      "shipping_cents": 1500,
+      "shipping_service_code": "PAC",
       "shipping_address": {
         "street": "Main St",
         "number": "1000",
@@ -75,8 +90,16 @@ This guide documents every rule, endpoint contract, and best practice for buildi
       }
     }
     ```
+  - All prices, discounts, and shipping rates are computed on the server. Any client-sent `discount_cents` or `shipping_cents` is ignored: discounts come exclusively from server-evaluated coupons (`coupon_code` or the coupon attached to the cart), and shipping is recalculated via active shipping plugins using `store_settings.shipping_origin_zip`, the destination ZIP, and cart item weights (`shipping_service_code` is required when shipping plugins are active, optional/0 when none are active, and unknown codes return `400`). Optionally pass `shipping_plugin_slug` to disambiguate identical service codes across multiple plugins.
   - Runs an ACID transaction locking SKUs and coupons with `SELECT ... FOR UPDATE`, reserves stock for 30 minutes, and returns `payment_payload`.
 - `GET /api/v1/storefront/orders` and `GET /api/v1/storefront/orders/{id}` *(Requires Customer JWT)*
+- `POST /api/v1/storefront/orders/{id}/pay` *(Customer JWT)*
+  - Creates the charge for a `pending_payment` order that has none (the gateway failed at checkout). An existing charge is returned unchanged.
+  - To let the customer pay later, show `payment_payload` while `reservation_expires_at` is in the future. Expired orders become `canceled`: offer to add the items to the cart again.
+- `POST /api/v1/storefront/orders/{id}/cancel` *(Customer JWT)* — only while `pending_payment`; releases the reserved stock.
+- `GET` / `POST /api/v1/storefront/orders/{id}/messages` *(Customer JWT)*
+  - Body: `{ "body" }` (up to 2000 characters). `GET` marks store replies as read; `unread_from_staff` on the order counts the unread ones.
+  - The store answers in **Admin → Orders**.
 - `POST /api/v1/webhooks/plugins/{slug}`
   - For local testing with `pix-mock`, send `{ "external_id": "<order.payment_external_id>", "event": "payment.paid" }`.
 
@@ -88,9 +111,14 @@ You have **two ways** to deploy and update a custom storefront on an already-run
 
 ### Option A — Upload a `.zip` directly in Admin (Static Builds: Vue, React, Vite, Astro, Svelte)
 1. Build your storefront locally (`npm run build` → `dist/`).
-2. Zip the `dist/` folder (must include `index.html` at root or inside a single top-level folder like `dist/index.html`).
-3. Open **Admin → Storefront** (`/admin/storefront`) and upload the `.zip` archive.
-4. OxidStore extracts it into `/data/storefront` and serves it live at `/` immediately — zero restart, zero downtime, and OxidStore Core updates never overwrite it. You can also click **Reset to Default** at any time.
+2. Add a `theme.json` next to `index.html` (in Vite, put it in `public/`):
+   ```json
+   { "slug": "my-theme", "name": "My Theme", "version": "1.0.0", "min_oxidstore_version": "0.0.3-alpha" }
+   ```
+   `slug`, `name` and a SemVer `version` are required. The same version with different content is refused. The last 5 previous versions of each theme can be restored in **Admin → Storefront**. A theme installed before this requirement keeps working, but is not in the history.
+3. Zip the `dist/` folder (must include `index.html` at root or inside a single top-level folder like `dist/index.html`).
+4. Open **Admin → Storefront** (`/admin/storefront`) and upload the `.zip` archive.
+5. OxidStore extracts it into `/data/storefront` and serves it live at `/` immediately — zero restart, zero downtime, and OxidStore Core updates never overwrite it. You can also click **Reset to Default** at any time.
 
 ### Option B — Host Externally via Headless API (SSR: Next.js, Nuxt, Remix, Mobile)
 1. Keep OxidStore running at `https://api.yourstore.com` (serving `/api/v1/*` and `/admin`).

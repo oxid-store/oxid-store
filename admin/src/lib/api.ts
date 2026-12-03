@@ -38,6 +38,18 @@ export interface CollectionModel {
   created_at: string
 }
 
+export interface ManufacturerModel {
+  id: string
+  name: string
+  slug: string
+  logo_url: string | null
+  website: string | null
+  external_id: string | null
+  products_count: number
+  created_at: string
+  updated_at: string
+}
+
 export interface DiscountModel {
   id: string
   code: string
@@ -60,6 +72,9 @@ export interface VariantDto {
   title: string
   price_cents: number
   compare_at_price_cents: number | null
+  cost_cents: number | null
+  gtin: string | null
+  external_id: string | null
   stock_quantity: number
   reserved_quantity: number
   available_stock: number
@@ -84,6 +99,11 @@ export interface ProductDetail {
   slug: string
   description: string | null
   brand: string | null
+  manufacturer_id: string | null
+  manufacturer: ManufacturerModel | null
+  ncm: string | null
+  origin_code: string | null
+  external_id: string | null
   seo_title: string | null
   seo_description: string | null
   status: 'draft' | 'active' | 'archived'
@@ -111,11 +131,39 @@ export interface OrderItem {
   title_snapshot: string
   quantity: number
   unit_price_cents: number
+  unit_cost_cents: number | null
+}
+
+export interface OrderMessage {
+  id: string
+  from_staff: boolean
+  needs_reply: boolean
+  body: string
+  created_at: string
+}
+
+export interface Conversation {
+  order_id: string
+  order_number: string
+  order_status: string
+  total_cents: number
+  customer_name: string | null
+  customer_email: string | null
+  awaiting_reply: boolean
+  last_message_at: string
+  messages: OrderMessage[]
+}
+
+export interface ConversationPage {
+  items: Conversation[]
+  total: number
+  awaiting_total: number
 }
 
 export interface OrderDetail {
   id: string
   order_number: string
+  external_id: string | null
   customer_id: string | null
   status: string
   subtotal_cents: number
@@ -127,6 +175,7 @@ export interface OrderDetail {
   payment_external_id: string | null
   payment_payload: Record<string, unknown>
   reservation_expires_at: string | null
+  awaiting_reply: boolean
   items: OrderItem[]
   created_at: string
   updated_at: string
@@ -149,6 +198,8 @@ export interface PluginManifest {
   version: string
   author: string
   description?: string
+  category: string
+  min_oxidstore_version?: string
   type: 'payment' | 'shipping' | 'storage' | 'address' | 'event_hook'
   agents_md?: string
   permissions: string[]
@@ -179,6 +230,21 @@ export interface PluginInspection {
   installed: { version: string; plugin_type: string; is_active: boolean } | null
   new_permissions: string[]
   will_deactivate: boolean
+  change: 'new' | 'update' | 'downgrade' | 'reinstall' | 'conflict'
+  incompatible: string | null
+}
+
+export interface PluginVersion {
+  version: string
+  sha256: string
+  installed_at: string
+  is_current: boolean
+  incompatible: string | null
+}
+
+export interface ThemeVersion extends PluginVersion {
+  slug: string
+  name: string
 }
 
 export interface PluginView {
@@ -220,6 +286,9 @@ export interface CustomerSummary {
   id: string
   name: string
   email: string
+  document: string | null
+  phone: string | null
+  external_id: string | null
   is_active: boolean
   orders_count: number
   total_spent_cents: number
@@ -255,6 +324,39 @@ export interface CreatedApiToken {
   meta: ApiTokenView
 }
 
+export interface WebhookSubscriptionView {
+  id: string
+  url: string
+  events: string[]
+  secret_prefix: string
+  description: string | null
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface CreatedWebhookSubscription {
+  subscription: WebhookSubscriptionView
+  signing_secret: string
+}
+
+export interface WebhookDeliveryView {
+  id: string
+  subscription_id: string
+  event_id: string
+  event_type: string
+  status: 'pending' | 'processing' | 'retrying' | 'delivered' | 'failed'
+  attempts: number
+  max_attempts: number
+  next_attempt_at: string
+  response_status: number | null
+  response_body: string | null
+  last_error: string | null
+  delivered_at: string | null
+  created_at: string
+  updated_at: string
+}
+
 export interface StoreSettings {
   store_name: string
   store_description: string | null
@@ -266,6 +368,7 @@ export interface StoreSettings {
   timezone: string
   weight_unit: string
   dimension_unit: string
+  shipping_origin_zip: string | null
   updated_at: string
 }
 
@@ -275,6 +378,42 @@ export interface StorefrontThemeStatus {
   files_count: number
   total_bytes: number
   updated_at: string | null
+  theme: { slug: string; name: string; version: string; description?: string } | null
+  previous_version: string | null
+  change: 'new' | 'update' | 'downgrade' | 'reinstall' | null
+}
+
+export interface AuditLogEntry {
+  id: string
+  actor_type: 'admin_user' | 'api_token' | 'customer' | 'system' | 'plugin' | string
+  actor_id: string | null
+  actor_label: string
+  action: string
+  entity_type: string
+  entity_id: string
+  changes: Record<string, unknown>
+  ip: string | null
+  created_at: string
+}
+
+export interface StockHistoryEntry {
+  id: string
+  variant_id: string
+  product_id: string | null
+  sku: string | null
+  reason: string
+  delta: number
+  reserved_delta: number
+  stock_before: number
+  stock_after: number
+  reserved_before: number
+  reserved_after: number
+  order_id: string | null
+  actor_type: string
+  actor_id: string | null
+  actor_label: string
+  ip: string | null
+  created_at: string
 }
 
 export function getToken(): string | null {

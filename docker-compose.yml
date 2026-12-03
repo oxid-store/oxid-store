@@ -10,7 +10,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-oxidstore}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-oxidstore_secret}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD precisa ser definido no .env}
       POSTGRES_DB: ${POSTGRES_DB:-oxidstore}
     volumes:
       - oxidstore_pgdata:/var/lib/postgresql/data
@@ -38,7 +38,7 @@ services:
     environment:
       LOCO_ENV: ${LOCO_ENV:-production}
       APP_PORT: 5150
-      DATABASE_URL: postgres://${POSTGRES_USER:-oxidstore}:${POSTGRES_PASSWORD:-oxidstore_secret}@postgres:5432/${POSTGRES_DB:-oxidstore}
+      DATABASE_URL: postgres://${POSTGRES_USER:-oxidstore}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD precisa ser definido no .env}@postgres:5432/${POSTGRES_DB:-oxidstore}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET precisa ser definido no .env}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY precisa ser definido no .env}
       STORAGE_PATH: /data/storage

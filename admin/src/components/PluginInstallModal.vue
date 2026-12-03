@@ -6,7 +6,21 @@ import { t } from '../lib/i18n'
 const props = defineProps<{ inspection: PluginInspection; busy: boolean }>()
 const emit = defineEmits<{ (e: 'confirm'): void; (e: 'close'): void }>()
 
-const blocked = computed(() => props.inspection.missing_exports.length > 0)
+const blockedReason = computed(() => {
+  if (props.inspection.missing_exports.length > 0) return t('plugins.missing')
+  if (props.inspection.incompatible) return props.inspection.incompatible
+  if (props.inspection.change === 'conflict') return t('plugins.conflict')
+  return ''
+})
+const blocked = computed(() => blockedReason.value !== '')
+const headline = computed(() => {
+  const { change, installed, manifest } = props.inspection
+  const params = { from: installed?.version ?? '', to: manifest.version }
+  if (change === 'new') return t('plugins.newInstall')
+  if (change === 'downgrade') return t('plugins.downgrade', params)
+  if (change === 'reinstall') return t('plugins.reinstall', params)
+  return t('plugins.update', params)
+})
 const notice = computed(() => {
   if (props.inspection.will_deactivate) return t('plugins.willDeactivate')
   if (props.inspection.installed?.is_active) return t('plugins.keepsActive')
@@ -35,7 +49,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     >
       <div class="card__head" style="margin-bottom: 0">
         <span id="plugin-review-title">{{ t('plugins.reviewTitle') }}</span>
-        <span class="tag">{{ inspection.manifest.type }}</span>
+        <span class="tag">{{ t(`plugins.cat.${inspection.manifest.category}`) }} · {{ inspection.manifest.type }}</span>
       </div>
 
       <div>
@@ -45,9 +59,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <template v-if="inspection.manifest.author"> · {{ inspection.manifest.author }}</template>
         </div>
         <div class="muted" style="font-size: 13px; margin-top: 4px">
-          {{ inspection.installed
-            ? t('plugins.update', { from: inspection.installed.version, to: inspection.manifest.version })
-            : t('plugins.newInstall') }}
+          {{ headline }}
         </div>
       </div>
 
@@ -76,7 +88,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         <pre style="white-space: pre-wrap; font-size: 12px; max-height: 240px; overflow: auto">{{ inspection.manifest.agents_md }}</pre>
       </details>
 
-      <p style="margin: 0; font-size: 14px">{{ blocked ? t('plugins.missing') : notice }}</p>
+      <p style="margin: 0; font-size: 14px">{{ blocked ? blockedReason : notice }}</p>
       <p class="muted" style="margin: 0; font-size: 13px">{{ t('plugins.trust') }}</p>
 
       <div class="ob-row" style="justify-content: flex-end">

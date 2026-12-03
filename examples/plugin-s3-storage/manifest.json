@@ -4,6 +4,8 @@
   "version": "0.1.0",
   "author": "OxidStore",
   "type": "storage",
+  "category": "storage",
+  "min_oxidstore_version": "0.0.3-alpha",
   "permissions": [
     "minio",
     "*.amazonaws.com",

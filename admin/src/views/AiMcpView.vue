@@ -5,7 +5,7 @@ import { formatDateTime, t } from '../lib/i18n'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
 
-const ALL_SCOPES = ['catalog', 'orders', 'customers', 'discounts', 'plugins'] as const
+const ALL_SCOPES = ['catalog', 'orders', 'customers', 'discounts', 'plugins', 'webhooks'] as const
 
 const tokens = ref<ApiTokenView[]>([])
 const loading = ref(true)

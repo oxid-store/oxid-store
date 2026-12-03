@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { apiRequest, type StorefrontThemeStatus } from '../lib/api'
+import { apiRequest, type StorefrontThemeStatus, type ThemeVersion } from '../lib/api'
 import { formatDateTime, t } from '../lib/i18n'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
 
 const status = ref<StorefrontThemeStatus | null>(null)
+const versions = ref<ThemeVersion[]>([])
+const restoring = ref('')
 const loading = ref(false)
 const uploading = ref(false)
 const resetting = ref(false)
@@ -26,11 +28,43 @@ function onFileChange(event: Event) {
   selectedFile.value = input.files?.[0] || null
 }
 
+async function loadVersions() {
+  versions.value = await apiRequest<ThemeVersion[]>('/api/v1/admin/storefront/theme/versions')
+}
+
+function deployedMessage(result: StorefrontThemeStatus) {
+  const to = result.theme?.version ?? ''
+  const from = result.previous_version ?? ''
+  if (result.change === 'update') return t('sf.updated', { from, to })
+  if (result.change === 'downgrade') return t('sf.downgraded', { from, to })
+  return t('sf.deployed')
+}
+
+async function restore(item: ThemeVersion) {
+  if (!confirm(t('sf.confirmRestore', { name: item.name, version: item.version }))) return
+  const key = `${item.slug}@${item.version}`
+  restoring.value = key
+  clear()
+  try {
+    status.value = await apiRequest<StorefrontThemeStatus>(
+      `/api/v1/admin/storefront/theme/versions/${item.slug}/${encodeURIComponent(item.version)}/activate`,
+      { method: 'POST' },
+    )
+    await loadVersions()
+    showSuccess(deployedMessage(status.value))
+  } catch (err) {
+    showError(err)
+  } finally {
+    restoring.value = ''
+  }
+}
+
 async function loadStatus() {
   loading.value = true
   clear()
   try {
     status.value = await apiRequest<StorefrontThemeStatus>('/api/v1/admin/storefront/theme')
+    await loadVersions()
   } catch (err) {
     showError(err instanceof Error ? err : t('sf.loadFail'))
   } finally {
@@ -50,7 +84,8 @@ async function uploadTheme() {
       body: form,
     })
     selectedFile.value = null
-    showSuccess(t('sf.deployed'))
+    await loadVersions()
+    showSuccess(deployedMessage(status.value))
   } catch (err) {
     showError(err instanceof Error ? err : t('sf.uploadFail'))
   } finally {
@@ -66,6 +101,7 @@ async function resetToDefault() {
     status.value = await apiRequest<StorefrontThemeStatus>('/api/v1/admin/storefront/theme', {
       method: 'DELETE',
     })
+    await loadVersions()
     showSuccess(t('sf.resetDone'))
   } catch (err) {
     showError(err instanceof Error ? err : t('sf.resetFail'))
@@ -111,6 +147,14 @@ onMounted(loadStatus)
           </div>
 
           <ul class="list">
+            <li v-if="status.theme">
+              <span class="muted">{{ t('sf.theme') }}</span>
+              <span class="mono">{{ status.theme.name }} · v{{ status.theme.version }}</span>
+            </li>
+            <li v-else-if="status.mode === 'custom'">
+              <span class="muted">{{ t('sf.theme') }}</span>
+              <span class="muted" style="font-size: 12px">{{ t('sf.unversioned') }}</span>
+            </li>
             <li>
               <span class="muted">{{ t('sf.mode') }}</span>
               <span class="mono">{{ status.mode }}</span>
@@ -178,6 +222,26 @@ onMounted(loadStatus)
             </button>
           </div>
         </form>
+      </section>
+
+      <section class="card col-12" style="display: grid; gap: 12px">
+        <div class="card__head" style="margin-bottom: 0">
+          <span>{{ t('sf.versionsCard') }}</span>
+        </div>
+        <p v-if="versions.length === 0" class="muted" style="margin: 0; font-size: 14px">{{ t('sf.noVersions') }}</p>
+        <ul v-else class="list">
+          <li v-for="item in versions" :key="`${item.slug}@${item.version}`" style="flex-wrap: wrap; gap: 10px">
+            <div>
+              <div>{{ item.name }} <span class="mono muted">v{{ item.version }}</span></div>
+              <div class="muted" style="font-size: 12px">{{ formatDateTime(item.installed_at) }}</div>
+              <div v-if="item.incompatible" class="muted" style="font-size: 12px">{{ item.incompatible }}</div>
+            </div>
+            <span v-if="item.is_current" class="tag tag--primary">{{ t('plugins.current') }}</span>
+            <button v-else type="button" class="btn btn--sm" :disabled="restoring !== '' || !!item.incompatible" @click="restore(item)">
+              {{ restoring === `${item.slug}@${item.version}` ? t('plugins.restoring') : t('plugins.restore') }}
+            </button>
+          </li>
+        </ul>
       </section>
 
       <section class="card col-12" style="display: grid; gap: 16px">

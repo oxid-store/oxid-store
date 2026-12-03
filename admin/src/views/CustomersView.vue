@@ -123,6 +123,8 @@ onBeforeUnmount(() => {
             <tr>
               <SortTh :label="t('customers.colName')" column="name" :sort="sort" :order="order" @sort="toggleSort" />
               <SortTh :label="t('customers.colEmail')" column="email" :sort="sort" :order="order" @sort="toggleSort" />
+              <th>{{ t('customers.colDocument') }}</th>
+              <th>{{ t('customers.colPhone') }}</th>
               <SortTh :label="t('customers.colOrders')" column="orders_count" :sort="sort" :order="order" num @sort="toggleSort" />
               <SortTh :label="t('customers.colSpent')" column="total_spent_cents" :sort="sort" :order="order" num @sort="toggleSort" />
               <SortTh :label="t('customers.colCreated')" column="created_at" :sort="sort" :order="order" @sort="toggleSort" />
@@ -134,8 +136,11 @@ onBeforeUnmount(() => {
             <tr v-for="c in customers" :key="c.id">
               <td>
                 <router-link :to="`/customers/${c.id}`" class="cus-link">{{ c.name }}</router-link>
+                <div v-if="c.external_id" class="mono muted cus-small">{{ c.external_id }}</div>
               </td>
               <td class="mono muted cus-small">{{ c.email }}</td>
+              <td class="mono muted cus-small">{{ c.document || '—' }}</td>
+              <td class="mono muted cus-small">{{ c.phone || '—' }}</td>
               <td class="num">{{ c.orders_count }}</td>
               <td class="num">{{ formatCents(c.total_spent_cents) }}</td>
               <td class="mono muted cus-small">{{ formatDateTime(c.created_at) }}</td>

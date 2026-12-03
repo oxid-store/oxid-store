@@ -9,11 +9,27 @@ import {
 } from '../lib/api'
 import { statusLabel, t } from '../lib/i18n'
 import FeedbackBar from '../components/FeedbackBar.vue'
+import NavIcon, { type NavIconName } from '../components/NavIcon.vue'
+import { awaitingCount, refreshAwaitingCount } from '../composables/useInbox'
 
 const stats = ref<DashboardStats | null>(null)
 const recentOrders = ref<OrderDetail[]>([])
 const loading = ref(true)
 const error = ref('')
+const orderCounts = ref<Record<string, number> | null>(null)
+
+const pending = computed(() => {
+  if (!stats.value) return []
+  const counts = orderCounts.value ?? {}
+  const list: { key: string; icon: NavIconName; count: number; to: string }[] = [
+    { key: 'dash.todoMessages', icon: 'messages', count: awaitingCount.value, to: '/messages' },
+    { key: 'dash.todoPaid', icon: 'orders', count: counts.paid ?? 0, to: '/orders?status=paid' },
+    { key: 'dash.todoProcessing', icon: 'products', count: counts.processing ?? 0, to: '/orders?status=processing' },
+    { key: 'dash.todoPayment', icon: 'discounts', count: counts.pending_payment ?? 0, to: '/orders?status=pending_payment' },
+    { key: 'dash.todoStock', icon: 'collections', count: stats.value.low_stock_variants, to: '/products?low_stock=1' },
+  ]
+  return list.filter((item) => item.count > 0)
+})
 
 const paidRatio = computed(() => {
   if (!stats.value || stats.value.total_orders === 0) return 0
@@ -21,6 +37,10 @@ const paidRatio = computed(() => {
 })
 
 onMounted(async () => {
+  refreshAwaitingCount()
+  apiRequest<Record<string, number>>('/api/v1/admin/orders/counts')
+    .then((counts) => (orderCounts.value = counts))
+    .catch(() => {})
   try {
     const [dash, orders] = await Promise.all([
       apiRequest<DashboardStats>('/api/v1/admin/dashboard'),
@@ -57,6 +77,18 @@ onMounted(async () => {
     <FeedbackBar v-else-if="error" :error="error" />
 
     <div v-else-if="stats" class="bento">
+      <section class="card col-12">
+        <div class="card__head"><span>{{ t('dash.todo') }}</span></div>
+        <p v-if="!pending.length" class="muted">{{ t('dash.todoEmpty') }}</p>
+        <div v-else class="todo-grid">
+          <router-link v-for="item in pending" :key="item.key" :to="item.to" class="todo">
+            <NavIcon :name="item.icon" />
+            <strong class="mono">{{ item.count }}</strong>
+            <span>{{ t(item.key) }}</span>
+          </router-link>
+        </div>
+      </section>
+
       <section class="card card--lift col-6">
         <div class="card__head"><span>{{ t('dash.paidRevenue') }}</span></div>
         <div class="num-xl">{{ formatCents(stats.paid_revenue_cents) }}</div>
@@ -95,7 +127,7 @@ onMounted(async () => {
           <li>
             <span>{{ t('dash.lowStock') }}</span>
             <router-link
-              to="/products"
+              to="/products?low_stock=1"
               class="tag"
               :class="{ 'tag--primary': stats.low_stock_variants > 0 }"
               style="text-decoration: none"
@@ -152,3 +184,11 @@ onMounted(async () => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.todo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; }
+.todo { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 12px; padding: 14px 16px; border: 1px solid var(--color-hairline-strong); border-radius: var(--radius-control); color: var(--color-white); text-decoration: none; }
+.todo:hover { border-color: var(--color-primary); }
+.todo strong { font-size: 24px; }
+.todo span { grid-column: 1 / -1; font-size: 13px; color: var(--color-text-muted); }
+</style>

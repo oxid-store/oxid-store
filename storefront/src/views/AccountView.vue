@@ -1,20 +1,37 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   api,
   customer,
   formatCents,
+  formatDate,
   logoutCustomer,
   saveCustomerAuth,
+  statusMeta,
   type AuthResponse,
   type OrderDetail,
   type Paginated,
 } from '../lib/api'
+import { notify } from '../lib/ui'
+import AddressBook from '../components/account/AddressBook.vue'
+import ProfileForm from '../components/account/ProfileForm.vue'
+import SecurityForm from '../components/account/SecurityForm.vue'
+
+const TABS = [
+  { id: 'orders', label: 'Pedidos' },
+  { id: 'addresses', label: 'Endereços' },
+  { id: 'profile', label: 'Meus dados' },
+  { id: 'security', label: 'Segurança' },
+]
+const route = useRoute()
+const tab = computed(() => TABS.find((t) => t.id === route.query.tab)?.id ?? 'orders')
 
 const mode = ref<'login' | 'register'>('login')
 const orders = ref<OrderDetail[]>([])
 const error = ref('')
 const loading = ref(false)
+const loadingOrders = ref(false)
 
 const form = reactive({
   name: '',
@@ -27,11 +44,14 @@ async function loadOrders() {
     orders.value = []
     return
   }
+  loadingOrders.value = true
   try {
     const res = await api<Paginated<OrderDetail>>('/api/v1/storefront/orders?per_page=20')
     orders.value = res.items
   } catch {
     orders.value = []
+  } finally {
+    loadingOrders.value = false
   }
 }
 
@@ -51,7 +71,8 @@ async function submit() {
       body: JSON.stringify(body),
     })
     await saveCustomerAuth(res)
-    await loadOrders()
+    form.password = ''
+    notify(mode.value === 'login' ? 'Bem-vindo de volta!' : 'Conta criada com sucesso!', 'success')
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Erro na autenticação'
   } finally {
@@ -62,68 +83,124 @@ async function submit() {
 function logout() {
   logoutCustomer()
   orders.value = []
+  notify('Você saiu da sua conta')
 }
 
-onMounted(loadOrders)
+// Cobre login, logout e sessão restaurada depois da montagem.
+watch(() => customer.value?.id, loadOrders, { immediate: true })
 </script>
 
 <template>
   <div class="max-w-3xl mx-auto space-y-8">
     <template v-if="customer">
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-stone-200">
         <div>
-          <h1 class="text-3xl font-bold text-stone-900">Olá, {{ customer.name }}</h1>
+          <p class="text-xs font-mono uppercase tracking-widest text-stone-400">Minha conta</p>
+          <h1 class="text-3xl font-bold tracking-tight text-stone-900 mt-1">
+            Olá, {{ customer.name }}
+          </h1>
           <p class="text-sm text-stone-500 font-mono mt-1">{{ customer.email }}</p>
         </div>
         <button
           type="button"
-          class="rounded-lg border border-stone-300 px-4 py-2 text-sm hover:bg-stone-100 cursor-pointer"
+          class="rounded-xl border border-stone-300 bg-white hover:border-stone-900 px-4 py-2 text-sm font-medium cursor-pointer transition-colors"
           @click="logout"
         >
           Sair
         </button>
       </div>
 
-      <section class="bg-white rounded-2xl border border-stone-200 overflow-hidden">
-        <div class="px-6 py-4 border-b border-stone-100 font-semibold text-stone-900">
-          Meus Pedidos
+      <nav class="flex gap-1 overflow-x-auto rounded-xl bg-stone-100 p-1 text-xs font-semibold">
+        <router-link
+          v-for="t in TABS"
+          :key="t.id"
+          :to="{ query: { tab: t.id } }"
+          replace
+          class="flex-1 whitespace-nowrap text-center px-3 py-2 rounded-lg transition-colors"
+          :class="tab === t.id ? 'bg-white text-stone-900 shadow-2xs' : 'text-stone-500'"
+        >
+          {{ t.label }}
+        </router-link>
+      </nav>
+
+      <AddressBook v-if="tab === 'addresses'" :key="customer.id" />
+      <ProfileForm v-else-if="tab === 'profile'" :key="customer.id" />
+      <SecurityForm v-else-if="tab === 'security'" :key="customer.id" />
+
+      <section v-else class="bg-white rounded-3xl border border-stone-200 overflow-hidden">
+        <div class="px-6 py-4 border-b border-stone-100 flex items-center justify-between">
+          <h2 class="font-semibold text-stone-900">Meus Pedidos</h2>
+          <span class="text-xs font-mono text-stone-400">{{ orders.length }} pedido(s)</span>
         </div>
 
-        <div v-if="orders.length === 0" class="p-6 text-sm text-stone-500">
-          Você ainda não fez nenhum pedido.
+        <div v-if="loadingOrders" class="p-6 text-sm text-stone-500">Carregando pedidos...</div>
+
+        <div v-else-if="orders.length === 0" class="p-10 text-center space-y-3">
+          <p class="text-sm text-stone-600">Você ainda não fez nenhum pedido.</p>
+          <router-link
+            to="/catalog"
+            class="inline-block rounded-xl bg-stone-900 text-white px-5 py-2 text-xs font-semibold"
+          >
+            Explorar catálogo
+          </router-link>
         </div>
 
         <div v-else class="divide-y divide-stone-100">
-          <div v-for="o in orders" :key="o.id" class="p-5 flex flex-wrap items-center justify-between gap-3">
+          <router-link
+            v-for="o in orders"
+            :key="o.id"
+            :to="`/orders/${o.id}`"
+            class="p-5 sm:px-6 flex flex-wrap items-center justify-between gap-3 hover:bg-stone-50"
+          >
             <div>
               <div class="font-mono font-semibold text-stone-900">{{ o.order_number }}</div>
-              <div class="text-xs text-stone-500 mt-0.5">{{ o.items.length }} item(ns)</div>
+              <div class="text-xs text-stone-500 mt-0.5">
+                {{ formatDate(o.created_at) }} · {{ o.items.length }} item(ns)
+              </div>
+              <div v-if="o.unread_from_staff > 0" class="text-xs font-semibold text-red-700 mt-1">
+                Nova mensagem da loja
+              </div>
             </div>
-            <div class="flex items-center gap-4">
-              <span class="px-2.5 py-0.5 rounded-full text-xs font-mono bg-stone-100 text-stone-700">
-                {{ o.status }}
+            <div class="flex items-center gap-3">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-mono border" :class="statusMeta(o.status).tone">
+                {{ statusMeta(o.status).label }}
               </span>
-              <span class="font-mono font-semibold text-stone-900">{{ formatCents(o.total_cents) }}</span>
+              <span class="font-mono font-semibold text-stone-900 tabular-nums">
+                {{ formatCents(o.total_cents) }}
+              </span>
+              <span class="text-xs font-semibold text-stone-900 underline">
+                {{ o.status === 'pending_payment' ? 'Pagar' : 'Ver' }}
+              </span>
             </div>
-          </div>
+          </router-link>
         </div>
       </section>
     </template>
 
-    <section v-else class="max-w-md mx-auto bg-white rounded-2xl border border-stone-200 p-6 sm:p-8 space-y-5">
-      <div class="flex gap-4 border-b border-stone-200 pb-3 text-sm font-semibold">
+    <section
+      v-else
+      class="max-w-md mx-auto bg-white rounded-3xl border border-stone-200 p-7 sm:p-8 space-y-6"
+    >
+      <div>
+        <p class="text-xs font-mono uppercase tracking-widest text-stone-400">Área do cliente</p>
+        <h1 class="text-2xl font-bold tracking-tight text-stone-900 mt-1">
+          {{ mode === 'login' ? 'Entrar na conta' : 'Criar nova conta' }}
+        </h1>
+      </div>
+
+      <div class="grid grid-cols-2 rounded-xl bg-stone-100 p-1 text-xs font-semibold">
         <button
           type="button"
-          class="cursor-pointer"
-          :class="mode === 'login' ? 'text-stone-900 underline underline-offset-8' : 'text-stone-400'"
+          class="py-2 rounded-lg transition-colors cursor-pointer"
+          :class="mode === 'login' ? 'bg-white text-stone-900 shadow-2xs' : 'text-stone-500'"
           @click="mode = 'login'"
         >
           Entrar
         </button>
         <button
           type="button"
-          class="cursor-pointer"
-          :class="mode === 'register' ? 'text-stone-900 underline underline-offset-8' : 'text-stone-400'"
+          class="py-2 rounded-lg transition-colors cursor-pointer"
+          :class="mode === 'register' ? 'bg-white text-stone-900 shadow-2xs' : 'text-stone-500'"
           @click="mode = 'register'"
         >
           Criar conta
@@ -132,26 +209,44 @@ onMounted(loadOrders)
 
       <form class="space-y-4" @submit.prevent="submit">
         <div v-if="mode === 'register'">
-          <label class="block text-xs font-mono uppercase text-stone-500 mb-1">Nome</label>
-          <input v-model="form.name" required class="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm" />
+          <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Nome</label>
+          <input
+            v-model="form.name"
+            required
+            placeholder="Seu nome"
+            class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900"
+          />
         </div>
         <div>
-          <label class="block text-xs font-mono uppercase text-stone-500 mb-1">E-mail</label>
-          <input v-model="form.email" type="email" required class="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm" />
+          <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5">E-mail</label>
+          <input
+            v-model="form.email"
+            type="email"
+            required
+            placeholder="voce@exemplo.com"
+            class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900"
+          />
         </div>
         <div>
-          <label class="block text-xs font-mono uppercase text-stone-500 mb-1">Senha</label>
-          <input v-model="form.password" type="password" required minlength="8" class="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm" />
+          <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Senha</label>
+          <input
+            v-model="form.password"
+            type="password"
+            required
+            minlength="8"
+            placeholder="Mínimo 8 caracteres"
+            class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900"
+          />
         </div>
 
-        <p v-if="error" class="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+        <p v-if="error" class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">
           {{ error }}
         </p>
 
         <button
           type="submit"
           :disabled="loading"
-          class="w-full rounded-lg bg-stone-900 hover:bg-stone-800 text-white font-semibold py-2.5 text-sm cursor-pointer"
+          class="w-full rounded-xl bg-stone-900 hover:bg-stone-800 disabled:opacity-40 text-white font-semibold py-3 text-sm cursor-pointer transition-colors"
         >
           {{ loading ? 'Aguarde...' : mode === 'login' ? 'Entrar' : 'Criar conta' }}
         </button>

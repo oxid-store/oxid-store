@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::services::{
     auth::AuthAdmin,
-    customers::{self, ListCustomersFilter, ToggleCustomerInput},
+    customers::{self, ListCustomersFilter, ToggleCustomerInput, UpdateCustomerInput},
 };
 
 async fn list(
@@ -25,13 +25,23 @@ async fn get_one(
     format::json(res)
 }
 
+async fn update(
+    admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    Path(id): Path<Uuid>,
+    Json(input): Json<UpdateCustomerInput>,
+) -> Result<Response> {
+    let res = customers::update_customer(&ctx, id, input, &admin.audit_actor()).await?;
+    format::json(res)
+}
+
 async fn toggle(
-    _admin: AuthAdmin,
+    admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
     Json(input): Json<ToggleCustomerInput>,
 ) -> Result<Response> {
-    let res = customers::toggle_customer(&ctx, id, input.is_active).await?;
+    let res = customers::toggle_customer(&ctx, id, input.is_active, &admin.audit_actor()).await?;
     format::json(res)
 }
 
@@ -40,5 +50,6 @@ pub fn routes() -> Routes {
         .prefix("/api/v1/admin/customers")
         .add("/", get(list))
         .add("/{id}", get(get_one))
+        .add("/{id}", patch(update))
         .add("/{id}/toggle", patch(toggle))
 }

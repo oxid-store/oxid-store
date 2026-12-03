@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { apiRequest, formatCents, type CustomerDetail } from '../lib/api'
 import { formatDateTime, statusLabel, t } from '../lib/i18n'
@@ -9,18 +9,59 @@ import FeedbackBar from '../components/FeedbackBar.vue'
 const route = useRoute()
 const customer = ref<CustomerDetail | null>(null)
 const loading = ref(true)
+const saving = ref(false)
 const { error, feedback, showError, showSuccess, clear } = useFeedback()
+
+const form = reactive({
+  name: '',
+  document: '',
+  phone: '',
+  external_id: '',
+})
+
+function syncForm(c: CustomerDetail) {
+  form.name = c.name
+  form.document = c.document || ''
+  form.phone = c.phone || ''
+  form.external_id = c.external_id || ''
+}
 
 async function loadCustomer() {
   loading.value = true
   clear()
   try {
     const id = String(route.params.id)
-    customer.value = await apiRequest<CustomerDetail>(`/api/v1/admin/customers/${id}`)
+    const data = await apiRequest<CustomerDetail>(`/api/v1/admin/customers/${id}`)
+    customer.value = data
+    syncForm(data)
   } catch (err) {
     showError(err)
   } finally {
     loading.value = false
+  }
+}
+
+async function saveCustomer() {
+  if (!customer.value) return
+  saving.value = true
+  clear()
+  try {
+    const updated = await apiRequest<CustomerDetail>(`/api/v1/admin/customers/${customer.value.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        name: form.name,
+        document: form.document,
+        phone: form.phone,
+        external_id: form.external_id,
+      }),
+    })
+    customer.value = updated
+    syncForm(updated)
+    showSuccess(t('customers.saved'))
+  } catch (err) {
+    showError(err)
+  } finally {
+    saving.value = false
   }
 }
 
@@ -88,9 +129,39 @@ onMounted(loadCustomer)
         <div class="card__head"><span>{{ t('customers.accountCard') }}</span></div>
         <ul class="list">
           <li><span class="muted">{{ t('customers.colEmail') }}</span><span class="mono">{{ customer.email }}</span></li>
+          <li><span class="muted">{{ t('customers.colDocument') }}</span><span class="mono">{{ customer.document || '—' }}</span></li>
+          <li><span class="muted">{{ t('customers.colPhone') }}</span><span class="mono">{{ customer.phone || '—' }}</span></li>
+          <li><span class="muted">{{ t('customers.colExternalId') }}</span><span class="mono">{{ customer.external_id || '—' }}</span></li>
           <li><span class="muted">ID</span><span class="mono" style="font-size: 12px">{{ customer.id }}</span></li>
           <li><span class="muted">{{ t('customers.colCreated') }}</span><span class="mono">{{ formatDateTime(customer.created_at) }}</span></li>
         </ul>
+      </section>
+
+      <section class="card col-12">
+        <div class="card__head"><span>{{ t('customers.editCard') }}</span></div>
+        <form class="ob-grid-4" style="align-items: end" @submit.prevent="saveCustomer">
+          <div class="field-wrap">
+            <label class="label" for="cus-name">{{ t('customers.colName') }}</label>
+            <input id="cus-name" v-model="form.name" required maxlength="150" class="field" />
+          </div>
+          <div class="field-wrap">
+            <label class="label" for="cus-doc">{{ t('customers.colDocument') }}</label>
+            <input id="cus-doc" v-model="form.document" maxlength="64" class="field mono" />
+          </div>
+          <div class="field-wrap">
+            <label class="label" for="cus-phone">{{ t('customers.colPhone') }}</label>
+            <input id="cus-phone" v-model="form.phone" maxlength="32" class="field mono" />
+          </div>
+          <div class="field-wrap">
+            <label class="label" for="cus-ext">{{ t('customers.colExternalId') }}</label>
+            <input id="cus-ext" v-model="form.external_id" maxlength="120" class="field mono" />
+          </div>
+          <div>
+            <button type="submit" :disabled="saving" class="btn btn--primary">
+              {{ saving ? t('ax.saving') : t('common.save') }}
+            </button>
+          </div>
+        </form>
       </section>
 
       <section class="card col-12">

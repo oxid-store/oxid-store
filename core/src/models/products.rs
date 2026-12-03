@@ -11,6 +11,10 @@ pub struct Model {
     pub slug: String,
     pub description: Option<String>,
     pub brand: Option<String>,
+    pub manufacturer_id: Option<Uuid>,
+    pub ncm: Option<String>,
+    pub origin_code: Option<String>,
+    pub external_id: Option<String>,
     pub seo_title: Option<String>,
     pub seo_description: Option<String>,
     pub status: String,
@@ -22,10 +26,24 @@ pub struct Model {
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
 pub enum Relation {
+    #[sea_orm(
+        belongs_to = "super::manufacturers::Entity",
+        from = "Column::ManufacturerId",
+        to = "super::manufacturers::Column::Id",
+        on_update = "Cascade",
+        on_delete = "Restrict"
+    )]
+    Manufacturer,
     #[sea_orm(has_many = "super::product_variants::Entity")]
     Variants,
     #[sea_orm(has_many = "super::product_images::Entity")]
     Images,
+}
+
+impl Related<super::manufacturers::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::Manufacturer.def()
+    }
 }
 
 impl Related<super::product_variants::Entity> for Entity {

@@ -6,16 +6,20 @@ import DashboardView from './views/DashboardView.vue'
 import ProductsView from './views/ProductsView.vue'
 import ProductEditView from './views/ProductEditView.vue'
 import CollectionsView from './views/CollectionsView.vue'
+import ManufacturersView from './views/ManufacturersView.vue'
 import DiscountsView from './views/DiscountsView.vue'
 import MediaView from './views/MediaView.vue'
 import OrdersView from './views/OrdersView.vue'
 import OrderDetailView from './views/OrderDetailView.vue'
+import MessagesView from './views/MessagesView.vue'
 import CustomersView from './views/CustomersView.vue'
 import CustomerDetailView from './views/CustomerDetailView.vue'
 import PluginsView from './views/PluginsView.vue'
 import PluginDetailView from './views/PluginDetailView.vue'
 import StorefrontView from './views/StorefrontView.vue'
 import AiMcpView from './views/AiMcpView.vue'
+import WebhooksView from './views/WebhooksView.vue'
+import AuditLogsView from './views/AuditLogsView.vue'
 import SettingsView from './views/SettingsView.vue'
 
 const router = createRouter({
@@ -26,16 +30,20 @@ const router = createRouter({
     { path: '/products', name: 'products', component: ProductsView },
     { path: '/products/:id', name: 'product-edit', component: ProductEditView },
     { path: '/collections', name: 'collections', component: CollectionsView },
+    { path: '/manufacturers', name: 'manufacturers', component: ManufacturersView },
     { path: '/discounts', name: 'discounts', component: DiscountsView },
     { path: '/media', name: 'media', component: MediaView },
     { path: '/orders', name: 'orders', component: OrdersView },
     { path: '/orders/:id', name: 'order-detail', component: OrderDetailView },
+    { path: '/messages', name: 'messages', component: MessagesView },
     { path: '/customers', name: 'customers', component: CustomersView },
     { path: '/customers/:id', name: 'customer-detail', component: CustomerDetailView },
     { path: '/storefront', name: 'storefront', component: StorefrontView },
     { path: '/plugins', name: 'plugins', component: PluginsView },
     { path: '/plugins/:slug', name: 'plugin-detail', component: PluginDetailView },
+    { path: '/webhooks', name: 'webhooks', component: WebhooksView },
     { path: '/ai', name: 'ai-mcp', component: AiMcpView },
+    { path: '/audit-logs', name: 'audit-logs', component: AuditLogsView },
     { path: '/settings', name: 'settings', component: SettingsView },
   ],
 })

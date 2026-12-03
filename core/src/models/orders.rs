@@ -19,6 +19,7 @@ pub struct Model {
     pub shipping_address: Json,
     pub payment_plugin_id: Option<String>,
     pub payment_external_id: Option<String>,
+    pub external_id: Option<String>,
     #[sea_orm(column_type = "JsonBinary")]
     pub payment_payload: Json,
     pub reservation_expires_at: Option<DateTimeWithTimeZone>,

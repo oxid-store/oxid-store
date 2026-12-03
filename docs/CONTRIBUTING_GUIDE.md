@@ -35,7 +35,7 @@ Create a local dev admin user:
 ```bash
 docker exec oxidstore_core_dev cargo loco task create_admin \
   email:admin@oxidstore.local \
-  password:AdminPassword123
+  password:"<choose-a-strong-password>"
 ```
 
 ### Optional Dev Profiles

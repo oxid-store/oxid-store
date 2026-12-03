@@ -8,7 +8,14 @@ use uuid::Uuid;
 
 use crate::models::api_tokens;
 
-pub const ALL_SCOPES: [&str; 5] = ["catalog", "orders", "customers", "discounts", "plugins"];
+pub const ALL_SCOPES: [&str; 6] = [
+    "catalog",
+    "orders",
+    "customers",
+    "discounts",
+    "plugins",
+    "webhooks",
+];
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct CreateApiTokenInput {

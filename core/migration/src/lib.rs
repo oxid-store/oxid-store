@@ -18,6 +18,13 @@ mod m20250108_000015_api_tokens;
 mod m20250108_000016_variant_image;
 mod m20250109_000017_store_settings;
 mod m20250110_000018_plugin_versions;
+mod m20250111_000019_customer_accounts;
+mod m20250112_000020_order_messages;
+mod m20250113_000021_message_needs_reply;
+mod m20250114_000022_audit_logs;
+mod m20250114_000023_shipping_origin;
+mod m20250115_000030_events_webhooks;
+mod m20250116_000040_catalog_standard_fields;
 
 pub struct Migrator;
 
@@ -43,6 +50,13 @@ impl MigratorTrait for Migrator {
             Box::new(m20250108_000016_variant_image::Migration),
             Box::new(m20250109_000017_store_settings::Migration),
             Box::new(m20250110_000018_plugin_versions::Migration),
+            Box::new(m20250111_000019_customer_accounts::Migration),
+            Box::new(m20250112_000020_order_messages::Migration),
+            Box::new(m20250113_000021_message_needs_reply::Migration),
+            Box::new(m20250114_000022_audit_logs::Migration),
+            Box::new(m20250114_000023_shipping_origin::Migration),
+            Box::new(m20250115_000030_events_webhooks::Migration),
+            Box::new(m20250116_000040_catalog_standard_fields::Migration),
         ]
     }
 }

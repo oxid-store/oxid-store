@@ -13,40 +13,40 @@ async fn list(_admin: AuthAdmin, State(ctx): State<AppContext>) -> Result<Respon
 }
 
 async fn create(
-    _admin: AuthAdmin,
+    admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Json(input): Json<CreateDiscountInput>,
 ) -> Result<Response> {
-    let item = discounts::create_discount(&ctx, input).await?;
+    let item = discounts::create_discount(&ctx, input, &admin.audit_actor()).await?;
     format::json(item)
 }
 
 async fn update(
-    _admin: AuthAdmin,
+    admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
     Json(input): Json<UpdateDiscountInput>,
 ) -> Result<Response> {
-    let item = discounts::update_discount(&ctx, id, input).await?;
+    let item = discounts::update_discount(&ctx, id, input, &admin.audit_actor()).await?;
     format::json(item)
 }
 
 async fn toggle(
-    _admin: AuthAdmin,
+    admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
     Json(input): Json<ToggleDiscountInput>,
 ) -> Result<Response> {
-    let item = discounts::toggle_discount(&ctx, id, input.is_active).await?;
+    let item = discounts::toggle_discount(&ctx, id, input.is_active, &admin.audit_actor()).await?;
     format::json(item)
 }
 
 async fn remove(
-    _admin: AuthAdmin,
+    admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
 ) -> Result<Response> {
-    discounts::delete_discount(&ctx, id).await?;
+    discounts::delete_discount(&ctx, id, &admin.audit_actor()).await?;
     format::empty()
 }
 

@@ -1,3 +1,4 @@
+pub mod account;
 pub mod auth;
 pub mod carts;
 pub mod checkout;

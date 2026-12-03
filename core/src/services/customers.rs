@@ -3,14 +3,21 @@ use std::collections::HashMap;
 use chrono::Utc;
 use loco_rs::prelude::*;
 use sea_orm::{
+    sea_query::{Expr, Func},
     ColumnTrait, Condition, EntityTrait, Order, PaginatorTrait, QueryFilter, QueryOrder, Set,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use uuid::Uuid;
 
 use crate::{
     models::{orders, users},
-    services::checkout::{self, ListOrdersFilter, OrderDetail},
+    services::{
+        account,
+        audit::{self, AuditActor},
+        catalog,
+        checkout::{self, ListOrdersFilter, OrderDetail},
+    },
 };
 
 #[derive(Clone, Debug, Deserialize)]
@@ -29,11 +36,22 @@ pub struct ToggleCustomerInput {
     pub is_active: bool,
 }
 
+#[derive(Clone, Debug, Deserialize)]
+pub struct UpdateCustomerInput {
+    pub name: Option<String>,
+    pub document: Option<String>,
+    pub phone: Option<String>,
+    pub external_id: Option<String>,
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct CustomerSummary {
     pub id: Uuid,
     pub name: String,
     pub email: String,
+    pub document: Option<String>,
+    pub phone: Option<String>,
+    pub external_id: Option<String>,
     pub is_active: bool,
     pub orders_count: u64,
     pub total_spent_cents: i64,
@@ -53,6 +71,9 @@ pub struct CustomerDetail {
     pub id: Uuid,
     pub name: String,
     pub email: String,
+    pub document: Option<String>,
+    pub phone: Option<String>,
+    pub external_id: Option<String>,
     pub is_active: bool,
     pub orders_count: u64,
     pub total_spent_cents: i64,
@@ -80,12 +101,31 @@ pub async fn list_customers(
     if let Some(search) = filter.search {
         let term = search.trim();
         if !term.is_empty() {
-            let pattern = format!("%{term}%");
-            query = query.filter(
-                Condition::any()
-                    .add(users::Column::Name.like(pattern.clone()))
-                    .add(users::Column::Email.like(pattern)),
-            );
+            use sea_orm::ExprTrait;
+            let escaped = term
+                .to_lowercase()
+                .replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_");
+            let pattern = format!("%{escaped}%");
+            let mut cond = Condition::any()
+                .add(Expr::expr(Func::lower(Expr::col(users::Column::Name))).like(pattern.clone()))
+                .add(Expr::expr(Func::lower(Expr::col(users::Column::Email))).like(pattern.clone()))
+                .add(Expr::expr(Func::lower(Expr::col(users::Column::Phone))).like(pattern.clone()))
+                .add(
+                    Expr::expr(Func::lower(Expr::col(users::Column::ExternalId)))
+                        .like(pattern.clone()),
+                )
+                .add(
+                    Expr::expr(Func::lower(Expr::col(users::Column::Document))).like(pattern),
+                );
+            if let Ok(Some(norm_doc)) = account::normalize_document(Some(term)) {
+                let doc_pattern = format!("%{}%", norm_doc.to_lowercase());
+                cond = cond.add(
+                    Expr::expr(Func::lower(Expr::col(users::Column::Document))).like(doc_pattern),
+                );
+            }
+            query = query.filter(cond);
         }
     }
 
@@ -143,6 +183,9 @@ pub async fn list_customers(
                 id: u.id,
                 name: u.name,
                 email: u.email,
+                document: u.document,
+                phone: u.phone,
+                external_id: u.external_id,
                 is_active: u.is_active,
                 orders_count,
                 total_spent_cents,
@@ -209,6 +252,9 @@ pub async fn get_customer_detail(ctx: &AppContext, id: Uuid) -> Result<CustomerD
         id: user.id,
         name: user.name,
         email: user.email,
+        document: user.document,
+        phone: user.phone,
+        external_id: user.external_id,
         is_active: user.is_active,
         orders_count,
         total_spent_cents,
@@ -217,10 +263,95 @@ pub async fn get_customer_detail(ctx: &AppContext, id: Uuid) -> Result<CustomerD
     })
 }
 
+pub async fn update_customer(
+    ctx: &AppContext,
+    id: Uuid,
+    input: UpdateCustomerInput,
+    actor: &AuditActor,
+) -> Result<CustomerDetail> {
+    let user = users::Entity::find_by_id(id)
+        .filter(users::Column::Role.eq("customer"))
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::NotFound)?;
+
+    let before = json!({
+        "name": user.name,
+        "document": user.document,
+        "phone": user.phone,
+        "external_id": user.external_id,
+    });
+    let mut active: users::ActiveModel = user.into();
+
+    if let Some(raw_name) = input.name {
+        let name = raw_name.trim().to_string();
+        if name.is_empty() {
+            return Err(Error::BadRequest("name cannot be empty".to_string()));
+        }
+        if name.chars().count() > 150 {
+            return Err(Error::BadRequest(
+                "name must have at most 150 characters".to_string(),
+            ));
+        }
+        active.name = Set(name);
+    }
+
+    if let Some(raw_doc) = input.document {
+        active.document = Set(account::normalize_document(Some(&raw_doc))?);
+    }
+
+    if let Some(raw_phone) = input.phone {
+        active.phone = Set(account::normalize_phone(Some(&raw_phone))?);
+    }
+
+    if let Some(raw_ext) = input.external_id {
+        let ext = catalog::normalize_external_id(Some(&raw_ext))?;
+        if let Some(ref ext_val) = ext {
+            if users::Entity::find()
+                .filter(users::Column::ExternalId.eq(ext_val))
+                .filter(users::Column::Id.ne(id))
+                .one(&ctx.db)
+                .await?
+                .is_some()
+            {
+                return Err(Error::BadRequest(format!(
+                    "customer external_id '{ext_val}' already exists"
+                )));
+            }
+        }
+        active.external_id = Set(ext);
+    }
+
+    active.updated_at = Set(Utc::now().fixed_offset());
+    let updated = active.update(&ctx.db).await?;
+
+    let after = json!({
+        "name": updated.name,
+        "document": updated.document,
+        "phone": updated.phone,
+        "external_id": updated.external_id,
+    });
+    let diff = audit::diff_objects(&before, &after);
+    if !diff.as_object().is_none_or(|m| m.is_empty()) {
+        audit::record(
+            &ctx.db,
+            actor,
+            "customer.update",
+            "customer",
+            id.to_string(),
+            diff,
+        )
+        .await?;
+    }
+
+    get_customer_detail(ctx, id).await
+}
+
 pub async fn toggle_customer(
     ctx: &AppContext,
     id: Uuid,
     is_active: bool,
+    actor: &AuditActor,
 ) -> Result<CustomerSummary> {
     let user = users::Entity::find_by_id(id)
         .filter(users::Column::Role.eq("customer"))
@@ -228,16 +359,36 @@ pub async fn toggle_customer(
         .await?
         .ok_or_else(|| Error::NotFound)?;
 
+    let was_active = user.is_active;
+    let email = user.email.clone();
     let mut active: users::ActiveModel = user.into();
     active.is_active = Set(is_active);
     active.updated_at = Set(Utc::now().fixed_offset());
     let updated = active.update(&ctx.db).await?;
+
+    if was_active != updated.is_active {
+        audit::record(
+            &ctx.db,
+            actor,
+            "customer.toggle",
+            "customer",
+            updated.id.to_string(),
+            json!({
+                "email": email,
+                "is_active": { "before": was_active, "after": updated.is_active },
+            }),
+        )
+        .await?;
+    }
 
     let detail = get_customer_detail(ctx, updated.id).await?;
     Ok(CustomerSummary {
         id: detail.id,
         name: detail.name,
         email: detail.email,
+        document: detail.document,
+        phone: detail.phone,
+        external_id: detail.external_id,
         is_active: detail.is_active,
         orders_count: detail.orders_count,
         total_spent_cents: detail.total_spent_cents,

@@ -1,0 +1,146 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import {
+  addToCart,
+  customer,
+  formatCents,
+  formatDate,
+  getOrder,
+  statusMeta,
+  type OrderDetail,
+} from '../lib/api'
+import { notify } from '../lib/ui'
+import OrderChat from '../components/order/OrderChat.vue'
+import OrderPayment from '../components/order/OrderPayment.vue'
+
+const STEPS = ['pending_payment', 'paid', 'processing', 'shipped', 'delivered']
+
+const route = useRoute()
+const router = useRouter()
+const order = ref<OrderDetail | null>(null)
+const error = ref('')
+const reordering = ref(false)
+
+const orderId = computed(() => String(route.params.id))
+const step = computed(() => STEPS.indexOf(order.value?.status ?? ''))
+const address = computed(() => {
+  const a = order.value?.shipping_address ?? {}
+  const line = (...keys: string[]) => keys.map((k) => a[k]).filter(Boolean).join(', ')
+  return [line('recipient_name', 'phone'), line('street', 'number', 'complement'), line('neighborhood', 'city', 'state'), line('zip')].filter(Boolean)
+})
+
+async function load() {
+  if (!customer.value) {
+    order.value = null
+    return
+  }
+  try {
+    order.value = await getOrder(orderId.value)
+    error.value = ''
+  } catch {
+    if (!order.value) error.value = 'Pedido não encontrado.'
+  }
+}
+
+/** Preços e estoque são os atuais: o pedido cancelado não é reaberto. */
+async function buyAgain() {
+  if (!order.value) return
+  reordering.value = true
+  let missing = 0
+  try {
+    for (const item of order.value.items) {
+      try {
+        await addToCart(item.variant_id, item.quantity)
+      } catch {
+        missing++
+      }
+    }
+    if (missing === order.value.items.length) {
+      notify('Os itens deste pedido não estão mais disponíveis')
+      return
+    }
+    if (missing) notify(`${missing} item(ns) indisponível(is) ficaram de fora`)
+    router.push('/cart')
+  } finally {
+    reordering.value = false
+  }
+}
+
+watch([() => customer.value?.id, orderId], () => {
+  order.value = null
+  load()
+}, { immediate: true })
+
+let timer: ReturnType<typeof setInterval>
+onMounted(() => {
+  timer = setInterval(() => {
+    const status = order.value?.status
+    if (!document.hidden && status && status !== 'delivered' && status !== 'canceled') load()
+  }, 10000)
+})
+onBeforeUnmount(() => clearInterval(timer))
+</script>
+
+<template>
+  <div class="max-w-3xl mx-auto space-y-6">
+    <router-link to="/account" class="text-xs font-mono uppercase text-stone-500 hover:text-stone-900">← Meus pedidos</router-link>
+
+    <p v-if="!customer" class="text-sm text-stone-600">
+      <router-link to="/account" class="font-semibold underline">Entre na sua conta</router-link> para ver o pedido.
+    </p>
+    <p v-else-if="error" class="text-sm text-red-700">{{ error }}</p>
+    <p v-else-if="!order" class="text-sm text-stone-500">Carregando pedido...</p>
+
+    <template v-else>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 class="text-2xl font-mono font-bold text-stone-900">{{ order.order_number }}</h1>
+          <p class="text-xs text-stone-500 mt-1">{{ formatDate(order.created_at) }}</p>
+        </div>
+        <span class="px-3 py-1 rounded-full text-xs font-mono font-semibold border" :class="statusMeta(order.status).tone">
+          {{ statusMeta(order.status).label }}
+        </span>
+      </div>
+
+      <ol v-if="step >= 0" class="grid grid-cols-5 gap-2 text-[11px] text-center">
+        <li v-for="(s, i) in STEPS" :key="s" class="space-y-1.5">
+          <div class="h-1.5 rounded-full" :class="i <= step ? 'bg-stone-900' : 'bg-stone-200'" />
+          <span :class="i <= step ? 'text-stone-900 font-semibold' : 'text-stone-400'">{{ statusMeta(s).label }}</span>
+        </li>
+      </ol>
+
+      <OrderPayment v-if="order.status === 'pending_payment'" :order="order" @changed="load" />
+
+      <section v-if="order.status === 'canceled'" class="bg-white rounded-3xl border border-stone-200 p-6 flex flex-wrap items-center justify-between gap-3">
+        <p class="text-sm text-stone-600">Pedido cancelado. Você pode recolocar os itens no carrinho.</p>
+        <button type="button" :disabled="reordering" class="rounded-xl bg-stone-900 disabled:opacity-40 text-white px-5 py-2.5 text-sm font-semibold cursor-pointer" @click="buyAgain">
+          {{ reordering ? 'Adicionando...' : 'Comprar novamente' }}
+        </button>
+      </section>
+
+      <section class="bg-white rounded-3xl border border-stone-200 p-6 space-y-2 text-sm">
+        <div v-for="item in order.items" :key="item.id" class="flex justify-between gap-3 text-stone-600">
+          <span>{{ item.title_snapshot }} <span class="text-xs font-mono text-stone-400">× {{ item.quantity }}</span></span>
+          <span class="font-mono text-stone-900 tabular-nums">{{ formatCents(item.unit_price_cents * item.quantity) }}</span>
+        </div>
+        <div v-if="order.discount_cents > 0" class="flex justify-between text-emerald-700 pt-3 border-t border-stone-100">
+          <span>Desconto</span><span class="font-mono">−{{ formatCents(order.discount_cents) }}</span>
+        </div>
+        <div class="flex justify-between text-stone-600">
+          <span>Frete</span><span class="font-mono">{{ formatCents(order.shipping_cents) }}</span>
+        </div>
+        <div class="flex justify-between font-semibold text-stone-900 pt-2 border-t border-stone-100">
+          <span>Total</span><span class="font-mono">{{ formatCents(order.total_cents) }}</span>
+        </div>
+      </section>
+
+      <section v-if="address.length" class="bg-white rounded-3xl border border-stone-200 p-6 text-sm">
+        <h2 class="font-semibold text-stone-900 mb-2">Entrega</h2>
+        <p v-for="line in address" :key="line" class="text-stone-600">{{ line }}</p>
+      </section>
+
+      <OrderChat :key="order.id" :order-id="order.id" />
+    </template>
+  </div>
+</template>

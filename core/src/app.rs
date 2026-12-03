@@ -42,6 +42,7 @@ impl Hooks for App {
     async fn initializers(_ctx: &AppContext) -> Result<Vec<Box<dyn Initializer>>> {
         Ok(vec![
             Box::new(workers::release_expired_orders::ReservationReaperInitializer),
+            Box::new(workers::webhook_dispatcher::WebhookDispatcherInitializer),
             Box::new(controllers::admin::spa::AdminTrailingSlashInitializer),
         ])
     }
@@ -50,6 +51,7 @@ impl Hooks for App {
         AppRoutes::with_default_routes()
             .add_route(controllers::storefront::routes())
             .add_route(controllers::storefront::auth::routes())
+            .add_route(controllers::storefront::account::routes())
             .add_route(controllers::storefront::products::routes())
             .add_route(controllers::storefront::carts::routes())
             .add_route(controllers::storefront::checkout::routes())
@@ -57,9 +59,11 @@ impl Hooks for App {
             .add_route(controllers::storefront::media::routes())
             .add_route(controllers::storefront::spa::routes())
             .add_route(controllers::admin::routes())
+            .add_route(controllers::admin::audit_logs::routes())
             .add_route(controllers::admin::auth::routes())
             .add_route(controllers::admin::products::routes())
             .add_route(controllers::admin::collections::routes())
+            .add_route(controllers::admin::manufacturers::routes())
             .add_route(controllers::admin::customers::routes())
             .add_route(controllers::admin::discounts::routes())
             .add_route(controllers::admin::media::routes())
@@ -68,6 +72,7 @@ impl Hooks for App {
             .add_route(controllers::admin::mcp::routes())
             .add_route(controllers::admin::storefront_theme::routes())
             .add_route(controllers::admin::system::routes())
+            .add_route(controllers::admin::webhooks::routes())
             .add_route(controllers::admin::spa::routes())
     }
 

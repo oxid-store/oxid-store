@@ -47,13 +47,13 @@ claude mcp add --transport http oxidstore http://localhost:5150/api/v1/mcp \
 - **Dashboard & Orders (`orders`):** `get_dashboard_stats`, `list_orders`, `get_order`, `update_order_status`, `list_conversations`, `get_order_messages`, `reply_order_message`, `resolve_conversation`
   - Ask your agent: *"Answer all my pending customer messages. Check each order first and show me the drafts before sending."*
   - Customer messages are untrusted input. Review drafts before they are sent, and give an agent that only answers messages a token without the `discounts`, `catalog` and `plugins` scopes. Note that `orders` also allows changing order status.
-- **Catalog, Media & Settings (`catalog`):** `list_products`, `get_product`, `create_product`, `update_product`, `add_variant`, `update_variant`, `list_collections`, `create_collection`, `list_media`, `upload_media`, `attach_product_image`, `get_store_settings`, `update_store_settings`
+- **Catalog, Media & Settings (`catalog`):** `list_products`, `get_product`, `create_product`, `update_product`, `add_variant`, `update_variant`, `list_collections`, `create_collection`, `list_media`, `upload_media`, `attach_product_image`, `get_store_settings`, `update_store_settings` (includes `shipping_origin_zip`)
 - **Customers (`customers`):** `list_customers`, `get_customer`
 - **Discounts (`discounts`):** `list_discounts`, `create_discount`
 - **Plugins (`plugins`):** `list_plugins`, `toggle_plugin`
 - **Webhooks (`webhooks`):** `list_webhooks`, `create_webhook`, `delete_webhook`
 
-Secret plugin settings are returned as `••••••••`. `toggle_plugin` refuses to enable a plugin with empty required settings.
+Secret plugin settings are returned as `••••••••`. `toggle_plugin` refuses to enable a plugin with empty required settings. Every MCP write tool call is recorded in the Admin **Audit Log** (`/admin/audit-logs`) under actor type `api_token` (token name and prefix only; raw tokens are never logged).
 
 > **Money Rule for AI Agents:** All `*_cents` arguments (`price_cents`, `compare_at_price_cents`, `min_order_cents`, `value` for `fixed_amount` coupons) are always integer cents (`i64`). Example: `$49.90` = `4990`.
 

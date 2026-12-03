@@ -59,6 +59,7 @@ impl Hooks for App {
             .add_route(controllers::storefront::media::routes())
             .add_route(controllers::storefront::spa::routes())
             .add_route(controllers::admin::routes())
+            .add_route(controllers::admin::audit_logs::routes())
             .add_route(controllers::admin::auth::routes())
             .add_route(controllers::admin::products::routes())
             .add_route(controllers::admin::collections::routes())

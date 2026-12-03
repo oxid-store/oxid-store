@@ -6,7 +6,7 @@ use serde_json::json;
 
 use crate::{
     plugins::{self, traits::WebhookAction},
-    services::checkout,
+    services::{audit::AuditActor, checkout},
 };
 
 async fn handle_plugin_webhook(
@@ -15,7 +15,7 @@ async fn handle_plugin_webhook(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response> {
-    let (provider, _slug, provider_config) =
+    let (provider, canonical_slug, provider_config) =
         plugins::manager::resolve_payment_provider(&ctx, &slug).await?;
 
     let mut header_map = HashMap::new();
@@ -29,9 +29,15 @@ async fn handle_plugin_webhook(
         .handle_webhook(header_map, body.to_vec(), provider_config)
         .await?;
 
+    let plugin_actor = AuditActor::plugin(&canonical_slug);
     match result.action {
         WebhookAction::MarkPaid => {
-            let order = checkout::confirm_payment_by_external_id(&ctx, &result.external_id).await?;
+            let order = checkout::confirm_payment_by_external_id(
+                &ctx,
+                &result.external_id,
+                &plugin_actor,
+            )
+            .await?;
             format::json(json!({
                 "processed": true,
                 "action": "mark_paid",
@@ -40,7 +46,12 @@ async fn handle_plugin_webhook(
             }))
         }
         WebhookAction::MarkCanceled => {
-            let order = checkout::cancel_order_by_external_id(&ctx, &result.external_id).await?;
+            let order = checkout::cancel_order_by_external_id(
+                &ctx,
+                &result.external_id,
+                &plugin_actor,
+            )
+            .await?;
             format::json(json!({
                 "processed": true,
                 "action": "mark_canceled",

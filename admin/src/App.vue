@@ -79,6 +79,7 @@ const navGroups = computed(() => [
       { to: '/plugins', label: t('nav.plugins') },
       { to: '/webhooks', label: t('nav.webhooks') },
       { to: '/ai', label: t('nav.ai') },
+      { to: '/audit-logs', label: t('nav.auditLogs') },
       { to: '/settings', label: t('nav.settings') },
     ],
   },

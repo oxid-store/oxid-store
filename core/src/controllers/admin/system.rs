@@ -22,11 +22,11 @@ async fn get_store_settings(_admin: AuthAdmin, State(ctx): State<AppContext>) ->
 }
 
 async fn update_store_settings(
-    _admin: AuthAdmin,
+    admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Json(input): Json<UpdateStoreSettingsInput>,
 ) -> Result<Response> {
-    let updated = store_settings::update_settings(&ctx, input).await?;
+    let updated = store_settings::update_settings(&ctx, input, &admin.audit_actor()).await?;
     format::json(updated)
 }
 

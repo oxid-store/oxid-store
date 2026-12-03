@@ -2,9 +2,13 @@ use chrono::Utc;
 use loco_rs::prelude::*;
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, Set};
 use serde::Deserialize;
+use serde_json::{json, Value};
 use uuid::Uuid;
 
-use crate::models::discounts;
+use crate::{
+    models::discounts,
+    services::audit::{self, AuditActor},
+};
 
 const ALLOWED_TYPES: [&str; 3] = ["percentage", "fixed_amount", "free_shipping"];
 
@@ -111,9 +115,24 @@ pub async fn find_by_code(
     Ok(item)
 }
 
+fn discount_snapshot(d: &discounts::Model) -> Value {
+    json!({
+        "code": d.code,
+        "name": d.name,
+        "discount_type": d.discount_type,
+        "value": d.value,
+        "min_order_cents": d.min_order_cents,
+        "max_uses": d.max_uses,
+        "starts_at": d.starts_at,
+        "ends_at": d.ends_at,
+        "is_active": d.is_active,
+    })
+}
+
 pub async fn create_discount(
     ctx: &AppContext,
     input: CreateDiscountInput,
+    actor: &AuditActor,
 ) -> Result<discounts::Model> {
     let code = normalize_code(&input.code);
     let name = input.name.trim().to_string();
@@ -161,6 +180,17 @@ pub async fn create_discount(
     .insert(&ctx.db)
     .await?;
 
+    let changes = audit::diff_objects(&json!({}), &discount_snapshot(&created));
+    audit::record(
+        &ctx.db,
+        actor,
+        "discount.create",
+        "discount",
+        created.id.to_string(),
+        changes,
+    )
+    .await?;
+
     Ok(created)
 }
 
@@ -168,11 +198,14 @@ pub async fn update_discount(
     ctx: &AppContext,
     id: Uuid,
     input: UpdateDiscountInput,
+    actor: &AuditActor,
 ) -> Result<discounts::Model> {
     let existing = discounts::Entity::find_by_id(id)
         .one(&ctx.db)
         .await?
         .ok_or_else(|| Error::NotFound)?;
+
+    let before_snap = discount_snapshot(&existing);
 
     let code = normalize_code(&input.code);
     let name = input.name.trim().to_string();
@@ -220,6 +253,20 @@ pub async fn update_discount(
     active.is_active = Set(is_active);
     active.updated_at = Set(Utc::now().fixed_offset());
     let updated = active.update(&ctx.db).await?;
+
+    let diff = audit::diff_objects(&before_snap, &discount_snapshot(&updated));
+    if diff.as_object().is_some_and(|m| !m.is_empty()) {
+        audit::record(
+            &ctx.db,
+            actor,
+            "discount.update",
+            "discount",
+            id.to_string(),
+            diff,
+        )
+        .await?;
+    }
+
     Ok(updated)
 }
 
@@ -227,23 +274,60 @@ pub async fn toggle_discount(
     ctx: &AppContext,
     id: Uuid,
     is_active: bool,
+    actor: &AuditActor,
 ) -> Result<discounts::Model> {
     let existing = discounts::Entity::find_by_id(id)
         .one(&ctx.db)
         .await?
         .ok_or_else(|| Error::NotFound)?;
 
+    let was_active = existing.is_active;
+    let code = existing.code.clone();
     let mut active: discounts::ActiveModel = existing.into();
     active.is_active = Set(is_active);
     active.updated_at = Set(Utc::now().fixed_offset());
     let updated = active.update(&ctx.db).await?;
+
+    if was_active != updated.is_active {
+        audit::record(
+            &ctx.db,
+            actor,
+            "discount.toggle",
+            "discount",
+            id.to_string(),
+            json!({
+                "code": code,
+                "is_active": { "before": was_active, "after": updated.is_active },
+            }),
+        )
+        .await?;
+    }
+
     Ok(updated)
 }
 
-pub async fn delete_discount(ctx: &AppContext, id: Uuid) -> Result<()> {
+pub async fn delete_discount(ctx: &AppContext, id: Uuid, actor: &AuditActor) -> Result<()> {
+    let existing = discounts::Entity::find_by_id(id)
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::NotFound)?;
+    let before_snap = discount_snapshot(&existing);
+
     let res = discounts::Entity::delete_by_id(id).exec(&ctx.db).await?;
     if res.rows_affected == 0 {
         return Err(Error::NotFound);
     }
+
+    let changes = audit::diff_objects(&before_snap, &json!({}));
+    audit::record(
+        &ctx.db,
+        actor,
+        "discount.delete",
+        "discount",
+        id.to_string(),
+        changes,
+    )
+    .await?;
+
     Ok(())
 }

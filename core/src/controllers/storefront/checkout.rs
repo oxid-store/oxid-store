@@ -6,7 +6,10 @@ use crate::{
     plugins::manager::{self as plugin_manager, ShippingRatesInput},
     services::{
         auth::{AuthUser, OptionalAuthUser},
-        checkout::{self, CheckoutInput, ListOrdersFilter, OrderDetail},
+        checkout::{
+            self, CheckoutInput, ListOrdersFilter, OrderDetail, PaginatedStorefrontOrders,
+            StorefrontOrderDetail,
+        },
         order_messages::{self, NewMessageInput},
     },
 };
@@ -21,7 +24,7 @@ async fn create_order(
     }
     let customer_id = user.map(|u| u.id);
     let order = checkout::checkout_from_cart(&ctx, input, customer_id).await?;
-    format::json(order)
+    format::json(StorefrontOrderDetail::from(order))
 }
 
 async fn list_my_orders(
@@ -30,7 +33,7 @@ async fn list_my_orders(
     Query(filter): Query<ListOrdersFilter>,
 ) -> Result<Response> {
     let orders = checkout::list_orders(&ctx, Some(auth.user.id), filter).await?;
-    format::json(orders)
+    format::json(PaginatedStorefrontOrders::from(orders))
 }
 
 async fn get_my_order(
@@ -42,7 +45,7 @@ async fn get_my_order(
     if order.customer_id != Some(auth.user.id) && !auth.user.is_admin_panel_user() {
         return Err(Error::Unauthorized("cannot access this order".to_string()));
     }
-    format::json(order)
+    format::json(StorefrontOrderDetail::from(order))
 }
 
 /// Pedido do próprio cliente. `404` para os demais, sem revelar que existem.
@@ -60,7 +63,8 @@ async fn pay_my_order(
     Path(id): Path<Uuid>,
 ) -> Result<Response> {
     own_order(&ctx, &auth, id).await?;
-    format::json(checkout::resume_payment(&ctx, id, auth.user.email).await?)
+    let order = checkout::resume_payment(&ctx, id, auth.user.email).await?;
+    format::json(StorefrontOrderDetail::from(order))
 }
 
 async fn cancel_my_order(
@@ -69,7 +73,8 @@ async fn cancel_my_order(
     Path(id): Path<Uuid>,
 ) -> Result<Response> {
     own_order(&ctx, &auth, id).await?;
-    format::json(checkout::cancel_pending_order(&ctx, id).await?)
+    let order = checkout::cancel_pending_order(&ctx, id).await?;
+    format::json(StorefrontOrderDetail::from(order))
 }
 
 async fn list_my_messages(

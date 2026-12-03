@@ -22,6 +22,39 @@ const MAX_ADDRESSES: u64 = 20;
 #[derive(Clone, Debug, Deserialize)]
 pub struct UpdateProfileInput {
     pub name: String,
+    pub document: Option<String>,
+    pub phone: Option<String>,
+}
+
+/// Normaliza identificador fiscal genérico (CPF, CNPJ, VAT, TIN, etc.) sem impor regras de país:
+/// remove separadores comuns (`.`, `-`, `/`, `_`, espaços) e converte letras ASCII para maiúsculas.
+pub fn normalize_document(raw: Option<&str>) -> Result<Option<String>> {
+    let Some(val) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(None);
+    };
+    let cleaned: String = val
+        .chars()
+        .filter(|c| !c.is_whitespace() && !matches!(c, '.' | '-' | '/' | '_'))
+        .map(|c| c.to_ascii_uppercase())
+        .collect();
+    if cleaned.is_empty() {
+        return Ok(None);
+    }
+    if cleaned.chars().count() > 64 {
+        return Err(Error::BadRequest(
+            "document must have at most 64 characters".to_string(),
+        ));
+    }
+    if !cleaned.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err(Error::BadRequest(
+            "document must contain only letters and digits".to_string(),
+        ));
+    }
+    Ok(Some(cleaned))
+}
+
+pub fn normalize_phone(raw: Option<&str>) -> Result<Option<String>> {
+    optional("phone", raw, 32)
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -101,6 +134,12 @@ pub async fn update_profile(
     let name = required("name", &input.name, 150)?;
     let mut active: users::ActiveModel = user.into();
     active.name = Set(name);
+    if let Some(doc) = input.document {
+        active.document = Set(normalize_document(Some(&doc))?);
+    }
+    if let Some(phone) = input.phone {
+        active.phone = Set(normalize_phone(Some(&phone))?);
+    }
     active.updated_at = Set(Utc::now().fixed_offset());
     Ok(active.update(&ctx.db).await?.into())
 }

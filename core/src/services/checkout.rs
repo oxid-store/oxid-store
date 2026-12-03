@@ -17,7 +17,7 @@ use crate::{
         product_variants, products, users,
     },
     plugins::{self, traits::OrderPaymentContext},
-    services::{discounts, store_settings},
+    services::{catalog, discounts, store_settings},
 };
 
 const RESERVATION_TTL_MINUTES: i64 = 30;
@@ -61,10 +61,16 @@ pub struct UpdateOrderStatusInput {
     pub status: String,
 }
 
+#[derive(Clone, Debug, Deserialize)]
+pub struct UpdateOrderInput {
+    pub external_id: Option<String>,
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct OrderDetail {
     pub id: Uuid,
     pub order_number: String,
+    pub external_id: Option<String>,
     pub customer_id: Option<Uuid>,
     pub customer_name: Option<String>,
     pub customer_email: Option<String>,
@@ -86,12 +92,113 @@ pub struct OrderDetail {
     pub updated_at: chrono::DateTime<chrono::FixedOffset>,
 }
 
+/// Projeção pública de item de pedido para o Storefront (nunca expõe `unit_cost_cents`).
+#[derive(Clone, Debug, Serialize)]
+pub struct StorefrontOrderItem {
+    pub id: Uuid,
+    pub order_id: Uuid,
+    pub variant_id: Uuid,
+    pub sku_snapshot: String,
+    pub title_snapshot: String,
+    pub quantity: i32,
+    pub unit_price_cents: i64,
+    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+}
+
+impl From<order_items::Model> for StorefrontOrderItem {
+    fn from(item: order_items::Model) -> Self {
+        Self {
+            id: item.id,
+            order_id: item.order_id,
+            variant_id: item.variant_id,
+            sku_snapshot: item.sku_snapshot,
+            title_snapshot: item.title_snapshot,
+            quantity: item.quantity,
+            unit_price_cents: item.unit_price_cents,
+            created_at: item.created_at,
+        }
+    }
+}
+
+/// Projeção pública de pedido para o Storefront (nunca expõe `external_id` nem custos dos itens).
+#[derive(Clone, Debug, Serialize)]
+pub struct StorefrontOrderDetail {
+    pub id: Uuid,
+    pub order_number: String,
+    pub customer_id: Option<Uuid>,
+    pub customer_name: Option<String>,
+    pub customer_email: Option<String>,
+    pub status: String,
+    pub subtotal_cents: i64,
+    pub shipping_cents: i64,
+    pub discount_cents: i64,
+    pub discount_code: Option<String>,
+    pub total_cents: i64,
+    pub shipping_address: Value,
+    pub payment_plugin_id: Option<String>,
+    pub payment_external_id: Option<String>,
+    pub payment_payload: Value,
+    pub reservation_expires_at: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub items: Vec<StorefrontOrderItem>,
+    pub awaiting_reply: bool,
+    pub unread_from_staff: u32,
+    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+}
+
+impl From<OrderDetail> for StorefrontOrderDetail {
+    fn from(o: OrderDetail) -> Self {
+        Self {
+            id: o.id,
+            order_number: o.order_number,
+            customer_id: o.customer_id,
+            customer_name: o.customer_name,
+            customer_email: o.customer_email,
+            status: o.status,
+            subtotal_cents: o.subtotal_cents,
+            shipping_cents: o.shipping_cents,
+            discount_cents: o.discount_cents,
+            discount_code: o.discount_code,
+            total_cents: o.total_cents,
+            shipping_address: o.shipping_address,
+            payment_plugin_id: o.payment_plugin_id,
+            payment_external_id: o.payment_external_id,
+            payment_payload: o.payment_payload,
+            reservation_expires_at: o.reservation_expires_at,
+            items: o.items.into_iter().map(Into::into).collect(),
+            awaiting_reply: o.awaiting_reply,
+            unread_from_staff: o.unread_from_staff,
+            created_at: o.created_at,
+            updated_at: o.updated_at,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct PaginatedOrders {
     pub items: Vec<OrderDetail>,
     pub page: u64,
     pub per_page: u64,
     pub total: u64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PaginatedStorefrontOrders {
+    pub items: Vec<StorefrontOrderDetail>,
+    pub page: u64,
+    pub per_page: u64,
+    pub total: u64,
+}
+
+impl From<PaginatedOrders> for PaginatedStorefrontOrders {
+    fn from(p: PaginatedOrders) -> Self {
+        Self {
+            items: p.items.into_iter().map(Into::into).collect(),
+            page: p.page,
+            per_page: p.per_page,
+            total: p.total,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -166,6 +273,7 @@ async fn hydrate_orders(
             items: items_by_order.remove(&o.id).unwrap_or_default(),
             id: o.id,
             order_number: o.order_number,
+            external_id: o.external_id,
             customer_name: o
                 .customer_id
                 .and_then(|cid| customers_by_id.get(&cid).map(|c| c.0.clone())),
@@ -233,7 +341,8 @@ pub async fn checkout_from_cart(
 
     let now = Utc::now().fixed_offset();
     let mut subtotal_cents: i64 = 0;
-    let mut snapshots: Vec<(Uuid, String, String, i32, i64)> = Vec::with_capacity(raw_items.len());
+    let mut snapshots: Vec<(Uuid, String, String, i32, i64, Option<i64>)> =
+        Vec::with_capacity(raw_items.len());
 
     for item in &raw_items {
         // SELECT ... FOR UPDATE na linha da variação (bloqueio pessimista contra overselling)
@@ -265,6 +374,7 @@ pub async fn checkout_from_cart(
 
         let new_reserved = variant.reserved_quantity + item.quantity;
         let unit_price_cents = variant.price_cents;
+        let unit_cost_cents = variant.cost_cents;
         let title_snapshot = format!("{} - {}", product.title, variant.title);
         let sku_snapshot = variant.sku.clone();
 
@@ -280,6 +390,7 @@ pub async fn checkout_from_cart(
             title_snapshot,
             item.quantity,
             unit_price_cents,
+            unit_cost_cents,
         ));
     }
 
@@ -334,6 +445,7 @@ pub async fn checkout_from_cart(
         shipping_address: Set(input.shipping_address),
         payment_plugin_id: Set(Some(canonical_slug)),
         payment_external_id: Set(None),
+        external_id: Set(None),
         payment_payload: Set(json!({})),
         reservation_expires_at: Set(Some(expires_at)),
         created_at: Set(now),
@@ -342,7 +454,9 @@ pub async fn checkout_from_cart(
     .insert(&txn)
     .await?;
 
-    for (variant_id, sku_snapshot, title_snapshot, quantity, unit_price_cents) in snapshots {
+    for (variant_id, sku_snapshot, title_snapshot, quantity, unit_price_cents, unit_cost_cents) in
+        snapshots
+    {
         order_items::ActiveModel {
             id: Set(Uuid::new_v4()),
             order_id: Set(order_id),
@@ -351,6 +465,7 @@ pub async fn checkout_from_cart(
             title_snapshot: Set(title_snapshot),
             quantity: Set(quantity),
             unit_price_cents: Set(unit_price_cents),
+            unit_cost_cents: Set(unit_cost_cents),
             created_at: Set(now),
         }
         .insert(&txn)
@@ -634,12 +749,16 @@ pub async fn list_orders(
             .replace('%', "\\%")
             .replace('_', "\\_");
         let pattern = format!("%{escaped}%");
+        let mut user_cond = Condition::any()
+            .add(Expr::expr(Func::lower(Expr::col(users::Column::Email))).like(pattern.clone()))
+            .add(Expr::expr(Func::lower(Expr::col(users::Column::Name))).like(pattern.clone()));
+        if customer_id.is_none() {
+            user_cond = user_cond.add(
+                Expr::expr(Func::lower(Expr::col(users::Column::ExternalId))).like(pattern.clone()),
+            );
+        }
         let matching_users: Vec<Uuid> = users::Entity::find()
-            .filter(
-                Condition::any()
-                    .add(Expr::expr(Func::lower(Expr::col(users::Column::Email))).like(pattern.clone()))
-                    .add(Expr::expr(Func::lower(Expr::col(users::Column::Name))).like(pattern.clone())),
-            )
+            .filter(user_cond)
             .limit(500)
             .all(&ctx.db)
             .await?
@@ -647,8 +766,13 @@ pub async fn list_orders(
             .map(|u| u.id)
             .collect();
         let mut cond = Condition::any().add(
-            Expr::expr(Func::lower(Expr::col(orders::Column::OrderNumber))).like(pattern),
+            Expr::expr(Func::lower(Expr::col(orders::Column::OrderNumber))).like(pattern.clone()),
         );
+        if customer_id.is_none() {
+            cond = cond.add(
+                Expr::expr(Func::lower(Expr::col(orders::Column::ExternalId))).like(pattern),
+            );
+        }
         if !matching_users.is_empty() {
             cond = cond.add(orders::Column::CustomerId.is_in(matching_users));
         }
@@ -759,6 +883,42 @@ pub async fn update_order_status(
 
     let mut active: orders::ActiveModel = order.into();
     active.status = Set(new_status);
+    active.updated_at = Set(Utc::now().fixed_offset());
+    active.update(&ctx.db).await?;
+
+    get_order_by_id(ctx, order_id).await
+}
+
+pub async fn update_order(
+    ctx: &AppContext,
+    order_id: Uuid,
+    input: UpdateOrderInput,
+) -> Result<OrderDetail> {
+    let order = orders::Entity::find_by_id(order_id)
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::NotFound)?;
+
+    let mut active: orders::ActiveModel = order.into();
+
+    if let Some(raw_ext) = input.external_id {
+        let ext = catalog::normalize_external_id(Some(&raw_ext))?;
+        if let Some(ref ext_val) = ext {
+            if orders::Entity::find()
+                .filter(orders::Column::ExternalId.eq(ext_val))
+                .filter(orders::Column::Id.ne(order_id))
+                .one(&ctx.db)
+                .await?
+                .is_some()
+            {
+                return Err(Error::BadRequest(format!(
+                    "order external_id '{ext_val}' already exists"
+                )));
+            }
+        }
+        active.external_id = Set(ext);
+    }
+
     active.updated_at = Set(Utc::now().fixed_offset());
     active.update(&ctx.db).await?;
 

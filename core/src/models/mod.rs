@@ -5,6 +5,7 @@ pub mod collection_products;
 pub mod collections;
 pub mod customer_addresses;
 pub mod discounts;
+pub mod manufacturers;
 pub mod media_assets;
 pub mod order_items;
 pub mod order_messages;

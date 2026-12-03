@@ -17,10 +17,13 @@ use crate::{
             self, CreateProductInput, CreateVariantInput, ListProductsFilter, UpdateProductInput,
             UpdateVariantInput,
         },
-        checkout::{self, ListOrdersFilter},
+        checkout::{self, ListOrdersFilter, UpdateOrderInput},
         collections::{self, CreateCollectionInput},
-        customers::{self, ListCustomersFilter},
+        customers::{self, ListCustomersFilter, UpdateCustomerInput},
         discounts::{self, CreateDiscountInput},
+        manufacturers::{
+            self, CreateManufacturerInput, ListManufacturersFilter, UpdateManufacturerInput,
+        },
         media::{self, ListMediaFilter},
         media_import::{self, ImportTarget, UploadMediaArgs},
         order_messages::{self, ListConversationsFilter, NewMessageInput, ResolveInput},
@@ -99,13 +102,14 @@ fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "list_products",
             "catalog",
-            "Lists store products (including drafts) with optional status, search query, and collection filters.",
+            "Lists store products (including drafts) with optional status, search query, collection, and manufacturer filters.",
             json!({
                 "type": "object",
                 "properties": {
                     "status": { "type": "string", "enum": ["draft", "active", "archived"] },
-                    "search": { "type": "string" },
+                    "search": { "type": "string", "description": "Matches title, slug, brand, NCM, SKU, GTIN, or external_id" },
                     "collection": { "type": "string", "description": "Collection slug" },
+                    "manufacturer": { "type": "string", "description": "Manufacturer slug" },
                     "page": { "type": "integer", "default": 1 },
                     "per_page": { "type": "integer", "default": 20 }
                 }
@@ -114,7 +118,7 @@ fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "get_product",
             "catalog",
-            "Returns full product details by UUID (SKUs/variants, images, collections, and SEO metadata).",
+            "Returns full product details by UUID (SKUs/variants, manufacturer, images, collections, fiscal/integration fields, and SEO metadata).",
             json!({
                 "type": "object",
                 "required": ["id"],
@@ -132,7 +136,11 @@ fn all_tools() -> Vec<(String, Value)> {
                     "title": { "type": "string" },
                     "slug": { "type": "string" },
                     "description": { "type": "string" },
-                    "brand": { "type": "string" },
+                    "manufacturer_id": { "type": "string", "format": "uuid", "description": "Manufacturer UUID" },
+                    "brand": { "type": "string", "description": "Legacy brand name (finds or creates manufacturer if manufacturer_id is omitted)" },
+                    "ncm": { "type": "string", "description": "Optional 8-digit NCM code" },
+                    "origin_code": { "type": "string", "description": "Optional product origin code (max 16 chars)" },
+                    "external_id": { "type": "string", "description": "Optional unique ERP/external integration ID (admin only)" },
                     "seo_title": { "type": "string" },
                     "seo_description": { "type": "string" },
                     "status": { "type": "string", "enum": ["draft", "active", "archived"], "default": "draft" },
@@ -143,7 +151,7 @@ fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "update_product",
             "catalog",
-            "Updates fields, status, SEO metadata, or collections of an existing product.",
+            "Updates fields, manufacturer, fiscal/integration fields, status, SEO metadata, or collections of an existing product.",
             json!({
                 "type": "object",
                 "required": ["id"],
@@ -152,7 +160,11 @@ fn all_tools() -> Vec<(String, Value)> {
                     "title": { "type": "string" },
                     "slug": { "type": "string" },
                     "description": { "type": "string" },
-                    "brand": { "type": "string" },
+                    "manufacturer_id": { "type": ["string", "null"], "format": "uuid", "description": "Manufacturer UUID (send null to clear)" },
+                    "brand": { "type": "string", "description": "Legacy brand name (finds or creates manufacturer; empty string clears)" },
+                    "ncm": { "type": "string", "description": "Optional 8-digit NCM code (empty string clears)" },
+                    "origin_code": { "type": "string", "description": "Optional origin code (empty string clears)" },
+                    "external_id": { "type": "string", "description": "Optional unique external ID (empty string clears)" },
                     "seo_title": { "type": "string" },
                     "seo_description": { "type": "string" },
                     "status": { "type": "string", "enum": ["draft", "active", "archived"] },
@@ -173,8 +185,14 @@ fn all_tools() -> Vec<(String, Value)> {
                     "title": { "type": "string" },
                     "price_cents": { "type": "integer", "description": "Price in integer cents (i64)" },
                     "compare_at_price_cents": { "type": "integer" },
+                    "cost_cents": { "type": "integer", "description": "Optional unit cost in integer cents (admin only)" },
+                    "gtin": { "type": "string", "description": "Optional EAN/UPC barcode (8, 12, 13, or 14 digits with valid check digit)" },
+                    "external_id": { "type": "string", "description": "Optional unique external ID (admin only)" },
                     "stock_quantity": { "type": "integer", "default": 0 },
                     "weight_grams": { "type": "integer", "default": 0 },
+                    "length_cm": { "type": "integer", "default": 0 },
+                    "width_cm": { "type": "integer", "default": 0 },
+                    "height_cm": { "type": "integer", "default": 0 },
                     "image_url": { "type": "string", "description": "Optional variant-specific image URL" }
                 }
             }),
@@ -182,7 +200,7 @@ fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "update_variant",
             "catalog",
-            "Updates price (in integer cents), stock, image URL, or weight of an existing SKU.",
+            "Updates price/cost (in integer cents), GTIN, external_id, stock, image URL, or weight/dimensions of an existing SKU.",
             json!({
                 "type": "object",
                 "required": ["product_id", "variant_id"],
@@ -193,9 +211,71 @@ fn all_tools() -> Vec<(String, Value)> {
                     "title": { "type": "string" },
                     "price_cents": { "type": "integer" },
                     "compare_at_price_cents": { "type": "integer" },
+                    "cost_cents": { "type": ["integer", "null"], "description": "Unit cost in integer cents (send null to clear; admin only)" },
+                    "gtin": { "type": "string", "description": "EAN/UPC barcode (send empty string to clear)" },
+                    "external_id": { "type": "string", "description": "Unique external ID (send empty string to clear; admin only)" },
                     "stock_quantity": { "type": "integer" },
                     "weight_grams": { "type": "integer" },
+                    "length_cm": { "type": "integer" },
+                    "width_cm": { "type": "integer" },
+                    "height_cm": { "type": "integer" },
                     "image_url": { "type": "string", "description": "Variant image URL (send empty string to clear)" }
+                }
+            }),
+        ),
+        tool_def(
+            "list_manufacturers",
+            "catalog",
+            "Lists manufacturers with optional search across name, slug, and external_id.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "search": { "type": "string" }
+                }
+            }),
+        ),
+        tool_def(
+            "create_manufacturer",
+            "catalog",
+            "Creates a new manufacturer record (case-insensitive unique name).",
+            json!({
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                    "name": { "type": "string" },
+                    "slug": { "type": "string" },
+                    "logo_url": { "type": "string" },
+                    "website": { "type": "string" },
+                    "external_id": { "type": "string" }
+                }
+            }),
+        ),
+        tool_def(
+            "update_manufacturer",
+            "catalog",
+            "Updates an existing manufacturer record.",
+            json!({
+                "type": "object",
+                "required": ["id"],
+                "properties": {
+                    "id": { "type": "string", "format": "uuid" },
+                    "name": { "type": "string" },
+                    "slug": { "type": "string" },
+                    "logo_url": { "type": "string" },
+                    "website": { "type": "string" },
+                    "external_id": { "type": "string" }
+                }
+            }),
+        ),
+        tool_def(
+            "delete_manufacturer",
+            "catalog",
+            "Deletes a manufacturer if no products reference it.",
+            json!({
+                "type": "object",
+                "required": ["id"],
+                "properties": {
+                    "id": { "type": "string", "format": "uuid" }
                 }
             }),
         ),
@@ -266,11 +346,12 @@ fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "list_orders",
             "orders",
-            "Lists store orders with an optional status filter.",
+            "Lists store orders with optional status, awaiting_reply, and search filters.",
             json!({
                 "type": "object",
                 "properties": {
                     "status": { "type": "string", "enum": ["pending_payment", "paid", "processing", "shipped", "delivered", "canceled"] },
+                    "search": { "type": "string", "description": "Matches order_number, external_id, or customer name/email/external_id" },
                     "awaiting_reply": { "type": "boolean", "description": "true: only orders with customer messages waiting for an answer" },
                     "page": { "type": "integer", "default": 1 },
                     "per_page": { "type": "integer", "default": 20 }
@@ -280,11 +361,24 @@ fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "get_order",
             "orders",
-            "Returns full details for an order by UUID.",
+            "Returns full details for an order by UUID (including external_id and item unit_cost_cents snapshots).",
             json!({
                 "type": "object",
                 "required": ["id"],
                 "properties": { "id": { "type": "string", "format": "uuid" } }
+            }),
+        ),
+        tool_def(
+            "update_order",
+            "orders",
+            "Updates integration metadata on an order (such as external_id).",
+            json!({
+                "type": "object",
+                "required": ["id"],
+                "properties": {
+                    "id": { "type": "string", "format": "uuid" },
+                    "external_id": { "type": "string", "description": "Unique external ID (send empty string to clear)" }
+                }
             }),
         ),
         tool_def(
@@ -366,11 +460,27 @@ fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "get_customer",
             "customers",
-            "Returns full customer profile and order history by UUID.",
+            "Returns full customer profile (including document, phone, external_id) and order history by UUID.",
             json!({
                 "type": "object",
                 "required": ["id"],
                 "properties": { "id": { "type": "string", "format": "uuid" } }
+            }),
+        ),
+        tool_def(
+            "update_customer",
+            "customers",
+            "Updates customer profile fields (name, document, phone, external_id).",
+            json!({
+                "type": "object",
+                "required": ["id"],
+                "properties": {
+                    "id": { "type": "string", "format": "uuid" },
+                    "name": { "type": "string" },
+                    "document": { "type": "string", "description": "Generic tax ID (normalized; send empty string to clear)" },
+                    "phone": { "type": "string", "description": "Phone number (send empty string to clear)" },
+                    "external_id": { "type": "string", "description": "Unique external ID (send empty string to clear)" }
+                }
             }),
         ),
         tool_def(
@@ -449,6 +559,7 @@ fn required_scope_for_tool(name: &str) -> Option<&'static str> {
         "get_dashboard_stats"
         | "list_orders"
         | "get_order"
+        | "update_order"
         | "update_order_status"
         | "list_conversations"
         | "get_order_messages"
@@ -460,6 +571,10 @@ fn required_scope_for_tool(name: &str) -> Option<&'static str> {
         | "update_product"
         | "add_variant"
         | "update_variant"
+        | "list_manufacturers"
+        | "create_manufacturer"
+        | "update_manufacturer"
+        | "delete_manufacturer"
         | "list_collections"
         | "create_collection"
         | "list_media"
@@ -467,7 +582,7 @@ fn required_scope_for_tool(name: &str) -> Option<&'static str> {
         | "attach_product_image"
         | "get_store_settings"
         | "update_store_settings" => Some("catalog"),
-        "list_customers" | "get_customer" => Some("customers"),
+        "list_customers" | "get_customer" | "update_customer" => Some("customers"),
         "list_discounts" | "create_discount" => Some("discounts"),
         "list_plugins" | "toggle_plugin" => Some("plugins"),
         _ => None,
@@ -544,6 +659,33 @@ async fn execute_tool(ctx: &AppContext, name: &str, args: Value) -> Result<Value
                 catalog::update_variant(ctx, product_id, variant_id, input).await?,
             )?)
         }
+        "list_manufacturers" => {
+            let filter: ListManufacturersFilter = serde_json::from_value(args)
+                .map_err(|e| Error::BadRequest(format!("invalid args: {e}")))?;
+            Ok(serde_json::to_value(
+                manufacturers::list_manufacturers(ctx, filter).await?,
+            )?)
+        }
+        "create_manufacturer" => {
+            let input: CreateManufacturerInput = serde_json::from_value(args)
+                .map_err(|e| Error::BadRequest(format!("invalid args: {e}")))?;
+            Ok(serde_json::to_value(
+                manufacturers::create_manufacturer(ctx, input).await?,
+            )?)
+        }
+        "update_manufacturer" => {
+            let id = uuid_arg(&args, "id")?;
+            let input: UpdateManufacturerInput = serde_json::from_value(args)
+                .map_err(|e| Error::BadRequest(format!("invalid args: {e}")))?;
+            Ok(serde_json::to_value(
+                manufacturers::update_manufacturer(ctx, id, input).await?,
+            )?)
+        }
+        "delete_manufacturer" => {
+            let id = uuid_arg(&args, "id")?;
+            manufacturers::delete_manufacturer(ctx, id).await?;
+            Ok(json!({ "deleted": true }))
+        }
         "list_collections" => Ok(serde_json::to_value(
             collections::list_collections(ctx).await?,
         )?),
@@ -599,6 +741,14 @@ async fn execute_tool(ctx: &AppContext, name: &str, args: Value) -> Result<Value
                 .map_err(|_| Error::BadRequest("valid UUID 'id' is required".to_string()))?;
             Ok(serde_json::to_value(checkout::get_order_by_id(ctx, id).await?)?)
         }
+        "update_order" => {
+            let id = uuid_arg(&args, "id")?;
+            let input: UpdateOrderInput = serde_json::from_value(args)
+                .map_err(|e| Error::BadRequest(format!("invalid args: {e}")))?;
+            Ok(serde_json::to_value(
+                checkout::update_order(ctx, id, input).await?,
+            )?)
+        }
         "update_order_status" => {
             let id: Uuid = serde_json::from_value(args["id"].clone())
                 .map_err(|_| Error::BadRequest("valid UUID 'id' is required".to_string()))?;
@@ -647,6 +797,14 @@ async fn execute_tool(ctx: &AppContext, name: &str, args: Value) -> Result<Value
                 .map_err(|_| Error::BadRequest("valid UUID 'id' is required".to_string()))?;
             Ok(serde_json::to_value(
                 customers::get_customer_detail(ctx, id).await?,
+            )?)
+        }
+        "update_customer" => {
+            let id = uuid_arg(&args, "id")?;
+            let input: UpdateCustomerInput = serde_json::from_value(args)
+                .map_err(|e| Error::BadRequest(format!("invalid args: {e}")))?;
+            Ok(serde_json::to_value(
+                customers::update_customer(ctx, id, input).await?,
             )?)
         }
         "list_discounts" => Ok(serde_json::to_value(discounts::list_discounts(ctx).await?)?),

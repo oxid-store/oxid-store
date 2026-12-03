@@ -9,13 +9,18 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
-use crate::models::users::{self, PublicUser};
+use crate::{
+    models::users::{self, PublicUser},
+    services::account,
+};
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct RegisterInput {
     pub name: String,
     pub email: String,
     pub password: String,
+    pub document: Option<String>,
+    pub phone: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -92,6 +97,9 @@ pub async fn create_user_with_role(
         email: Set(normalized_email),
         password_hash: Set(password_hash),
         name: Set(trimmed_name),
+        document: Set(None),
+        phone: Set(None),
+        external_id: Set(None),
         role: Set(role.to_string()),
         is_active: Set(true),
         token_version: Set(0),
@@ -105,8 +113,17 @@ pub async fn create_user_with_role(
 
 /// Registro público de cliente (`role = "customer"`).
 pub async fn register_customer(ctx: &AppContext, input: RegisterInput) -> Result<AuthResponse> {
-    let user =
+    let document = account::normalize_document(input.document.as_deref())?;
+    let phone = account::normalize_phone(input.phone.as_deref())?;
+    let mut user =
         create_user_with_role(ctx, input.name, input.email, input.password, "customer").await?;
+    if document.is_some() || phone.is_some() {
+        let mut active: users::ActiveModel = user.into();
+        active.document = Set(document);
+        active.phone = Set(phone);
+        active.updated_at = Set(Utc::now().fixed_offset());
+        user = active.update(&ctx.db).await?;
+    }
     let (token, expires_in) = issue_token(ctx, &user)?;
 
     Ok(AuthResponse {

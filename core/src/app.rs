@@ -61,6 +61,7 @@ impl Hooks for App {
             .add_route(controllers::admin::auth::routes())
             .add_route(controllers::admin::products::routes())
             .add_route(controllers::admin::collections::routes())
+            .add_route(controllers::admin::manufacturers::routes())
             .add_route(controllers::admin::customers::routes())
             .add_route(controllers::admin::discounts::routes())
             .add_route(controllers::admin::media::routes())

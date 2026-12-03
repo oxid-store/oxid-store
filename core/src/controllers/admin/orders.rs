@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::services::{
     auth::AuthAdmin,
-    checkout::{self, ListOrdersFilter, UpdateOrderStatusInput},
+    checkout::{self, ListOrdersFilter, UpdateOrderInput, UpdateOrderStatusInput},
     order_messages::{self, ListConversationsFilter, NewMessageInput, ResolveInput},
 };
 
@@ -38,6 +38,16 @@ async fn update_status(
     Json(input): Json<UpdateOrderStatusInput>,
 ) -> Result<Response> {
     let order = checkout::update_order_status(&ctx, id, input.status).await?;
+    format::json(order)
+}
+
+async fn update(
+    _admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    Path(id): Path<Uuid>,
+    Json(input): Json<UpdateOrderInput>,
+) -> Result<Response> {
+    let order = checkout::update_order(&ctx, id, input).await?;
     format::json(order)
 }
 
@@ -88,6 +98,7 @@ pub fn routes() -> Routes {
         .add("/orders", get(list))
         .add("/orders/counts", get(counts))
         .add("/orders/{id}", get(get_one))
+        .add("/orders/{id}", patch(update))
         .add("/orders/{id}/status", patch(update_status))
         .add("/orders/{id}/messages", get(list_messages))
         .add("/orders/{id}/messages", post(post_message))

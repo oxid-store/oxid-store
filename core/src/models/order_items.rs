@@ -12,6 +12,7 @@ pub struct Model {
     pub title_snapshot: String,
     pub quantity: i32,
     pub unit_price_cents: i64,
+    pub unit_cost_cents: Option<i64>,
     pub created_at: DateTimeWithTimeZone,
 }
 

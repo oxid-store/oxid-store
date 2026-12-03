@@ -7,6 +7,7 @@ pub mod checkout;
 pub mod collections;
 pub mod customers;
 pub mod discounts;
+pub mod manufacturers;
 pub mod media;
 pub mod media_import;
 pub mod order_messages;

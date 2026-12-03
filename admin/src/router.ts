@@ -10,6 +10,7 @@ import DiscountsView from './views/DiscountsView.vue'
 import MediaView from './views/MediaView.vue'
 import OrdersView from './views/OrdersView.vue'
 import OrderDetailView from './views/OrderDetailView.vue'
+import MessagesView from './views/MessagesView.vue'
 import CustomersView from './views/CustomersView.vue'
 import CustomerDetailView from './views/CustomerDetailView.vue'
 import PluginsView from './views/PluginsView.vue'
@@ -30,6 +31,7 @@ const router = createRouter({
     { path: '/media', name: 'media', component: MediaView },
     { path: '/orders', name: 'orders', component: OrdersView },
     { path: '/orders/:id', name: 'order-detail', component: OrderDetailView },
+    { path: '/messages', name: 'messages', component: MessagesView },
     { path: '/customers', name: 'customers', component: CustomersView },
     { path: '/customers/:id', name: 'customer-detail', component: CustomerDetailView },
     { path: '/storefront', name: 'storefront', component: StorefrontView },

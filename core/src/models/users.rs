@@ -13,6 +13,8 @@ pub struct Model {
     pub name: String,
     pub role: String,
     pub is_active: bool,
+    #[serde(skip_serializing, default)]
+    pub token_version: i32,
     pub created_at: DateTimeWithTimeZone,
     pub updated_at: DateTimeWithTimeZone,
 }

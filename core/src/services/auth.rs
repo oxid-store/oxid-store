@@ -40,11 +40,22 @@ pub fn issue_token(ctx: &AppContext, user: &users::Model) -> Result<(String, u64
     extra_claims.insert("role".to_string(), Value::String(user.role.clone()));
     extra_claims.insert("email".to_string(), Value::String(user.email.clone()));
 
+    extra_claims.insert("ver".to_string(), Value::from(user.token_version));
+
     let token = JWT::new(&jwt_cfg.secret)
         .generate_token(jwt_cfg.expiration, user.id.to_string(), extra_claims)
         .map_err(|e| Error::string(&format!("failed to generate jwt: {e}")))?;
 
     Ok((token, jwt_cfg.expiration))
+}
+
+pub fn validate_password(password: &str) -> Result<()> {
+    if password.len() < 8 {
+        return Err(Error::BadRequest(
+            "password must have at least 8 characters".to_string(),
+        ));
+    }
+    Ok(())
 }
 
 /// Cria um usuário com qualquer role (`customer`, `operator`, `admin`).
@@ -64,11 +75,7 @@ pub async fn create_user_with_role(
     if !normalized_email.contains('@') {
         return Err(Error::BadRequest("invalid email address".to_string()));
     }
-    if password.len() < 8 {
-        return Err(Error::BadRequest(
-            "password must have at least 8 characters".to_string(),
-        ));
-    }
+    validate_password(&password)?;
 
     if users::find_by_email(&ctx.db, &normalized_email)
         .await?
@@ -87,6 +94,7 @@ pub async fn create_user_with_role(
         name: Set(trimmed_name),
         role: Set(role.to_string()),
         is_active: Set(true),
+        token_version: Set(0),
         created_at: Set(now),
         updated_at: Set(now),
     };
@@ -169,6 +177,17 @@ async fn extract_authenticated_user(parts: &Parts, ctx: &AppContext) -> Result<u
 
     if !user.is_active {
         return Err(Error::Unauthorized("account is inactive".to_string()));
+    }
+
+    // Tokens emitidos antes da claim `ver` equivalem à versão 0.
+    let token_version = token_data
+        .claims
+        .claims
+        .get("ver")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    if token_version != i64::from(user.token_version) {
+        return Err(Error::Unauthorized("invalid or expired token".to_string()));
     }
 
     Ok(user)

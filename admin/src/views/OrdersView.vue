@@ -16,6 +16,7 @@ const total = ref(0)
 const page = ref(1)
 const statusFilter = ref('')
 const search = ref('')
+const awaitingOnly = ref(false)
 const sort = ref('created_at')
 const order = ref<SortOrder>('desc')
 const loading = ref(true)
@@ -35,6 +36,7 @@ async function loadOrders() {
       order: order.value,
     })
     if (statusFilter.value) qs.set('status', statusFilter.value)
+    if (awaitingOnly.value) qs.set('awaiting_reply', 'true')
     if (search.value.trim()) qs.set('search', search.value.trim())
     const res = await apiRequest<Paginated<AdminOrder>>(`/api/v1/admin/orders?${qs}`)
     if (mine !== seq) return
@@ -57,6 +59,12 @@ async function loadCounts() {
 
 function selectTab(status: string) {
   statusFilter.value = status
+  page.value = 1
+  loadOrders()
+}
+
+function toggleAwaiting() {
+  awaitingOnly.value = !awaitingOnly.value
   page.value = 1
   loadOrders()
 }
@@ -145,6 +153,9 @@ onBeforeUnmount(() => {
             {{ statusLabel(s) }}<template v-if="counts[s] !== undefined"> ({{ counts[s] }})</template>
           </button>
         </div>
+        <button type="button" class="btn btn--sm" :aria-pressed="awaitingOnly" @click="toggleAwaiting">
+          {{ awaitingOnly ? '✓ ' : '' }}{{ t('orders.awaitingOnly') }}
+        </button>
         <input
           v-model="search"
           type="search"
@@ -178,6 +189,9 @@ onBeforeUnmount(() => {
             <tr v-for="row in orders" :key="row.id">
               <td class="mono">
                 <router-link :to="`/orders/${row.id}`" class="ord-link">{{ row.order_number }}</router-link>
+                <span v-if="row.awaiting_reply" class="tag tag--primary" style="margin-left: 8px">
+                  {{ t('messages.awaiting') }}
+                </span>
               </td>
               <td class="mono muted ord-date">{{ formatDateTime(row.created_at) }}</td>
               <td>

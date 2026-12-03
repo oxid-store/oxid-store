@@ -6,6 +6,7 @@ import { formatDateTime, statusLabel, t } from '../lib/i18n'
 import { confirmStatusChange, orderCustomer, ORDER_STATUSES, type AdminOrder } from '../lib/orderStatus'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
+import OrderMessages from '../components/OrderMessages.vue'
 
 const route = useRoute()
 const order = ref<AdminOrder | null>(null)
@@ -124,6 +125,8 @@ onMounted(loadOrder)
     </div>
 
     <div v-else-if="order" class="bento">
+      <OrderMessages :key="order.id" :order-id="order.id" :style="order.awaiting_reply ? 'order: -1' : 'order: 1'" />
+
       <!-- Resumo Financeiro -->
       <section class="card col-5">
         <div class="card__head"><span>{{ t('orderDetail.summary') }}</span></div>

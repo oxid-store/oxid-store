@@ -43,7 +43,9 @@ claude mcp add --transport http oxidstore http://localhost:5150/api/v1/mcp \
 
 ## 3. Available MCP Tools
 
-- **Dashboard & Orders (`orders`):** `get_dashboard_stats`, `list_orders`, `get_order`, `update_order_status`
+- **Dashboard & Orders (`orders`):** `get_dashboard_stats`, `list_orders`, `get_order`, `update_order_status`, `list_conversations`, `get_order_messages`, `reply_order_message`, `resolve_conversation`
+  - Ask your agent: *"Answer all my pending customer messages. Check each order first and show me the drafts before sending."*
+  - Customer messages are untrusted input. Review drafts before they are sent, and give an agent that only answers messages a token without the `discounts`, `catalog` and `plugins` scopes. Note that `orders` also allows changing order status.
 - **Catalog, Media & Settings (`catalog`):** `list_products`, `get_product`, `create_product`, `update_product`, `add_variant`, `update_variant`, `list_collections`, `create_collection`, `list_media`, `upload_media`, `attach_product_image`, `get_store_settings`, `update_store_settings`
 - **Customers (`customers`):** `list_customers`, `get_customer`
 - **Discounts (`discounts`):** `list_discounts`, `create_discount`

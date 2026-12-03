@@ -50,6 +50,7 @@ impl Hooks for App {
         AppRoutes::with_default_routes()
             .add_route(controllers::storefront::routes())
             .add_route(controllers::storefront::auth::routes())
+            .add_route(controllers::storefront::account::routes())
             .add_route(controllers::storefront::products::routes())
             .add_route(controllers::storefront::carts::routes())
             .add_route(controllers::storefront::checkout::routes())

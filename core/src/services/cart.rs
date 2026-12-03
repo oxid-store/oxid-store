@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    models::{cart_items, carts, product_variants, products},
+    models::{cart_items, carts, product_images, product_variants, products},
     services::discounts,
 };
 
@@ -42,6 +42,7 @@ pub struct CartItemView {
     pub unit_price_cents: i64,
     pub line_total_cents: i64,
     pub available_stock: i32,
+    pub image_url: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -137,9 +138,20 @@ pub async fn get_cart(ctx: &AppContext, cart_id: Uuid) -> Result<CartView> {
 
     let product_ids: Vec<Uuid> = variants.iter().map(|v| v.product_id).collect();
     let prods = products::Entity::find()
-        .filter(products::Column::Id.is_in(product_ids))
+        .filter(products::Column::Id.is_in(product_ids.clone()))
         .all(&ctx.db)
         .await?;
+
+    let images = product_images::Entity::find()
+        .filter(product_images::Column::ProductId.is_in(product_ids))
+        .order_by_asc(product_images::Column::Position)
+        .all(&ctx.db)
+        .await?;
+
+    let mut product_image_map: HashMap<Uuid, String> = HashMap::new();
+    for img in images {
+        product_image_map.entry(img.product_id).or_insert(img.url);
+    }
 
     let variant_map: HashMap<Uuid, product_variants::Model> =
         variants.into_iter().map(|v| (v.id, v)).collect();
@@ -162,6 +174,12 @@ pub async fn get_cart(ctx: &AppContext, cart_id: Uuid) -> Result<CartView> {
         items_count += item.quantity;
         subtotal_cents += line_total_cents;
 
+        let image_url = variant
+            .image_url
+            .clone()
+            .filter(|u| !u.trim().is_empty())
+            .or_else(|| product_image_map.get(&product.id).cloned());
+
         items.push(CartItemView {
             id: item.id,
             variant_id: item.variant_id,
@@ -174,6 +192,7 @@ pub async fn get_cart(ctx: &AppContext, cart_id: Uuid) -> Result<CartView> {
             unit_price_cents: item.unit_price_cents,
             line_total_cents,
             available_stock: variant.available_stock(),
+            image_url,
         });
     }
 

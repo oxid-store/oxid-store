@@ -1,3 +1,4 @@
+pub mod account;
 pub mod api_tokens;
 pub mod auth;
 pub mod cart;
@@ -8,6 +9,7 @@ pub mod customers;
 pub mod discounts;
 pub mod media;
 pub mod media_import;
+pub mod order_messages;
 pub mod store_settings;
 pub mod themes;
 pub mod updater;

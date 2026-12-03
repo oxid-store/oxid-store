@@ -6,7 +6,8 @@ use crate::{
     plugins::manager::{self as plugin_manager, ShippingRatesInput},
     services::{
         auth::{AuthUser, OptionalAuthUser},
-        checkout::{self, CheckoutInput, ListOrdersFilter},
+        checkout::{self, CheckoutInput, ListOrdersFilter, OrderDetail},
+        order_messages::{self, NewMessageInput},
     },
 };
 
@@ -44,6 +45,52 @@ async fn get_my_order(
     format::json(order)
 }
 
+/// Pedido do próprio cliente. `404` para os demais, sem revelar que existem.
+async fn own_order(ctx: &AppContext, auth: &AuthUser, id: Uuid) -> Result<OrderDetail> {
+    let order = checkout::get_order_by_id(ctx, id).await?;
+    if order.customer_id != Some(auth.user.id) {
+        return Err(Error::NotFound);
+    }
+    Ok(order)
+}
+
+async fn pay_my_order(
+    auth: AuthUser,
+    State(ctx): State<AppContext>,
+    Path(id): Path<Uuid>,
+) -> Result<Response> {
+    own_order(&ctx, &auth, id).await?;
+    format::json(checkout::resume_payment(&ctx, id, auth.user.email).await?)
+}
+
+async fn cancel_my_order(
+    auth: AuthUser,
+    State(ctx): State<AppContext>,
+    Path(id): Path<Uuid>,
+) -> Result<Response> {
+    own_order(&ctx, &auth, id).await?;
+    format::json(checkout::cancel_pending_order(&ctx, id).await?)
+}
+
+async fn list_my_messages(
+    auth: AuthUser,
+    State(ctx): State<AppContext>,
+    Path(id): Path<Uuid>,
+) -> Result<Response> {
+    own_order(&ctx, &auth, id).await?;
+    format::json(order_messages::read_thread(&ctx, id, false).await?)
+}
+
+async fn post_my_message(
+    auth: AuthUser,
+    State(ctx): State<AppContext>,
+    Path(id): Path<Uuid>,
+    Json(input): Json<NewMessageInput>,
+) -> Result<Response> {
+    own_order(&ctx, &auth, id).await?;
+    format::json(order_messages::post_message(&ctx, id, false, input).await?)
+}
+
 async fn calculate_shipping(
     State(ctx): State<AppContext>,
     Json(input): Json<ShippingRatesInput>,
@@ -74,4 +121,8 @@ pub fn routes() -> Routes {
         .add("/address/{zip}", get(lookup_address))
         .add("/orders", get(list_my_orders))
         .add("/orders/{id}", get(get_my_order))
+        .add("/orders/{id}/pay", post(pay_my_order))
+        .add("/orders/{id}/cancel", post(cancel_my_order))
+        .add("/orders/{id}/messages", get(list_my_messages))
+        .add("/orders/{id}/messages", post(post_my_message))
 }

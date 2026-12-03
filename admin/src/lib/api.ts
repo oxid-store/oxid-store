@@ -113,6 +113,32 @@ export interface OrderItem {
   unit_price_cents: number
 }
 
+export interface OrderMessage {
+  id: string
+  from_staff: boolean
+  needs_reply: boolean
+  body: string
+  created_at: string
+}
+
+export interface Conversation {
+  order_id: string
+  order_number: string
+  order_status: string
+  total_cents: number
+  customer_name: string | null
+  customer_email: string | null
+  awaiting_reply: boolean
+  last_message_at: string
+  messages: OrderMessage[]
+}
+
+export interface ConversationPage {
+  items: Conversation[]
+  total: number
+  awaiting_total: number
+}
+
 export interface OrderDetail {
   id: string
   order_number: string
@@ -127,6 +153,7 @@ export interface OrderDetail {
   payment_external_id: string | null
   payment_payload: Record<string, unknown>
   reservation_expires_at: string | null
+  awaiting_reply: boolean
   items: OrderItem[]
   created_at: string
   updated_at: string

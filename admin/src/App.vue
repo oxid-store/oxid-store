@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { clearToken } from './lib/api'
 import { AVAILABLE_LOCALES, currentLocale, setLocale, t } from './lib/i18n'
+import { awaitingCount, refreshAwaitingCount } from './composables/useInbox'
 
 const RAIL_COLLAPSED_KEY = 'oxidstore_rail_collapsed'
 const GROUPS_COLLAPSED_KEY = 'oxidstore_groups_collapsed'
@@ -24,6 +25,16 @@ function loadCollapsedGroups(): Record<string, boolean> {
 }
 
 const collapsedGroups = reactive<Record<string, boolean>>(loadCollapsedGroups())
+
+let inboxTimer: ReturnType<typeof setInterval>
+function pollInbox() {
+  if (!isPublic.value && !document.hidden) refreshAwaitingCount()
+}
+watch(() => route.path, pollInbox)
+onMounted(() => {
+  inboxTimer = setInterval(pollInbox, 30000)
+})
+onBeforeUnmount(() => clearInterval(inboxTimer))
 
 function toggleRail() {
   railCollapsed.value = !railCollapsed.value
@@ -55,6 +66,7 @@ const navGroups = computed(() => [
     title: t('nav.group.sales'),
     items: [
       { to: '/orders', label: t('nav.orders') },
+      { to: '/messages', label: t('nav.messages'), badge: awaitingCount.value },
       { to: '/customers', label: t('nav.customers') },
       { to: '/discounts', label: t('nav.discounts') },
     ],
@@ -142,6 +154,9 @@ function logout() {
                 :style="railCollapsed ? 'justify-content: center; padding: 0' : ''"
               >
                 <span v-if="!railCollapsed">{{ item.label }}</span>
+                <span v-if="'badge' in item && item.badge" class="nav-badge" :class="{ 'nav-badge--rail': railCollapsed }">
+                  {{ item.badge }}
+                </span>
                 <span v-if="railCollapsed" class="ob-nav__idx" aria-hidden="true">{{ item.label.slice(0, 2) }}</span>
               </router-link>
             </template>
@@ -183,3 +198,8 @@ function logout() {
     </main>
   </div>
 </template>
+
+<style scoped>
+.nav-badge { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--color-primary); color: var(--color-on-primary); font: 11px/20px var(--font-mono); text-align: center; }
+.nav-badge--rail { margin-left: 4px; }
+</style>

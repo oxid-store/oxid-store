@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{Duration, Utc};
 use loco_rs::prelude::*;
@@ -12,9 +12,12 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::{
-    models::{cart_items, carts, discounts as discounts_model, order_items, orders, product_variants, products, users},
+    models::{
+        cart_items, carts, discounts as discounts_model, order_items, order_messages, orders,
+        product_variants, products, users,
+    },
     plugins::{self, traits::OrderPaymentContext},
-    services::discounts,
+    services::{discounts, store_settings},
 };
 
 const RESERVATION_TTL_MINUTES: i64 = 30;
@@ -49,6 +52,8 @@ pub struct ListOrdersFilter {
     pub sort: Option<String>,
     /// `asc` ou `desc` (padrão `desc`).
     pub order: Option<String>,
+    /// `true`: só pedidos com mensagens do cliente aguardando resposta.
+    pub awaiting_reply: Option<bool>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -75,6 +80,8 @@ pub struct OrderDetail {
     pub payment_payload: Value,
     pub reservation_expires_at: Option<chrono::DateTime<chrono::FixedOffset>>,
     pub items: Vec<order_items::Model>,
+    pub awaiting_reply: bool,
+    pub unread_from_staff: u32,
     pub created_at: chrono::DateTime<chrono::FixedOffset>,
     pub updated_at: chrono::DateTime<chrono::FixedOffset>,
 }
@@ -136,9 +143,26 @@ async fn hydrate_orders(
         }
     }
 
+    let mut unread_from_staff: HashMap<Uuid, u32> = HashMap::new();
+    let mut awaiting: HashSet<Uuid> = HashSet::new();
+    for m in order_messages::Entity::find()
+        .filter(order_messages::Column::OrderId.is_in(rows.iter().map(|o| o.id)))
+        .all(db)
+        .await?
+    {
+        if m.needs_reply {
+            awaiting.insert(m.order_id);
+        }
+        if m.from_staff && m.read_at.is_none() {
+            *unread_from_staff.entry(m.order_id).or_default() += 1;
+        }
+    }
+
     Ok(rows
         .into_iter()
         .map(|o| OrderDetail {
+            awaiting_reply: awaiting.contains(&o.id),
+            unread_from_staff: unread_from_staff.get(&o.id).copied().unwrap_or(0),
             items: items_by_order.remove(&o.id).unwrap_or_default(),
             id: o.id,
             order_number: o.order_number,
@@ -375,6 +399,63 @@ pub async fn checkout_from_cart(
     get_order_by_id(ctx, order_id).await
 }
 
+/// Gera a cobrança de um pedido pendente que ficou sem ela (o gateway falhou no checkout).
+/// Uma cobrança existente nunca é substituída: o webhook da antiga deixaria de ser reconhecido.
+pub async fn resume_payment(
+    ctx: &AppContext,
+    order_id: Uuid,
+    customer_email: String,
+) -> Result<OrderDetail> {
+    let order = orders::Entity::find_by_id(order_id)
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::NotFound)?;
+
+    let expired = order
+        .reservation_expires_at
+        .is_some_and(|at| at <= Utc::now().fixed_offset());
+    if order.status != "pending_payment" || expired {
+        return Err(Error::BadRequest(
+            "this order can no longer be paid".to_string(),
+        ));
+    }
+    if order.payment_external_id.is_some() {
+        return get_order_by_id(ctx, order_id).await;
+    }
+
+    let slug = order
+        .payment_plugin_id
+        .clone()
+        .unwrap_or_else(|| "pix-mock".to_string());
+    let (provider, _, provider_config) =
+        plugins::manager::resolve_payment_provider(ctx, &slug).await?;
+    let currency = store_settings::get_settings(ctx).await?.default_currency;
+    let intent = provider
+        .create_payment(
+            OrderPaymentContext {
+                order_id,
+                order_number: order.order_number,
+                total_cents: order.total_cents,
+                currency,
+                customer_email: Some(customer_email),
+            },
+            provider_config,
+        )
+        .await?;
+
+    // Só grava se ninguém gravou antes: em chamadas concorrentes vale a primeira cobrança.
+    orders::Entity::update_many()
+        .col_expr(orders::Column::PaymentExternalId, Expr::value(intent.external_id))
+        .col_expr(orders::Column::PaymentPayload, Expr::value(intent.payload))
+        .col_expr(orders::Column::UpdatedAt, Expr::value(Utc::now().fixed_offset()))
+        .filter(orders::Column::Id.eq(order_id))
+        .filter(orders::Column::PaymentExternalId.is_null())
+        .exec(&ctx.db)
+        .await?;
+
+    get_order_by_id(ctx, order_id).await
+}
+
 /// Confirma pagamento via webhook: baixa definitivamente o estoque físico e limpa a reserva.
 pub async fn confirm_payment_by_external_id(
     ctx: &AppContext,
@@ -439,6 +520,16 @@ pub async fn confirm_payment_by_external_id(
 
 /// Cancela um pedido e, se ainda estava aguardando pagamento, libera o estoque reservado.
 pub async fn cancel_order_by_id(ctx: &AppContext, order_id: Uuid) -> Result<OrderDetail> {
+    cancel_order(ctx, order_id, false).await
+}
+
+/// Cancela apenas se o pedido ainda aguarda pagamento (cliente e expiração automática).
+/// A checagem roda com a linha travada, então um pagamento confirmado no meio não é desfeito.
+pub async fn cancel_pending_order(ctx: &AppContext, order_id: Uuid) -> Result<OrderDetail> {
+    cancel_order(ctx, order_id, true).await
+}
+
+async fn cancel_order(ctx: &AppContext, order_id: Uuid, only_pending: bool) -> Result<OrderDetail> {
     let txn = ctx.db.begin().await?;
 
     let order = orders::Entity::find_by_id(order_id)
@@ -450,6 +541,12 @@ pub async fn cancel_order_by_id(ctx: &AppContext, order_id: Uuid) -> Result<Orde
     if order.status == "canceled" {
         txn.commit().await?;
         return get_order_by_id(ctx, order_id).await;
+    }
+
+    if only_pending && order.status != "pending_payment" {
+        return Err(Error::BadRequest(
+            "only orders awaiting payment can be canceled".to_string(),
+        ));
     }
 
     let should_release_reservation = order.status == "pending_payment";
@@ -511,7 +608,7 @@ pub async fn release_expired_reservations(ctx: &AppContext) -> Result<u64> {
 
     let mut released = 0u64;
     for order in expired {
-        if cancel_order_by_id(ctx, order.id).await.is_ok() {
+        if cancel_pending_order(ctx, order.id).await.is_ok() {
             released += 1;
         }
     }
@@ -575,6 +672,17 @@ pub async fn list_orders(
 
     if let Some(cid) = customer_id {
         query = query.filter(orders::Column::CustomerId.eq(cid));
+    }
+
+    if filter.awaiting_reply == Some(true) {
+        let ids: Vec<Uuid> = order_messages::Entity::find()
+            .filter(order_messages::Column::NeedsReply.eq(true))
+            .all(&ctx.db)
+            .await?
+            .into_iter()
+            .map(|m| m.order_id)
+            .collect();
+        query = query.filter(orders::Column::Id.is_in(ids));
     }
 
     if let Some(status) = filter.status {

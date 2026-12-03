@@ -18,6 +18,9 @@ mod m20250108_000015_api_tokens;
 mod m20250108_000016_variant_image;
 mod m20250109_000017_store_settings;
 mod m20250110_000018_plugin_versions;
+mod m20250111_000019_customer_accounts;
+mod m20250112_000020_order_messages;
+mod m20250113_000021_message_needs_reply;
 
 pub struct Migrator;
 
@@ -43,6 +46,9 @@ impl MigratorTrait for Migrator {
             Box::new(m20250108_000016_variant_image::Migration),
             Box::new(m20250109_000017_store_settings::Migration),
             Box::new(m20250110_000018_plugin_versions::Migration),
+            Box::new(m20250111_000019_customer_accounts::Migration),
+            Box::new(m20250112_000020_order_messages::Migration),
+            Box::new(m20250113_000021_message_needs_reply::Migration),
         ]
     }
 }

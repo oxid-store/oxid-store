@@ -55,6 +55,18 @@ This guide documents every rule, endpoint contract, and best practice for buildi
   - Lists active payment methods (native `pix-mock` + active `payment` Wasm plugins).
 - `POST /api/v1/storefront/shipping/rates`
   - Body: `{ "origin_zip": "10001", "dest_zip": "94107", "items": [{ "sku": "...", "quantity": 1, "weight_grams": 300 }] }`.
+### Customer account *(Requires Customer JWT)*
+
+- `PATCH /api/v1/storefront/account/profile` — `{ "name" }`
+- `POST /api/v1/storefront/account/password` — `{ "current_password", "new_password" }` (minimum 8 characters)
+  - Invalidates every token issued before and returns a new `{ "token", "user", ... }`. Store the new token.
+- `GET` / `POST /api/v1/storefront/account/addresses`
+- `PUT` / `DELETE /api/v1/storefront/account/addresses/{id}`
+- `POST /api/v1/storefront/account/addresses/{id}/default`
+  - Body for `POST` and `PUT`: `{ "recipient_name", "zip", "street", "city", "state" }` plus optional `label`, `phone`, `number`, `complement`, `neighborhood`, `is_default`.
+  - Up to 20 addresses per customer. The first one becomes the default; deleting the default promotes the most recent remaining one.
+  - Orders keep their own copy in `shipping_address`, so editing the address book never changes past orders.
+
 - `GET /api/v1/storefront/address/{zip}`
   - Postal code lookup answered by the active `address` plugin. Returns `{ "zip", "street", "complement", "neighborhood", "city", "state" }`.
   - `404` when not found or no `address` plugin is active; `400` for invalid characters or a failed lookup. Keep every field editable and fall back to manual input.
@@ -77,6 +89,13 @@ This guide documents every rule, endpoint contract, and best practice for buildi
     ```
   - Runs an ACID transaction locking SKUs and coupons with `SELECT ... FOR UPDATE`, reserves stock for 30 minutes, and returns `payment_payload`.
 - `GET /api/v1/storefront/orders` and `GET /api/v1/storefront/orders/{id}` *(Requires Customer JWT)*
+- `POST /api/v1/storefront/orders/{id}/pay` *(Customer JWT)*
+  - Creates the charge for a `pending_payment` order that has none (the gateway failed at checkout). An existing charge is returned unchanged.
+  - To let the customer pay later, show `payment_payload` while `reservation_expires_at` is in the future. Expired orders become `canceled`: offer to add the items to the cart again.
+- `POST /api/v1/storefront/orders/{id}/cancel` *(Customer JWT)* — only while `pending_payment`; releases the reserved stock.
+- `GET` / `POST /api/v1/storefront/orders/{id}/messages` *(Customer JWT)*
+  - Body: `{ "body" }` (up to 2000 characters). `GET` marks store replies as read; `unread_from_staff` on the order counts the unread ones.
+  - The store answers in **Admin → Orders**.
 - `POST /api/v1/webhooks/plugins/{slug}`
   - For local testing with `pix-mock`, send `{ "external_id": "<order.payment_external_id>", "event": "payment.paid" }`.
 

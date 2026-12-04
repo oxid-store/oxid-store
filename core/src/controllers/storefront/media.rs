@@ -9,7 +9,7 @@ use loco_rs::prelude::*;
 
 use crate::services::catalog;
 
-async fn serve_media(
+pub(crate) async fn serve_media(
     State(ctx): State<AppContext>,
     Path(req_path): Path<String>,
 ) -> Result<Response> {
@@ -49,8 +49,4 @@ async fn serve_media(
         bytes,
     )
         .into_response())
-}
-
-pub fn routes() -> Routes {
-    Routes::new().prefix("/media").add("/{*path}", get(serve_media))
 }

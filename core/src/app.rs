@@ -13,7 +13,7 @@ use loco_rs::{
 };
 use migration::Migrator;
 
-use crate::{controllers, tasks, workers};
+use crate::{controllers, routes, tasks, workers};
 
 pub struct App;
 
@@ -48,32 +48,7 @@ impl Hooks for App {
     }
 
     fn routes(_ctx: &AppContext) -> AppRoutes {
-        AppRoutes::with_default_routes()
-            .add_route(controllers::storefront::routes())
-            .add_route(controllers::storefront::auth::routes())
-            .add_route(controllers::storefront::account::routes())
-            .add_route(controllers::storefront::products::routes())
-            .add_route(controllers::storefront::carts::routes())
-            .add_route(controllers::storefront::checkout::routes())
-            .add_route(controllers::storefront::webhooks::routes())
-            .add_route(controllers::storefront::media::routes())
-            .add_route(controllers::storefront::spa::routes())
-            .add_route(controllers::admin::routes())
-            .add_route(controllers::admin::audit_logs::routes())
-            .add_route(controllers::admin::auth::routes())
-            .add_route(controllers::admin::products::routes())
-            .add_route(controllers::admin::collections::routes())
-            .add_route(controllers::admin::manufacturers::routes())
-            .add_route(controllers::admin::customers::routes())
-            .add_route(controllers::admin::discounts::routes())
-            .add_route(controllers::admin::media::routes())
-            .add_route(controllers::admin::orders::routes())
-            .add_route(controllers::admin::plugins::routes())
-            .add_route(controllers::admin::mcp::routes())
-            .add_route(controllers::admin::storefront_theme::routes())
-            .add_route(controllers::admin::system::routes())
-            .add_route(controllers::admin::webhooks::routes())
-            .add_route(controllers::admin::spa::routes())
+        routes::all()
     }
 
     async fn connect_workers(_ctx: &AppContext, _queue: &Queue) -> Result<()> {

@@ -62,18 +62,12 @@ fn serve_asset(path: &str) -> Response {
         .into_response()
 }
 
-async fn admin_index() -> Response {
+pub(crate) async fn admin_index() -> Response {
     serve_asset("index.html")
 }
 
-async fn admin_wildcard(Path(path): Path<String>) -> Response {
+pub(crate) async fn admin_wildcard(Path(path): Path<String>) -> Response {
     serve_asset(&path)
-}
-
-pub fn routes() -> Routes {
-    Routes::new()
-        .add("/admin", get(admin_index))
-        .add("/admin/{*path}", get(admin_wildcard))
 }
 
 /// Garante que `GET /admin/` (com barra final) também sirva o SPA embutido,

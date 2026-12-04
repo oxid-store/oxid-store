@@ -7,12 +7,12 @@ use crate::services::{
     collections::{self, CreateCollectionInput, UpdateCollectionInput},
 };
 
-async fn list(_admin: AuthAdmin, State(ctx): State<AppContext>) -> Result<Response> {
+pub(crate) async fn list(_admin: AuthAdmin, State(ctx): State<AppContext>) -> Result<Response> {
     let items = collections::list_collections(&ctx).await?;
     format::json(items)
 }
 
-async fn create(
+pub(crate) async fn create(
     admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Json(input): Json<CreateCollectionInput>,
@@ -21,7 +21,7 @@ async fn create(
     format::json(item)
 }
 
-async fn update(
+pub(crate) async fn update(
     admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -31,20 +31,11 @@ async fn update(
     format::json(item)
 }
 
-async fn remove(
+pub(crate) async fn remove(
     admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
 ) -> Result<Response> {
     collections::delete_collection(&ctx, id, &admin.audit_actor()).await?;
     format::empty()
-}
-
-pub fn routes() -> Routes {
-    Routes::new()
-        .prefix("/api/v1/admin/collections")
-        .add("/", get(list))
-        .add("/", post(create))
-        .add("/{id}", put(update))
-        .add("/{id}", delete(remove))
 }

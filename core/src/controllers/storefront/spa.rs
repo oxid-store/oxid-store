@@ -131,16 +131,10 @@ fn serve_asset(path: &str) -> Response {
         .into_response()
 }
 
-async fn store_index() -> Response {
+pub(crate) async fn store_index() -> Response {
     serve_asset("index.html")
 }
 
-async fn store_wildcard(Path(path): Path<String>) -> Response {
+pub(crate) async fn store_wildcard(Path(path): Path<String>) -> Response {
     serve_asset(&path)
-}
-
-pub fn routes() -> Routes {
-    Routes::new()
-        .add("/", get(store_index))
-        .add("/{*path}", get(store_wildcard))
 }

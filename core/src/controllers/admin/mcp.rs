@@ -1,5 +1,5 @@
 use axum::{
-    extract::{DefaultBodyLimit, Multipart, Path},
+    extract::{Multipart, Path},
     http::{header::AUTHORIZATION, HeaderMap, StatusCode},
     response::IntoResponse,
 };
@@ -34,7 +34,7 @@ use crate::{
 };
 
 #[derive(Deserialize)]
-struct JsonRpcRequest {
+pub(crate) struct JsonRpcRequest {
     #[allow(dead_code)]
     jsonrpc: Option<String>,
     id: Option<Value>,
@@ -908,9 +908,9 @@ async fn execute_tool(
 }
 
 /// JSON-RPC body limit: a 5 MB image grows by a third as base64.
-const MCP_BODY_LIMIT: usize = 8 * 1024 * 1024;
+pub(crate) const MCP_BODY_LIMIT: usize = 8 * 1024 * 1024;
 /// Multipart body limit: the largest image plus the form fields.
-const MCP_UPLOAD_LIMIT: usize = media_import::MAX_IMAGE_BYTES + 64 * 1024;
+pub(crate) const MCP_UPLOAD_LIMIT: usize = media_import::MAX_IMAGE_BYTES + 64 * 1024;
 
 fn bearer_token(headers: &HeaderMap) -> Result<&str> {
     headers
@@ -923,7 +923,7 @@ fn bearer_token(headers: &HeaderMap) -> Result<&str> {
 
 /// Upload de arquivo local por agentes de IA: `POST /api/v1/mcp/media` (multipart/form-data).
 /// O token é validado antes de o corpo ser lido.
-async fn mcp_upload_media(
+pub(crate) async fn mcp_upload_media(
     State(ctx): State<AppContext>,
     headers: HeaderMap,
     mut multipart: Multipart,
@@ -978,7 +978,7 @@ async fn mcp_upload_media(
 }
 
 /// Endpoint MCP Streamable HTTP (JSON-RPC 2.0): `POST /api/v1/mcp`
-async fn mcp_endpoint(
+pub(crate) async fn mcp_endpoint(
     State(ctx): State<AppContext>,
     headers: HeaderMap,
     Json(req): Json<JsonRpcRequest>,
@@ -1152,12 +1152,12 @@ async fn mcp_endpoint(
 }
 
 // --- Admin Token Management Endpoints ---
-async fn list_tokens(_admin: AuthAdmin, State(ctx): State<AppContext>) -> Result<Response> {
+pub(crate) async fn list_tokens(_admin: AuthAdmin, State(ctx): State<AppContext>) -> Result<Response> {
     let tokens = api_tokens::list_tokens(&ctx).await?;
     format::json(tokens)
 }
 
-async fn create_token(
+pub(crate) async fn create_token(
     admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Json(input): Json<CreateApiTokenInput>,
@@ -1180,7 +1180,7 @@ async fn create_token(
     format::json(created)
 }
 
-async fn revoke_token(
+pub(crate) async fn revoke_token(
     admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -1196,19 +1196,4 @@ async fn revoke_token(
     )
     .await?;
     format::empty()
-}
-
-pub fn routes() -> Routes {
-    Routes::new()
-        .add(
-            "/api/v1/mcp",
-            post(mcp_endpoint).layer(DefaultBodyLimit::max(MCP_BODY_LIMIT)),
-        )
-        .add(
-            "/api/v1/mcp/media",
-            post(mcp_upload_media).layer(DefaultBodyLimit::max(MCP_UPLOAD_LIMIT)),
-        )
-        .add("/api/v1/admin/ai/tokens", get(list_tokens))
-        .add("/api/v1/admin/ai/tokens", post(create_token))
-        .add("/api/v1/admin/ai/tokens/{id}", delete(revoke_token))
 }

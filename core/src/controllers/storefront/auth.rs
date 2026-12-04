@@ -5,7 +5,7 @@ use crate::{
     services::auth::{self, AuthUser, LoginInput, RegisterInput},
 };
 
-async fn register(
+pub(crate) async fn register(
     State(ctx): State<AppContext>,
     Json(input): Json<RegisterInput>,
 ) -> Result<Response> {
@@ -13,7 +13,7 @@ async fn register(
     format::json(response)
 }
 
-async fn login(
+pub(crate) async fn login(
     State(ctx): State<AppContext>,
     Json(input): Json<LoginInput>,
 ) -> Result<Response> {
@@ -21,15 +21,7 @@ async fn login(
     format::json(response)
 }
 
-async fn me(auth: AuthUser) -> Result<Response> {
+pub(crate) async fn me(auth: AuthUser) -> Result<Response> {
     let user: PublicUser = auth.user.into();
     format::json(user)
-}
-
-pub fn routes() -> Routes {
-    Routes::new()
-        .prefix("/api/v1/storefront/auth")
-        .add("/register", post(register))
-        .add("/login", post(login))
-        .add("/me", get(me))
 }

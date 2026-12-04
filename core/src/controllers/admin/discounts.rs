@@ -7,12 +7,12 @@ use crate::services::{
     discounts::{self, CreateDiscountInput, ToggleDiscountInput, UpdateDiscountInput},
 };
 
-async fn list(_admin: AuthAdmin, State(ctx): State<AppContext>) -> Result<Response> {
+pub(crate) async fn list(_admin: AuthAdmin, State(ctx): State<AppContext>) -> Result<Response> {
     let items = discounts::list_discounts(&ctx).await?;
     format::json(items)
 }
 
-async fn create(
+pub(crate) async fn create(
     admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Json(input): Json<CreateDiscountInput>,
@@ -21,7 +21,7 @@ async fn create(
     format::json(item)
 }
 
-async fn update(
+pub(crate) async fn update(
     admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -31,7 +31,7 @@ async fn update(
     format::json(item)
 }
 
-async fn toggle(
+pub(crate) async fn toggle(
     admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -41,21 +41,11 @@ async fn toggle(
     format::json(item)
 }
 
-async fn remove(
+pub(crate) async fn remove(
     admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
 ) -> Result<Response> {
     discounts::delete_discount(&ctx, id, &admin.audit_actor()).await?;
     format::empty()
-}
-
-pub fn routes() -> Routes {
-    Routes::new()
-        .prefix("/api/v1/admin/discounts")
-        .add("/", get(list))
-        .add("/", post(create))
-        .add("/{id}/toggle", patch(toggle))
-        .add("/{id}", put(update))
-        .add("/{id}", delete(remove))
 }

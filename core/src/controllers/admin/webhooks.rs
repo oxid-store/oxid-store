@@ -9,15 +9,15 @@ use crate::services::{
     webhooks::{self, CreateWebhookInput, ListDeliveriesFilter, UpdateWebhookInput},
 };
 
-async fn list(_admin: AuthStrictAdmin, State(ctx): State<AppContext>) -> Result<Response> {
+pub(crate) async fn list(_admin: AuthStrictAdmin, State(ctx): State<AppContext>) -> Result<Response> {
     format::json(webhooks::list_subscriptions(&ctx).await?)
 }
 
-async fn supported_events(_admin: AuthStrictAdmin) -> Result<Response> {
+pub(crate) async fn supported_events(_admin: AuthStrictAdmin) -> Result<Response> {
     format::json(json!({ "events": events::ALL_EVENT_TYPES }))
 }
 
-async fn get_one(
+pub(crate) async fn get_one(
     _admin: AuthStrictAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -25,7 +25,7 @@ async fn get_one(
     format::json(webhooks::get_subscription(&ctx, id).await?)
 }
 
-async fn create(
+pub(crate) async fn create(
     _admin: AuthStrictAdmin,
     State(ctx): State<AppContext>,
     Json(input): Json<CreateWebhookInput>,
@@ -33,7 +33,7 @@ async fn create(
     format::json(webhooks::create_subscription(&ctx, input).await?)
 }
 
-async fn update(
+pub(crate) async fn update(
     _admin: AuthStrictAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -42,7 +42,7 @@ async fn update(
     format::json(webhooks::update_subscription(&ctx, id, input).await?)
 }
 
-async fn remove(
+pub(crate) async fn remove(
     _admin: AuthStrictAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -51,7 +51,7 @@ async fn remove(
     format::empty()
 }
 
-async fn rotate_secret(
+pub(crate) async fn rotate_secret(
     _admin: AuthStrictAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -59,7 +59,7 @@ async fn rotate_secret(
     format::json(webhooks::rotate_secret(&ctx, id).await?)
 }
 
-async fn send_test(
+pub(crate) async fn send_test(
     _admin: AuthStrictAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -67,7 +67,7 @@ async fn send_test(
     format::json(webhooks::send_test_event(&ctx, id).await?)
 }
 
-async fn list_deliveries(
+pub(crate) async fn list_deliveries(
     _admin: AuthStrictAdmin,
     State(ctx): State<AppContext>,
     Query(filter): Query<ListDeliveriesFilter>,
@@ -75,7 +75,7 @@ async fn list_deliveries(
     format::json(webhooks::list_deliveries(&ctx, filter).await?)
 }
 
-async fn list_subscription_deliveries(
+pub(crate) async fn list_subscription_deliveries(
     _admin: AuthStrictAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -85,26 +85,10 @@ async fn list_subscription_deliveries(
     format::json(webhooks::list_deliveries(&ctx, filter).await?)
 }
 
-async fn redeliver(
+pub(crate) async fn redeliver(
     _admin: AuthStrictAdmin,
     State(ctx): State<AppContext>,
     Path(delivery_id): Path<Uuid>,
 ) -> Result<Response> {
     format::json(webhooks::redeliver(&ctx, delivery_id).await?)
-}
-
-pub fn routes() -> Routes {
-    Routes::new()
-        .prefix("/api/v1/admin/webhooks")
-        .add("/", get(list))
-        .add("/", post(create))
-        .add("/events", get(supported_events))
-        .add("/deliveries", get(list_deliveries))
-        .add("/deliveries/{delivery_id}/redeliver", post(redeliver))
-        .add("/{id}", get(get_one))
-        .add("/{id}", patch(update))
-        .add("/{id}", delete(remove))
-        .add("/{id}/rotate-secret", post(rotate_secret))
-        .add("/{id}/test", post(send_test))
-        .add("/{id}/deliveries", get(list_subscription_deliveries))
 }

@@ -85,6 +85,13 @@ Every third-party plugin executes inside an isolated **Extism WebAssembly sandbo
 
 ---
 
+### Page Metadata
+
+Catalog text written into the storefront HTML is escaped, structured data cannot close its `<script>`
+tag, and public addresses come from `APP_HOST`, never from the request.
+
+---
+
 ## 4. Database & Checkout Integrity
 
 - **Parameterized Queries:** SeaORM uses parameterized SQL queries everywhere — eliminating SQL injection.

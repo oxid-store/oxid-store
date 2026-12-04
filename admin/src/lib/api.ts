@@ -421,6 +421,7 @@ export interface StoreSettings {
   weight_unit: string
   dimension_unit: string
   shipping_origin_zip: string | null
+  allow_ai_crawlers: boolean
   updated_at: string
 }
 

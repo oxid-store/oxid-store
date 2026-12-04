@@ -154,6 +154,18 @@ on only while you fix delivery. In development they are always written to the lo
 
 ---
 
+## Search Engines and AI Crawlers
+
+Set `APP_HOST` to the public address of the store: canonical links, the sitemap and the product feed
+use it. Then submit `https://yourstore.com/sitemap.xml` to the search consoles, and
+`/feeds/products.xml` to Google Merchant Center if you sell there.
+
+**Admin → Settings → Allow AI crawlers** controls the AI rules in `robots.txt` and whether
+`llms.txt` is published. `robots.txt` is a request: bots that ignore it need a block at your proxy
+or CDN.
+
+---
+
 ## 5. The Storage Folder
 
 Every file the store keeps lives in one folder, mounted at `/data/storage`:

@@ -19,6 +19,7 @@ pub mod order_emails;
 pub mod order_messages;
 pub mod password_reset;
 pub mod rate_limit;
+pub mod seo;
 pub mod storage;
 pub mod store_settings;
 pub mod themes;

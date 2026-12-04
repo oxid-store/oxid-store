@@ -17,6 +17,7 @@ pub struct Model {
     pub weight_unit: String,
     pub dimension_unit: String,
     pub shipping_origin_zip: Option<String>,
+    pub allow_ai_crawlers: bool,
     pub updated_at: DateTimeWithTimeZone,
 }
 

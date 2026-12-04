@@ -550,7 +550,8 @@ fn all_tools() -> Vec<(String, Value)> {
                     "timezone": { "type": "string", "description": "IANA timezone (e.g. UTC, America/Sao_Paulo)" },
                     "weight_unit": { "type": "string", "enum": ["g", "kg", "lb", "oz"] },
                     "dimension_unit": { "type": "string", "enum": ["cm", "mm", "in"] },
-                    "shipping_origin_zip": { "type": "string", "description": "Store dispatch postal code used by shipping plugins" }
+                    "shipping_origin_zip": { "type": "string", "description": "Store dispatch postal code used by shipping plugins" },
+                    "allow_ai_crawlers": { "type": "boolean", "description": "Allow AI crawlers in robots.txt and publish llms.txt" }
                 }
             }),
         ),

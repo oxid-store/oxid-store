@@ -19,6 +19,7 @@ pub fn register(routes: AppRoutes) -> AppRoutes {
         // Admin panel
         .add_route(admin_status())
         .add_route(admin_auth())
+        .add_route(admin_email())
         .add_route(admin_audit_logs())
         .add_route(admin_products())
         .add_route(admin_collections())
@@ -52,6 +53,14 @@ fn storefront_auth() -> Routes {
         .add("/register", post(handlers::register).layer(from_fn(rate_limit::register)))
         .add("/login", post(handlers::login).layer(from_fn(rate_limit::login)))
         .add("/me", get(handlers::me))
+        .add(
+            "/password/forgot",
+            post(handlers::forgot_password).layer(from_fn(rate_limit::reset)),
+        )
+        .add(
+            "/password/reset",
+            post(handlers::reset_password).layer(from_fn(rate_limit::reset)),
+        )
 }
 
 fn storefront_account() -> Routes {
@@ -150,6 +159,13 @@ fn admin_auth() -> Routes {
         .prefix("/api/v1/admin/auth")
         .add("/login", post(handlers::login).layer(from_fn(rate_limit::login)))
         .add("/me", get(handlers::me))
+        .add(
+            "/verify",
+            post(handlers::verify).layer(from_fn(rate_limit::login)),
+        )
+        .add("/security", get(handlers::security))
+        .add("/devices", get(handlers::list_devices))
+        .add("/devices/{id}", delete(handlers::revoke_device))
 }
 
 fn admin_products() -> Routes {
@@ -347,4 +363,14 @@ fn admin_webhooks() -> Routes {
             "/{id}/deliveries",
             get(handlers::list_subscription_deliveries),
         )
+}
+
+fn admin_email() -> Routes {
+    use crate::controllers::admin::email as handlers;
+
+    Routes::new()
+        .prefix("/api/v1/admin/email")
+        .add("/settings", get(handlers::get_settings))
+        .add("/settings", put(handlers::update_settings))
+        .add("/test", post(handlers::send_test))
 }

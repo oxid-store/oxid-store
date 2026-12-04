@@ -3233,6 +3233,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "extism",
+ "lettre",
  "loco-rs",
  "migration",
  "mime_guess",

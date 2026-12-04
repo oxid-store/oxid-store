@@ -361,7 +361,7 @@ pub async fn list_plugins(ctx: &AppContext) -> Result<Vec<PluginView>> {
 /// Espelha a escolha de `resolve_active_storage_provider` e `lookup_address`:
 /// entre os ativos do tipo, vale o atualizado por último.
 fn mark_in_use(views: &mut [PluginView]) {
-    for kind in ["storage", "address"] {
+    for kind in ["storage", "address", "email"] {
         let current = views
             .iter()
             .enumerate()
@@ -836,6 +836,43 @@ pub async fn lookup_address(ctx: &AppContext, zip: &str) -> Result<AddressLookup
             Error::BadRequest("address lookup failed".to_string())
         })?
         .ok_or_else(|| Error::NotFound)
+}
+
+/// The `email` plugin that delivers the store's messages, if one is active.
+pub async fn active_email_plugin(ctx: &AppContext) -> Result<Option<plugins_model::Model>> {
+    Ok(plugins_model::Entity::find()
+        .filter(plugins_model::Column::PluginType.eq("email"))
+        .filter(plugins_model::Column::IsActive.eq(true))
+        .order_by_desc(plugins_model::Column::UpdatedAt)
+        .one(&ctx.db)
+        .await?)
+}
+
+/// Calls `send_email`. The saved settings go in `config`.
+pub async fn send_with_email_plugin(
+    ctx: &AppContext,
+    model: &plugins_model::Model,
+    mut message: Value,
+) -> Result<()> {
+    let manifest = parse_manifest(model.manifest.clone())?;
+    let config = crypto::decrypt_config(&model.config_encrypted)?;
+    let allowed_hosts = storage_allowed_hosts(&manifest, &config);
+    message["config"] = config;
+    let output = wasm_host::call_extism_json(
+        plugins_base_path(ctx).join(&model.slug).join("plugin.wasm"),
+        allowed_hosts,
+        "send_email".to_string(),
+        message,
+    )
+    .await?;
+    if output.get("ok").and_then(Value::as_bool) != Some(true) {
+        let reason = output
+            .get("error")
+            .and_then(Value::as_str)
+            .unwrap_or("the plugin did not confirm the delivery");
+        return Err(Error::BadRequest(format!("e-mail not sent: {reason}")));
+    }
+    Ok(())
 }
 
 fn extract_host_from_url(url: &str) -> Option<String> {

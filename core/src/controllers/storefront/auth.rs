@@ -1,8 +1,13 @@
+use axum::http::HeaderMap;
 use loco_rs::prelude::*;
 
 use crate::{
     models::users::PublicUser,
-    services::auth::{self, AuthUser, LoginInput, RegisterInput},
+    services::{
+        audit,
+        auth::{self, AuthUser, LoginInput, RegisterInput},
+        password_reset::{self, ForgotPasswordInput, ResetPasswordInput},
+    },
 };
 
 pub(crate) async fn register(
@@ -17,11 +22,29 @@ pub(crate) async fn login(
     State(ctx): State<AppContext>,
     Json(input): Json<LoginInput>,
 ) -> Result<Response> {
-    let response = auth::login(&ctx, input, false).await?;
+    let response = auth::login(&ctx, input).await?;
     format::json(response)
 }
 
 pub(crate) async fn me(auth: AuthUser) -> Result<Response> {
     let user: PublicUser = auth.user.into();
     format::json(user)
+}
+
+pub(crate) async fn forgot_password(
+    State(ctx): State<AppContext>,
+    headers: HeaderMap,
+    Json(input): Json<ForgotPasswordInput>,
+) -> Result<Response> {
+    password_reset::request(&ctx, input, audit::extract_ip(&headers)).await?;
+    format::json(serde_json::json!({ "ok": true }))
+}
+
+pub(crate) async fn reset_password(
+    State(ctx): State<AppContext>,
+    headers: HeaderMap,
+    Json(input): Json<ResetPasswordInput>,
+) -> Result<Response> {
+    password_reset::reset(&ctx, input, audit::extract_ip(&headers)).await?;
+    format::json(serde_json::json!({ "ok": true }))
 }

@@ -9,6 +9,7 @@ pub struct Model {
     #[sea_orm(unique)]
     pub order_number: String,
     pub customer_id: Option<Uuid>,
+    pub customer_email: Option<String>,
     pub status: String,
     pub subtotal_cents: i64,
     pub shipping_cents: i64,

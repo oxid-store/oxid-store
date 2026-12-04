@@ -34,6 +34,13 @@ pub const COUPON: Limit = Limit::new("coupon", 20, 60);
 /// Wrong passwords for one e-mail, whatever the address.
 pub const FAILED_LOGIN: Limit = Limit::new("failed-login", 20, 15 * 60);
 
+/// Password reset requests and attempts from one address.
+pub const RESET: Limit = Limit::new("reset", 5, 60);
+/// Reset links sent to one e-mail.
+pub const RESET_EMAIL: Limit = Limit::new("reset-email", 3, 15 * 60);
+/// Sign-in codes issued to one admin.
+pub const LOGIN_CODE: Limit = Limit::new("login-code", 5, 15 * 60);
+
 /// Above this size, expired counters are dropped before adding a new one.
 const MAX_ENTRIES: usize = 10_000;
 
@@ -159,6 +166,10 @@ pub async fn password(request: Request, next: Next) -> Response {
 
 pub async fn coupon(request: Request, next: Next) -> Response {
     limited(COUPON, request, next).await
+}
+
+pub async fn reset(request: Request, next: Next) -> Response {
+    limited(RESET, request, next).await
 }
 
 #[cfg(test)]

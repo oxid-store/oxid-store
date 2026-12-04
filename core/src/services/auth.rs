@@ -42,8 +42,10 @@ pub struct AuthResponse {
     pub user: PublicUser,
 }
 
-/// Gera o JWT assinado usando a configuração `auth.jwt` do Loco.rs.
-pub fn issue_token(ctx: &AppContext, user: &users::Model) -> Result<(String, u64)> {
+/// Claim carried only by tokens issued by the Admin sign-in, after its second step.
+const PANEL_CLAIM: &str = "panel";
+
+fn sign_token(ctx: &AppContext, user: &users::Model, panel: bool) -> Result<(String, u64)> {
     let jwt_cfg = ctx.config.get_jwt_config()?;
 
     let mut extra_claims = Map::new();
@@ -51,12 +53,25 @@ pub fn issue_token(ctx: &AppContext, user: &users::Model) -> Result<(String, u64
     extra_claims.insert("email".to_string(), Value::String(user.email.clone()));
 
     extra_claims.insert("ver".to_string(), Value::from(user.token_version));
+    if panel {
+        extra_claims.insert(PANEL_CLAIM.to_string(), Value::Bool(true));
+    }
 
     let token = JWT::new(&jwt_cfg.secret)
         .generate_token(jwt_cfg.expiration, user.id.to_string(), extra_claims)
         .map_err(|e| Error::string(&format!("failed to generate jwt: {e}")))?;
 
     Ok((token, jwt_cfg.expiration))
+}
+
+/// Token do Storefront, assinado com a configuração `auth.jwt` do Loco.rs.
+pub fn issue_token(ctx: &AppContext, user: &users::Model) -> Result<(String, u64)> {
+    sign_token(ctx, user, false)
+}
+
+/// Token accepted by the Admin API.
+pub fn issue_admin_token(ctx: &AppContext, user: &users::Model) -> Result<(String, u64)> {
+    sign_token(ctx, user, true)
 }
 
 pub fn validate_password(password: &str) -> Result<()> {
@@ -176,12 +191,8 @@ pub async fn register_customer(ctx: &AppContext, input: RegisterInput) -> Result
     })
 }
 
-/// Login para Storefront (`require_admin = false`) ou Painel Admin (`require_admin = true`).
-pub async fn login(
-    ctx: &AppContext,
-    input: LoginInput,
-    require_admin: bool,
-) -> Result<AuthResponse> {
+/// Checks e-mail and password, counting failures per e-mail.
+pub async fn verify_credentials(ctx: &AppContext, input: &LoginInput) -> Result<users::Model> {
     let account_key = input.email.trim().to_lowercase();
     if rate_limit::is_blocked(rate_limit::FAILED_LOGIN, &account_key) {
         return Err(rate_limit::too_many_requests());
@@ -202,13 +213,12 @@ pub async fn login(
     if !hash::verify_password(&input.password, &user.password_hash) {
         return Err(wrong_credentials());
     }
+    Ok(user)
+}
 
-    if require_admin && !user.is_admin_panel_user() {
-        return Err(Error::Unauthorized(
-            "admin or operator role required".to_string(),
-        ));
-    }
-
+/// Storefront sign-in. Its token is refused by the Admin API.
+pub async fn login(ctx: &AppContext, input: LoginInput) -> Result<AuthResponse> {
+    let user = verify_credentials(ctx, &input).await?;
     let (token, expires_in) = issue_token(ctx, &user)?;
 
     Ok(AuthResponse {
@@ -221,6 +231,21 @@ pub async fn login(
 
 /// Extrai e valida o Bearer token do header `Authorization` e carrega o usuário ativo.
 async fn extract_authenticated_user(parts: &Parts, ctx: &AppContext) -> Result<users::Model> {
+    Ok(extract_session(parts, ctx).await?.0)
+}
+
+/// Admin API: besides the role, the token must come from the Admin sign-in.
+async fn extract_panel_user(parts: &Parts, ctx: &AppContext) -> Result<users::Model> {
+    let (user, panel) = extract_session(parts, ctx).await?;
+    if user.is_admin_panel_user() && !panel {
+        return Err(Error::Unauthorized(
+            "sign in to the Admin to use this".to_string(),
+        ));
+    }
+    Ok(user)
+}
+
+async fn extract_session(parts: &Parts, ctx: &AppContext) -> Result<(users::Model, bool)> {
     let auth_header = parts
         .headers
         .get(AUTHORIZATION)
@@ -258,7 +283,14 @@ async fn extract_authenticated_user(parts: &Parts, ctx: &AppContext) -> Result<u
         return Err(Error::Unauthorized("invalid or expired token".to_string()));
     }
 
-    Ok(user)
+    let panel = token_data
+        .claims
+        .claims
+        .get(PANEL_CLAIM)
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+
+    Ok((user, panel))
 }
 
 /// Axum Extractor para qualquer usuário autenticado (Storefront / Customers).
@@ -318,7 +350,7 @@ where
         state: &S,
     ) -> std::result::Result<Self, Self::Rejection> {
         let ctx = AppContext::from_ref(state);
-        let user = extract_authenticated_user(parts, &ctx).await?;
+        let user = extract_panel_user(parts, &ctx).await?;
 
         if !user.is_admin_panel_user() {
             return Err(Error::Unauthorized(
@@ -338,6 +370,12 @@ pub struct AuthAdminOnly {
     pub ip: Option<String>,
 }
 
+impl AuthAdminOnly {
+    pub fn audit_actor(&self) -> AuditActor {
+        AuditActor::admin(&self.user, self.ip.clone())
+    }
+}
+
 impl<S> FromRequestParts<S> for AuthAdminOnly
 where
     AppContext: FromRef<S>,
@@ -350,7 +388,7 @@ where
         state: &S,
     ) -> std::result::Result<Self, Self::Rejection> {
         let ctx = AppContext::from_ref(state);
-        let user = extract_authenticated_user(parts, &ctx).await?;
+        let user = extract_panel_user(parts, &ctx).await?;
 
         if user.role != "admin" {
             return Err(Error::CustomError(
@@ -382,7 +420,7 @@ where
         state: &S,
     ) -> std::result::Result<Self, Self::Rejection> {
         let ctx = AppContext::from_ref(state);
-        let user = extract_authenticated_user(parts, &ctx).await?;
+        let user = extract_panel_user(parts, &ctx).await?;
 
         if user.role != "admin" {
             return Err(Error::CustomError(

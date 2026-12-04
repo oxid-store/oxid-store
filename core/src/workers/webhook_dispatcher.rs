@@ -9,12 +9,16 @@ use loco_rs::{
 
 use crate::services::{
     events::{self, EventSubscriber},
+    mail,
+    order_emails::OrderEmailSubscriber,
     webhooks::{self, WebhookEventSubscriber},
 };
 
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
 const EVENT_BATCH_SIZE: i64 = 50;
 const DELIVERY_BATCH_SIZE: i64 = 20;
+const MAIL_INTERVAL: Duration = Duration::from_secs(5);
+const MAIL_BATCH_SIZE: i64 = 10;
 
 /// Initializer do Loco.rs que dispara o loop em background para drenar a fila transacional
 /// de eventos de domínio (`domain_events`) e entregar webhooks de saída (`webhook_deliveries`)
@@ -29,7 +33,21 @@ impl Initializer for WebhookDispatcherInitializer {
 
     async fn after_routes(&self, router: AxumRouter, ctx: &AppContext) -> Result<AxumRouter> {
         let worker_ctx = ctx.clone();
-        let subscribers: Vec<Arc<dyn EventSubscriber>> = vec![Arc::new(WebhookEventSubscriber)];
+        let subscribers: Vec<Arc<dyn EventSubscriber>> = vec![
+            Arc::new(WebhookEventSubscriber),
+            Arc::new(OrderEmailSubscriber { ctx: ctx.clone() }),
+        ];
+        // E-mail has its own loop: a slow mail server must not delay webhooks.
+        let mail_ctx = ctx.clone();
+        tokio::spawn(async move {
+            let mut interval = tokio::time::interval(MAIL_INTERVAL);
+            loop {
+                interval.tick().await;
+                if let Err(err) = mail::process_outbox(&mail_ctx, MAIL_BATCH_SIZE).await {
+                    tracing::error!(error = %err, "failed to process the e-mail outbox");
+                }
+            }
+        });
 
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(POLL_INTERVAL);

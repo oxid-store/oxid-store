@@ -198,12 +198,12 @@ fn path_params(path: &str) -> Vec<Value> {
         .collect()
 }
 
-fn query_params(schema: &Value, generator: &SchemaGenerator) -> Vec<Value> {
+fn query_params(schema: &Value, schemas: &Map<String, Value>) -> Vec<Value> {
     // O gerador devolve uma referência; os campos estão na definição.
     let definition = schema["$ref"]
         .as_str()
         .and_then(|r| r.rsplit('/').next())
-        .and_then(|name| generator.definitions().get(name))
+        .and_then(|name| schemas.get(name))
         .unwrap_or(schema);
     definition["properties"]
         .as_object()
@@ -212,6 +212,9 @@ fn query_params(schema: &Value, generator: &SchemaGenerator) -> Vec<Value> {
         .map(|(name, field)| json!({ "name": name, "in": "query", "required": false, "schema": field }))
         .collect()
 }
+
+/// Chave temporária com o tipo da query de uma operação.
+const QUERY: &str = "x-query";
 
 fn operation(
     method: &str,
@@ -254,7 +257,7 @@ fn operation(
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
         .collect();
-    let mut parameters = path_params(path);
+    let parameters = path_params(path);
     let mut op = Map::new();
     op.insert("operationId".to_string(), json!(id));
     op.insert("tags".to_string(), json!([tag]));
@@ -283,9 +286,9 @@ fn operation(
                 content("multipart/form-data", form),
             );
         }
+        // Os campos só entram no fim, quando as definições já estão no formato 3.0.
         Body::Query(f) => {
-            let schema = f(generator);
-            parameters.extend(query_params(&schema, generator));
+            op.insert(QUERY.to_string(), f(generator));
         }
     }
     if !parameters.is_empty() {
@@ -316,6 +319,17 @@ pub fn document() -> Value {
         "Error".to_string(),
         json!({ "type": "object", "properties": { "error": { "type": "string" }, "description": { "type": "string" } } }),
     );
+    for operation in paths.values_mut().filter_map(Value::as_object_mut) {
+        for op in operation.values_mut().filter_map(Value::as_object_mut) {
+            let Some(query) = op.remove(QUERY) else {
+                continue;
+            };
+            let found = query_params(&query, &schemas);
+            if let Value::Array(list) = op.entry("parameters").or_insert_with(|| json!([])) {
+                list.extend(found);
+            }
+        }
+    }
     let bearer = |text: &str| json!({ "type": "http", "scheme": "bearer", "description": text });
     json!({
         "openapi": "3.0.3",
@@ -366,6 +380,29 @@ mod tests {
             "missing {missing:?}\nextra {extra:?}"
         );
         assert_eq!(documented.len(), ENDPOINTS.len(), "repeated line");
+    }
+
+    #[test]
+    fn schemas_use_the_openapi_3_0_dialect() {
+        fn walk(node: &Value, at: &str) {
+            match node {
+                Value::Object(map) => {
+                    if let Some(kind) = map.get("type") {
+                        assert!(!kind.is_array() && kind != "null", "{at}: type {kind}");
+                    }
+                    if let Some(schema) = map.get("schema") {
+                        assert!(schema.is_object(), "{at}: schema {schema}");
+                    }
+                    assert!(!map.contains_key(QUERY), "{at}");
+                    for (key, value) in map {
+                        walk(value, &format!("{at}/{key}"));
+                    }
+                }
+                Value::Array(list) => list.iter().for_each(|v| walk(v, at)),
+                _ => {}
+            }
+        }
+        walk(&document(), "#");
     }
 
     #[test]

@@ -23,6 +23,7 @@ import AiMcpView from './views/AiMcpView.vue'
 import WebhooksView from './views/WebhooksView.vue'
 import AuditLogsView from './views/AuditLogsView.vue'
 import SettingsView from './views/SettingsView.vue'
+import PrivacyView from './views/PrivacyView.vue'
 
 const router = createRouter({
   history: createWebHistory('/admin'),
@@ -49,6 +50,7 @@ const router = createRouter({
     { path: '/ai', name: 'ai-mcp', component: AiMcpView },
     { path: '/audit-logs', name: 'audit-logs', component: AuditLogsView },
     { path: '/security', name: 'security', component: SecurityView },
+    { path: '/privacy', name: 'privacy', component: PrivacyView },
     { path: '/settings', name: 'settings', component: SettingsView },
   ],
 })

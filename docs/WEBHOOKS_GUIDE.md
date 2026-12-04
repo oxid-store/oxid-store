@@ -19,6 +19,7 @@ Subscriptions can specify one or more event types, or `["*"]` to receive all dom
 | `product.updated` | `product` | Product fields, status, or collections are updated |
 | `product.deleted` | `product` | Product is deleted |
 | `customer.created` | `customer` | New customer registers |
+| `customer.deleted` | `customer` | Personal data of a customer is erased. `data` is `{ "id" }`: delete your copies. |
 | `webhook.test` | `webhook_subscription` | Synthetic test event sent via the Admin UI or `POST /api/v1/admin/webhooks/{id}/test` |
 
 > **Money Rule:** Every monetary value in event payloads (`subtotal_cents`, `shipping_cents`, `discount_cents`, `total_cents`, `unit_price_cents`) is an integer in cents (`i64`).

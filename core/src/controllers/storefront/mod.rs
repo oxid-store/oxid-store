@@ -3,6 +3,7 @@ pub mod auth;
 pub mod carts;
 pub mod checkout;
 pub mod media;
+pub mod privacy;
 pub mod products;
 pub mod spa;
 pub mod webhooks;

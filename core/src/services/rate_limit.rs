@@ -31,6 +31,8 @@ pub const REGISTER: Limit = Limit::new("register", 5, 60);
 pub const PASSWORD: Limit = Limit::new("password", 10, 60);
 /// Coupon codes tried from one address.
 pub const COUPON: Limit = Limit::new("coupon", 20, 60);
+/// Cookie choices recorded from one address.
+pub const CONSENT: Limit = Limit::new("consent", 30, 60);
 /// Wrong passwords for one e-mail, whatever the address.
 pub const FAILED_LOGIN: Limit = Limit::new("failed-login", 20, 15 * 60);
 
@@ -170,6 +172,10 @@ pub async fn coupon(request: Request, next: Next) -> Response {
 
 pub async fn reset(request: Request, next: Next) -> Response {
     limited(RESET, request, next).await
+}
+
+pub async fn consent(request: Request, next: Next) -> Response {
+    limited(CONSENT, request, next).await
 }
 
 #[cfg(test)]

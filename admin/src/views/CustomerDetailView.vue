@@ -81,6 +81,34 @@ async function toggleActive() {
   }
 }
 
+async function exportData() {
+  if (!customer.value) return
+  clear()
+  try {
+    const data = await apiRequest<unknown>(`/api/v1/admin/customers/${customer.value.id}/export`)
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `customer-${customer.value.id}.json`
+    link.click()
+    URL.revokeObjectURL(url)
+  } catch (err) {
+    showError(err)
+  }
+}
+
+async function deletePersonalData() {
+  if (!customer.value || !window.confirm(t('customers.deleteConfirm', { name: customer.value.name }))) return
+  clear()
+  try {
+    await apiRequest(`/api/v1/admin/customers/${customer.value.id}/anonymize`, { method: 'POST' })
+    await loadCustomer()
+    showSuccess(t('customers.deleted'))
+  } catch (err) {
+    showError(err)
+  }
+}
+
 onMounted(loadCustomer)
 </script>
 
@@ -162,6 +190,15 @@ onMounted(loadCustomer)
             </button>
           </div>
         </form>
+      </section>
+
+      <section class="card col-12">
+        <div class="card__head"><span>{{ t('customers.privacyCard') }}</span></div>
+        <p class="muted" style="margin: 0 0 14px; font-size: 14px">{{ t('customers.privacyHint') }}</p>
+        <div class="ob-row" style="flex-wrap: wrap">
+          <button type="button" class="btn btn--sm" @click="exportData">{{ t('customers.export') }}</button>
+          <button type="button" class="btn btn--sm" @click="deletePersonalData">{{ t('customers.delete') }}</button>
+        </div>
       </section>
 
       <section class="card col-12">

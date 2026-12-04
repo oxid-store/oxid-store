@@ -166,6 +166,21 @@ or CDN.
 
 ---
 
+## Privacy
+
+In **Admin → Privacy** write the privacy policy and the terms (the store ships none: have them
+reviewed for your business), and register analytics or marketing scripts. They load only after the
+visitor consents. Consent records keep a random browser identifier, the choice and the policy version,
+without IP address.
+
+A customer deletes the account in the storefront, or you do it on the customer page of the Admin.
+Names, e-mail, document, phone, addresses, carts and order messages are erased. Orders stay with their
+amounts, items and region (postal code, city, state, country). This cannot be undone. Copies also live
+in your backups, logs, e-mail provider, payment gateway and webhook receivers: handle them according to
+your policy.
+
+---
+
 ## 5. The Storage Folder
 
 Every file the store keeps lives in one folder, mounted at `/data/storage`:

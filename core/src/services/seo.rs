@@ -10,7 +10,7 @@ use crate::{
     models::{collections, products},
     services::{
         catalog::{self, ListProductsFilter, StorefrontProductDetail, StorefrontVariantDto},
-        collections as collection_service,
+        collections as collection_service, privacy,
         store_settings::{self, StoreSettingsDto},
     },
 };
@@ -489,6 +489,20 @@ pub async fn page(ctx: &AppContext, path: &str) -> Result<PageMeta> {
                 ..plain_page(&base, &store, path)
             })
         }
+        (slug @ ("privacy" | "terms"), None) => {
+            let Some(legal) = privacy::published_page(ctx, slug).await? else {
+                return Ok(plain_page(&base, &store, path));
+            };
+            Ok(PageMeta {
+                title: Some(format!("{} · {}", legal.title, store.store_name)),
+                body: Some(format!(
+                    "<h1>{}</h1>{}",
+                    escape(&legal.title),
+                    text_html(&legal.content)
+                )),
+                ..plain_page(&base, &store, path)
+            })
+        }
         _ if path.is_empty() => {
             let items = newest_products(ctx, None, 1).await?.items;
             let cols = collection_service::list_collections(ctx).await?;
@@ -521,6 +535,28 @@ pub async fn page(ctx: &AppContext, path: &str) -> Result<PageMeta> {
             ..plain_page(&base, &store, path)
         }),
     }
+}
+
+/// Texto simples das páginas legais: parágrafos, títulos com `## ` e listas com `- `.
+fn text_html(content: &str) -> String {
+    content
+        .split("\n\n")
+        .map(str::trim)
+        .filter(|block| !block.is_empty())
+        .map(|block| {
+            if let Some(title) = block.strip_prefix("## ") {
+                format!("<h2>{}</h2>", escape(title))
+            } else if block.lines().all(|line| line.starts_with("- ")) {
+                let items: String = block
+                    .lines()
+                    .map(|line| format!("<li>{}</li>", escape(&line[2..])))
+                    .collect();
+                format!("<ul>{items}</ul>")
+            } else {
+                format!("<p style=\"white-space:pre-line\">{}</p>", escape(block))
+            }
+        })
+        .collect()
 }
 
 fn robots_body(base: &str, allow_ai: bool) -> String {
@@ -557,6 +593,14 @@ pub async fn sitemap(ctx: &AppContext) -> Result<String> {
         ));
     };
     add(format!("{base}/"), None);
+    for slug in privacy::PAGE_SLUGS {
+        if let Some(page) = privacy::published_page(ctx, slug).await? {
+            add(
+                format!("{base}/{slug}"),
+                page.updated_at.map(|d| d.to_rfc3339()),
+            );
+        }
+    }
     for c in collection_service::list_collections(ctx).await? {
         add(
             format!("{base}/c/{}", c.slug),
@@ -786,6 +830,15 @@ mod tests {
         assert!(blocked.contains("User-agent: GPTBot\n"));
         assert!(blocked.contains("Disallow: /\n"));
         assert!(blocked.contains("Sitemap: https://s/sitemap.xml"));
+    }
+
+    #[test]
+    fn legal_text_becomes_escaped_html() {
+        let html = text_html("## A <b>\n\n- one\n- two\n\nfree & clear");
+        assert_eq!(
+            html,
+            "<h2>A &lt;b&gt;</h2><ul><li>one</li><li>two</li></ul><p style=\"white-space:pre-line\">free &amp; clear</p>"
+        );
     }
 
     #[test]

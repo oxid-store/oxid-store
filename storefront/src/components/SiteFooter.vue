@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { collections, storeSettings } from '../lib/api'
+import { preferencesOpen } from '../lib/privacy'
 
 const storeName = computed(() => storeSettings.value?.store_name || 'OxidStore')
 const year = new Date().getFullYear()
@@ -86,6 +87,11 @@ const year = new Date().getFullYear()
     <div class="border-t border-stone-100 bg-stone-50/60">
       <div class="max-w-6xl mx-auto px-4 sm:px-6 py-5 flex flex-wrap items-center justify-between gap-4 text-xs text-stone-500">
         <span>© {{ year }} {{ storeName }}. Todos os direitos reservados.</span>
+        <nav aria-label="Informações legais" class="flex flex-wrap gap-4">
+          <router-link to="/privacy" class="hover:text-stone-900">Privacidade</router-link>
+          <router-link to="/terms" class="hover:text-stone-900">Termos de uso</router-link>
+          <button type="button" class="cursor-pointer hover:text-stone-900" @click="preferencesOpen = true">Preferências de cookies</button>
+        </nav>
         <span class="font-mono text-[11px] text-stone-400">Powered by OxidStore</span>
       </div>
     </div>

@@ -11,6 +11,7 @@ pub fn register(routes: AppRoutes) -> AppRoutes {
         .add_route(storefront_status())
         .add_route(storefront_auth())
         .add_route(storefront_account())
+        .add_route(storefront_privacy())
         .add_route(storefront_catalog())
         .add_route(storefront_carts())
         .add_route(storefront_checkout())
@@ -25,6 +26,7 @@ pub fn register(routes: AppRoutes) -> AppRoutes {
         .add_route(admin_collections())
         .add_route(admin_manufacturers())
         .add_route(admin_customers())
+        .add_route(admin_pages())
         .add_route(admin_discounts())
         .add_route(admin_media())
         .add_route(admin_orders())
@@ -77,6 +79,23 @@ fn storefront_account() -> Routes {
         .add(
             "/addresses/{id}/default",
             post(handlers::set_default_address),
+        )
+}
+
+fn storefront_privacy() -> Routes {
+    use crate::controllers::storefront::privacy as handlers;
+
+    Routes::new()
+        .prefix("/api/v1/storefront")
+        .add("/pages/{slug}", get(handlers::page))
+        .add(
+            "/privacy/consent",
+            post(handlers::consent).layer(from_fn(rate_limit::consent)),
+        )
+        .add("/account/export", get(handlers::export))
+        .add(
+            "/account/delete",
+            post(handlers::delete_account).layer(from_fn(rate_limit::password)),
         )
 }
 
@@ -222,6 +241,20 @@ fn admin_customers() -> Routes {
         .add("/{id}", get(handlers::get_one))
         .add("/{id}", patch(handlers::update))
         .add("/{id}/toggle", patch(handlers::toggle))
+        .add("/{id}/export", get(crate::controllers::admin::privacy::export_customer))
+        .add(
+            "/{id}/anonymize",
+            post(crate::controllers::admin::privacy::anonymize_customer),
+        )
+}
+
+fn admin_pages() -> Routes {
+    use crate::controllers::admin::privacy as handlers;
+
+    Routes::new()
+        .prefix("/api/v1/admin/pages")
+        .add("/", get(handlers::pages))
+        .add("/{slug}", put(handlers::save_page))
 }
 
 fn admin_discounts() -> Routes {

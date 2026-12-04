@@ -142,6 +142,28 @@ served. Addresses use `APP_HOST`.
 
 ---
 
+## Privacy (LGPD and GDPR)
+
+A theme must:
+
+1. **Ask before tracking.** `GET /api/v1/storefront/settings` returns `show_cookie_notice` and
+   `tracking_scripts` (`{ "category": "analytics" | "marketing", "src", "attributes" }`). Load a script
+   only after the visitor accepts its category. Offer accept, reject and preferences with the same
+   weight, and a way to change the choice later. Never put tracking tags in `index.html`.
+2. **Record the choice.** `POST /api/v1/storefront/privacy/consent` with
+   `{ "visitor_id": "<random uuid>", "analytics": bool, "marketing": bool }`. Send the customer token
+   when there is one. Ask again when the `updated_at` of the privacy page changes.
+3. **Show the legal pages** at `/privacy` and `/terms`: `GET /api/v1/storefront/pages/{privacy|terms}`
+   answers `{ "title", "content", "updated_at" }`, or `404` while unpublished. `content` is plain text:
+   blank lines separate blocks, `## ` starts a heading, `- ` lines form a list. Do not render it as HTML.
+4. **Give customers their data** *(Customer JWT)*: `GET /api/v1/storefront/account/export`, and
+   `POST /api/v1/storefront/account/delete` with `{ "password" }`. Deletion is refused while an order
+   is not delivered or canceled.
+
+`src/lib/privacy.ts` in the bundled storefront implements all of this.
+
+---
+
 ## 3. Deploying & Updating Your Custom Storefront
 
 You have **two ways** to deploy and update a custom storefront on an already-running OxidStore instance — without touching your database, orders, plugins, or `/admin`:

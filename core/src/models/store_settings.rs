@@ -18,6 +18,8 @@ pub struct Model {
     pub dimension_unit: String,
     pub shipping_origin_zip: Option<String>,
     pub allow_ai_crawlers: bool,
+    pub show_cookie_notice: bool,
+    pub tracking_scripts: Json,
     pub updated_at: DateTimeWithTimeZone,
 }
 

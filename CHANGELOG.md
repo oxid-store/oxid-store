@@ -17,6 +17,7 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
   `/p/{slug}` and `/c/{slug}`. Unknown products and collections now answer `404`.
 - **Themes:** add the cookie notice, `/privacy`, `/terms` and the data controls in the account (see
   the Storefront Guide).
+- **Themes:** show tracking and let customers request returns (see the Storefront Guide).
 - **Database password:** installs that relied on the old default password must set
   `POSTGRES_PASSWORD` in `.env` to the current password.
 - **Checkout API:** `shipping_cents` and `discount_cents` sent by the client are ignored. Send
@@ -37,6 +38,12 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
   product feed and a setting for AI crawlers.
 - Privacy: cookie consent, legal pages edited in the Admin, data download and account deletion with
   order anonymization, and the `customer.deleted` event.
+- After-sales: shipments with tracking, return requests with approval and restocking, and refund
+  records, in the Admin and in the customer account.
+- `integration` plugin type: domain events, inbound webhooks, scheduled tasks and validated
+  actions, with an example in `examples/plugin-hello-integration`.
+- Optional `refund_payment` export for payment plugins.
+- Events `shipment.updated`, `return.requested`, `return.updated` and `refund.updated`.
 - Rate limits for sign-in, registration, password change and coupon attempts.
 - CI for pull requests, contributor agreement and security policy.
 

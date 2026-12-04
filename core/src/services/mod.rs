@@ -1,5 +1,6 @@
 pub mod account;
 pub mod admin_login;
+pub mod after_sales;
 pub mod api_tokens;
 pub mod audit;
 pub mod auth;
@@ -11,6 +12,7 @@ pub mod customers;
 pub mod discounts;
 pub mod email_texts;
 pub mod events;
+pub mod integrations;
 pub mod mail;
 pub mod manufacturers;
 pub mod media;

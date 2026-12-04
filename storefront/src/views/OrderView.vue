@@ -11,6 +11,7 @@ import {
   type OrderDetail,
 } from '../lib/api'
 import { notify } from '../lib/ui'
+import OrderAfterSales from '../components/order/OrderAfterSales.vue'
 import OrderChat from '../components/order/OrderChat.vue'
 import OrderPayment from '../components/order/OrderPayment.vue'
 
@@ -139,6 +140,8 @@ onBeforeUnmount(() => clearInterval(timer))
         <h2 class="font-semibold text-stone-900 mb-2">Entrega</h2>
         <p v-for="line in address" :key="line" class="text-stone-600">{{ line }}</p>
       </section>
+
+      <OrderAfterSales :key="order.id" :order="order" />
 
       <OrderChat :key="order.id" :order-id="order.id" />
     </template>

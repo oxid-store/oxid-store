@@ -5,14 +5,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use zip::ZipArchive;
 
-use crate::services::versioning;
+use crate::services::{events, versioning};
 
-const ALLOWED_TYPES: [&str; 6] = [
+const ALLOWED_TYPES: [&str; 7] = [
     "payment",
     "shipping",
     "storage",
     "address",
     "email",
+    "integration",
     "event_hook",
 ];
 pub const CATEGORIES: [&str; 7] = [
@@ -58,6 +59,63 @@ pub struct ConfigField {
     pub description: Option<String>,
 }
 
+/// Ações que um plugin `integration` pode pedir ao core.
+pub const INTEGRATION_ACTIONS: [&str; 4] = [
+    "upsert_shipment",
+    "update_return",
+    "set_order_external_id",
+    "set_variant_stock",
+];
+
+/// O que um plugin `integration` usa. Vale como parte das permissões revisadas na instalação.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct IntegrationSpec {
+    /// Eventos de domínio recebidos em `on_event`, ou `*`.
+    #[serde(default)]
+    pub events: Vec<String>,
+    /// Aceita webhooks de entrada em `on_webhook`.
+    #[serde(default)]
+    pub webhooks: bool,
+    /// Intervalo de `on_schedule`, em minutos.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedule_minutes: Option<u32>,
+    #[serde(default)]
+    pub actions: Vec<String>,
+    /// Recebe o pedido completo, com e-mail e endereço do cliente.
+    #[serde(default)]
+    pub order_details: bool,
+}
+
+impl IntegrationSpec {
+    fn validate(&self) -> Result<()> {
+        let bad = |message: String| Err(Error::BadRequest(message));
+        if self.events.is_empty() && !self.webhooks && self.schedule_minutes.is_none() {
+            return bad("integration needs events, webhooks or schedule_minutes".into());
+        }
+        if let Some(unknown) = self
+            .events
+            .iter()
+            .find(|e| !events::is_valid_subscription_event(e))
+        {
+            return bad(format!("unknown event '{unknown}'"));
+        }
+        if let Some(unknown) = self
+            .actions
+            .iter()
+            .find(|a| !INTEGRATION_ACTIONS.contains(&a.as_str()))
+        {
+            return bad(format!("unknown action '{unknown}'"));
+        }
+        if self
+            .schedule_minutes
+            .is_some_and(|m| !(5..=10_080).contains(&m))
+        {
+            return bad("schedule_minutes must be between 5 and 10080".into());
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PluginManifest {
     pub slug: String,
@@ -78,6 +136,8 @@ pub struct PluginManifest {
     pub permissions: Vec<String>,
     #[serde(default)]
     pub config_schema: Vec<ConfigField>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub integration: Option<IntegrationSpec>,
     /// Conteúdo do `AGENTS.md` opcional do pacote: instruções para quem integra o plugin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agents_md: Option<String>,
@@ -99,6 +159,38 @@ impl ConfigField {
 }
 
 impl PluginManifest {
+    /// Funções que o `plugin.wasm` precisa exportar.
+    pub fn required_exports(&self) -> Vec<&'static str> {
+        let Some(spec) = self.integration.as_ref().filter(|_| self.plugin_type == "integration")
+        else {
+            return required_exports(&self.plugin_type).to_vec();
+        };
+        [
+            (!spec.events.is_empty(), "on_event"),
+            (spec.webhooks, "on_webhook"),
+            (spec.schedule_minutes.is_some(), "on_schedule"),
+        ]
+        .into_iter()
+        .filter_map(|(used, name)| used.then_some(name))
+        .collect()
+    }
+
+    /// Tudo o que o lojista concede ao ativar: domínios, ações e dados.
+    pub fn grants(&self) -> Vec<String> {
+        let mut grants = self.permissions.clone();
+        if let Some(spec) = &self.integration {
+            grants.extend(spec.events.iter().map(|e| format!("event:{e}")));
+            grants.extend(spec.actions.iter().map(|a| format!("action:{a}")));
+            if spec.order_details {
+                grants.push("data:order_details".to_string());
+            }
+            if spec.webhooks {
+                grants.push("inbound:webhooks".to_string());
+            }
+        }
+        grants
+    }
+
     /// Troca os segredos preenchidos pela máscara.
     pub fn mask_secrets(&self, mut config: Value) -> Value {
         if let Some(map) = config.as_object_mut() {
@@ -256,9 +348,21 @@ pub fn parse_plugin_zip(bytes: Vec<u8>) -> Result<ExtractedPluginPackage> {
 
     if !ALLOWED_TYPES.contains(&manifest.plugin_type.as_str()) {
         return Err(Error::BadRequest(format!(
-            "invalid plugin type '{}'. Allowed: payment, shipping, storage, address, email, event_hook",
+            "invalid plugin type '{}'. Allowed: payment, shipping, storage, address, email, integration, event_hook",
             manifest.plugin_type
         )));
+    }
+
+    if manifest.plugin_type == "integration" {
+        manifest
+            .integration
+            .as_ref()
+            .ok_or_else(|| {
+                Error::BadRequest("integration plugins need the 'integration' section".to_string())
+            })?
+            .validate()?;
+    } else {
+        manifest.integration = None;
     }
 
     versioning::parse("version", &manifest.version)?;

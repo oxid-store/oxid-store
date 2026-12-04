@@ -20,6 +20,10 @@ Subscriptions can specify one or more event types, or `["*"]` to receive all dom
 | `product.deleted` | `product` | Product is deleted |
 | `customer.created` | `customer` | New customer registers |
 | `customer.deleted` | `customer` | Personal data of a customer is erased. `data` is `{ "id" }`: delete your copies. |
+| `shipment.updated` | `shipment` | A shipment is created or changed. `data`: `order_id`, `order_number`, `carrier`, `tracking_code`, `tracking_url`, `status`. |
+| `return.requested` | `return` | A return is opened. `data`: `order_id`, `order_number`, `status`, `return_code`, `restocked`. |
+| `return.updated` | `return` | A return is approved, rejected, received, canceled or changed. Same `data`. |
+| `refund.updated` | `refund` | A refund is recorded or closed. `data`: `order_id`, `return_id`, `amount_cents`, `method`, `status`. |
 | `webhook.test` | `webhook_subscription` | Synthetic test event sent via the Admin UI or `POST /api/v1/admin/webhooks/{id}/test` |
 
 > **Money Rule:** Every monetary value in event payloads (`subtotal_cents`, `shipping_cents`, `discount_cents`, `total_cents`, `unit_price_cents`) is an integer in cents (`i64`).

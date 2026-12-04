@@ -586,7 +586,11 @@ fn all_tools() -> Vec<(String, Value)> {
                                 "product.updated",
                                 "product.deleted",
                                 "customer.created",
-                                "customer.deleted"
+                                "customer.deleted",
+                                "shipment.updated",
+                                "return.requested",
+                                "return.updated",
+                                "refund.updated"
                             ]
                         }
                     },

@@ -70,9 +70,9 @@ Externally hosted frontends handle their own SEO through the public API.
 | Return request, reason, approval and restocking | Reverse logistics (carrier) |
 | Refund record | Money refund (payment gateway) |
 
-- [ ] `integration` plugin type: receives domain events, returns a limited set of actions validated
+- [x] `integration` plugin type: receives domain events, returns a limited set of actions validated
   by the core, accepts inbound webhooks and runs scheduled tasks.
-- [ ] Shipments, returns and refunds.
+- [x] Shipments, returns and refunds.
 
 ## Phase 7 · Later
 

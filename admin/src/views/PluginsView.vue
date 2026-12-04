@@ -36,7 +36,7 @@ const groups = computed(() =>
       category,
       items,
       // Só um responde em `storage` e `address`: avisa quando há mais de um ligado.
-      shadowed: ['storage', 'address'].some(
+      shadowed: ['storage', 'address', 'email'].some(
         (type) =>
           items.some((p) => p.plugin_type === type) &&
           plugins.value.filter((p) => p.plugin_type === type && p.is_active).length > 1,

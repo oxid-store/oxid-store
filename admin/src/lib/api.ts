@@ -252,7 +252,14 @@ export interface PluginManifest {
   description?: string
   category: string
   min_oxidstore_version?: string
-  type: 'payment' | 'shipping' | 'storage' | 'address' | 'event_hook'
+  type: 'payment' | 'shipping' | 'storage' | 'address' | 'email' | 'integration' | 'event_hook'
+  integration?: {
+    events: string[]
+    webhooks: boolean
+    schedule_minutes?: number
+    actions: string[]
+    order_details: boolean
+  }
   agents_md?: string
   permissions: string[]
   config_schema: PluginConfigField[]
@@ -588,4 +595,53 @@ export interface LegalPage {
   title: string
   content: string
   updated_at: string | null
+}
+
+export interface Shipment {
+  id: string
+  order_id: string
+  carrier: string
+  tracking_code: string | null
+  tracking_url: string | null
+  status: 'preparing' | 'shipped' | 'delivered' | 'failed'
+}
+
+export interface ReturnRequest {
+  id: string
+  order_id: string
+  order_number: string
+  status: 'requested' | 'approved' | 'rejected' | 'received' | 'canceled'
+  reason: string
+  store_note: string | null
+  return_code: string | null
+  return_url: string | null
+  restocked: boolean
+  created_at: string
+  items: { order_item_id: string; title: string; sku: string; quantity: number }[]
+}
+
+export interface Refund {
+  id: string
+  order_id: string
+  amount_cents: number
+  method: 'manual' | 'gateway'
+  status: 'pending' | 'completed' | 'failed'
+  note: string | null
+  created_at: string
+}
+
+export interface AfterSales {
+  shipments: Shipment[]
+  returns: ReturnRequest[]
+  refunds: Refund[]
+  refunded_cents: number
+}
+
+export interface PluginJob {
+  id: string
+  event_type: string
+  status: 'pending' | 'done' | 'failed'
+  attempts: number
+  last_error: string | null
+  created_at: string
 }

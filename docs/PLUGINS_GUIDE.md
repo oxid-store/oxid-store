@@ -63,6 +63,17 @@ Exported Wasm functions:
 - `create_payment(input_json) -> output_json` — creates a charge and returns `external_id`, `status`, and the `payload` rendered on the checkout screen.
 - `handle_webhook(input_json) -> output_json` — validates and translates incoming webhooks at `POST /api/v1/webhooks/plugins/{slug}` into order status events (`paid`, `canceled`, etc.).
 
+Optional export:
+
+- `refund_payment(input_json) -> output_json` — returns money for an order paid through the plugin.
+  - **Input:** `{ "refund_id": "uuid", "payment_external_id": "...", "order_number": "...", "amount_cents": 1500, "currency": "BRL", "config": { ... } }`
+  - **Output:** `{ "status": "completed" | "pending" | "failed", "external_id": "...", "error": "..." }`
+  - Send `refund_id` to the gateway as the idempotency key.
+  - If the call fails or gives no valid answer, the refund stays **pending** and the amount stays
+    reserved. The store owner checks the gateway and closes it by hand. It is never retried
+    automatically.
+  - Without this export the store owner refunds in the gateway and records a manual refund.
+
 ### `shipping` — Shipping Rates
 Exported Wasm functions:
 - `calculate_rates(input_json) -> output_json` — receives origin/destination ZIP, item dimensions/weights, and `config`, returning available shipping options priced in integer cents (`price_cents`) with delivery estimates.
@@ -93,6 +104,63 @@ Declare the API host in `permissions`. Messages can contain sign-in codes and pa
 never log the input.
 
 ---
+
+### `integration` — ERPs, Carriers, CRMs and Automations
+
+Reacts to the store and asks it to make a limited set of changes. It never touches the database.
+Example: [`examples/plugin-hello-integration/`](https://github.com/oxid-store/oxid-store/tree/main/examples/plugin-hello-integration).
+
+```json
+{
+  "type": "integration",
+  "permissions": ["api.carrier.example"],
+  "integration": {
+    "events": ["order.paid", "return.updated"],
+    "webhooks": true,
+    "schedule_minutes": 30,
+    "actions": ["upsert_shipment", "update_return"],
+    "order_details": true
+  }
+}
+```
+
+| Field | Meaning |
+| :--- | :--- |
+| `events` | [Domain events](./WEBHOOKS_GUIDE.md) delivered to `on_event`. `*` means all. |
+| `webhooks` | Accepts inbound calls in `on_webhook`. |
+| `schedule_minutes` | Calls `on_schedule` at this interval (5 to 10080). |
+| `actions` | The only actions the plugin may return. |
+| `order_details` | Adds the order, with customer e-mail and shipping address, to events about an order. |
+
+Export one function for each feature you declare. The store owner reviews events, actions and data
+access when installing, and again when an update asks for more.
+
+- `on_event`
+  - **Input:** `{ "event": { "id", "type", "created_at", "entity_type", "entity_id", "data" }, "order": { ... }, "config": { ... } }`
+  - **Output:** `{ "ok": true, "actions": [ ... ] }`. With `"ok": false` and `"error"` the event is
+    retried up to 5 times with growing delays.
+  - Delivery is **at least once**. Make your actions safe to repeat.
+- `on_webhook`, called by `POST /api/v1/webhooks/plugins/{slug}`
+  - **Input:** `{ "headers": { ... }, "query": { ... }, "body": "raw text", "config": { ... } }`
+  - **Output:** `{ "ok": true, "status": 200, "response": { ... }, "actions": [ ... ] }`
+  - The address is public. **Verify the sender** (signature or secret) and answer
+    `{ "ok": false, "status": 401 }` when it does not match. No action runs then.
+- `on_schedule`
+  - **Input:** `{ "now": "RFC 3339", "last_run_at": "RFC 3339 or null", "config": { ... } }`
+  - **Output:** `{ "actions": [ ... ] }`
+
+Actions (at most 50 per call; each is validated and written to the audit log):
+
+| `type` | Fields | Effect |
+| :--- | :--- | :--- |
+| `upsert_shipment` | `order_id`, `carrier`, `tracking_code?`, `tracking_url?`, `status?`, `external_id?` | Creates a shipment or updates the one with the same `external_id` or tracking code. `shipped` and `delivered` move the order. |
+| `update_return` | `return_id`, `return_code?`, `return_url?`, `status?` | Adds reverse logistics data. The only status a plugin can set is `received`. |
+| `set_order_external_id` | `order_id`, `external_id` | Stores the id of the order in your system. |
+| `set_variant_stock` | `sku`, `stock_quantity` | Sets the physical stock. |
+
+There is no action that moves money, approves a return or changes prices. A refused action is
+logged and shown with the event in the plugin page of the Admin. Each call has the same time and
+memory limits as every plugin (10 seconds, 64 MB).
 
 ## 3. Compiling the Example Plugin (Rust + Docker)
 

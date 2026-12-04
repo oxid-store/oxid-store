@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { cart, collections, customer, storeSettings } from '../lib/api'
+import { favorites } from '../lib/saved'
+import { loadThemePages, themePages } from '../lib/theme'
 import { mobileMenuOpen, openCartDrawer, openSearch } from '../lib/ui'
+import MegaMenu from './MegaMenu.vue'
 
 const route = useRoute()
-const topCollections = computed(() => collections.value.slice(0, 3))
+const menuPages = computed(() => themePages.value.filter((page) => page.menu))
+onMounted(loadThemePages)
 const storeName = computed(() => storeSettings.value?.store_name || 'OxidStore')
 const currency = computed(() => storeSettings.value?.default_currency || 'BRL')
 </script>
@@ -30,7 +34,7 @@ const currency = computed(() => storeSettings.value?.default_currency || 'BRL')
     </div>
 
     <!-- Main navigation bar -->
-    <header class="bg-white/92 backdrop-blur-md border-b border-stone-200/90">
+    <header class="relative bg-white/92 backdrop-blur-md border-b border-stone-200/90">
       <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
         <!-- Left: Mobile menu + Brand -->
         <div class="flex items-center gap-3">
@@ -90,18 +94,15 @@ const currency = computed(() => storeSettings.value?.default_currency || 'BRL')
           >
             Catálogo
           </router-link>
+          <MegaMenu />
           <router-link
-            v-for="col in topCollections"
-            :key="col.id"
-            :to="`/c/${col.slug}`"
+            v-for="page in menuPages"
+            :key="page.path"
+            :to="page.path"
             class="px-3 py-1.5 rounded-lg transition-colors"
-            :class="
-              route.path === `/c/${col.slug}`
-                ? 'text-stone-900 bg-stone-100'
-                : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100/70'
-            "
+            :class="route.path === page.path ? 'text-stone-900 bg-stone-100' : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100/70'"
           >
-            {{ col.name }}
+            {{ page.title }}
           </router-link>
         </nav>
 
@@ -122,6 +123,17 @@ const currency = computed(() => storeSettings.value?.default_currency || 'BRL')
               ⌘K
             </kbd>
           </button>
+
+          <router-link
+            to="/favoritos"
+            class="relative hidden sm:inline-flex w-8 h-8 items-center justify-center rounded-full text-stone-600 hover:text-stone-900 hover:bg-stone-100"
+            :aria-label="`Favoritos (${favorites.length})`"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M19 14c1.5-1.5 3-3.2 3-5.500A5.500 5.500 0 0 0 16.500 3c-1.800 0-3 .500-4.500 2-1.500-1.500-2.700-2-4.500-2A5.500 5.500 0 0 0 2 8.500c0 2.300 1.500 4 3 5.500l7 7Z" />
+            </svg>
+            <span v-if="favorites.length" class="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-mono flex items-center justify-center">{{ favorites.length }}</span>
+          </router-link>
 
           <router-link
             to="/account"
@@ -158,7 +170,7 @@ const currency = computed(() => storeSettings.value?.default_currency || 'BRL')
       <!-- Mobile menu dropdown -->
       <div
         v-if="mobileMenuOpen"
-        class="md:hidden border-t border-stone-200 bg-white px-4 py-4 space-y-1"
+        class="md:hidden border-t border-stone-200 bg-white px-4 py-4 space-y-1 max-h-[calc(100dvh-6rem)] overflow-y-auto"
       >
         <router-link
           to="/"
@@ -183,6 +195,20 @@ const currency = computed(() => storeSettings.value?.default_currency || 'BRL')
         >
           {{ col.name }}
         </router-link>
+        <div class="pt-2 mt-2 border-t border-stone-100">
+          <router-link
+            v-for="page in themePages"
+            :key="page.path"
+            :to="page.path"
+            class="block px-3 py-2 rounded-lg text-sm text-stone-600 hover:bg-stone-100"
+            @click="mobileMenuOpen = false"
+          >
+            {{ page.title }}
+          </router-link>
+          <router-link to="/favoritos" class="block px-3 py-2 rounded-lg text-sm text-stone-600 hover:bg-stone-100" @click="mobileMenuOpen = false">
+            Favoritos ({{ favorites.length }})
+          </router-link>
+        </div>
         <div class="pt-2 mt-2 border-t border-stone-100 flex items-center gap-2">
           <router-link
             to="/account"

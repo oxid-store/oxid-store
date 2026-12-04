@@ -61,6 +61,7 @@ const navGroups = computed(() => [
       { to: '/collections', icon: 'collections' as NavIconName, label: t('nav.collections') },
       { to: '/manufacturers', icon: 'manufacturers' as NavIconName, label: t('nav.manufacturers') },
       { to: '/media', icon: 'media' as NavIconName, label: t('nav.media') },
+      { to: '/imports', icon: 'imports' as NavIconName, label: t('nav.imports') },
     ],
   },
   {

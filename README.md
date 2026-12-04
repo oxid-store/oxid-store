@@ -26,7 +26,7 @@
 | Feature | Description |
 | :--- | :--- |
 | **Single Binary + Embedded SPAs** | The Rust core serves the REST API (`/api/v1`), **Admin** (`/admin`), and **Storefront** (`/`) embedded via `rust-embed`. |
-| **AI-Native Administration (MCP)** | Built-in `POST /api/v1/mcp` (JSON-RPC 2.0) endpoint with scoped API tokens (`oxid_mcp_...`), 36 admin tools, and live documentation resources. |
+| **AI-Native Administration (MCP)** | Built-in `POST /api/v1/mcp` (JSON-RPC 2.0) endpoint with scoped API tokens (`oxid_mcp_...`), 44 admin tools, and live documentation resources. |
 | **Sandboxed Wasm Plugins (`.oxid`)** | Extend payments, shipping, address lookup, and media storage (S3/R2/MinIO) without recompiling the core — running inside an **Extism** sandbox with **AES-256-GCM** encrypted secrets. |
 | **After-sales** | Shipment tracking, return requests with restocking and refund records, extended by `integration` plugins for carriers and ERPs. |
 | **ACID Checkout & Integer Cents** | Every monetary value is an integer `i64` (cents). Stock reservation uses `SELECT ... FOR UPDATE` with an automatic background reaper for expired orders. |

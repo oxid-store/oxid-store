@@ -3,6 +3,8 @@ pub mod api_tokens;
 pub mod audit_logs;
 pub mod cart_items;
 pub mod carts;
+pub mod catalog_import_changes;
+pub mod catalog_imports;
 pub mod collection_products;
 pub mod collections;
 pub mod consent_records;

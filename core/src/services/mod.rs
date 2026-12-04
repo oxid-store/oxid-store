@@ -6,6 +6,8 @@ pub mod audit;
 pub mod auth;
 pub mod cart;
 pub mod catalog;
+pub mod catalog_health;
+pub mod catalog_import;
 pub mod checkout;
 pub mod collections;
 pub mod customers;

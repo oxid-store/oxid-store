@@ -645,3 +645,28 @@ export interface PluginJob {
   last_error: string | null
   created_at: string
 }
+
+export interface CatalogImport {
+  import_id: string
+  source: string
+  status: 'preview' | 'applying' | 'applied' | 'reverting' | 'reverted'
+  created_by: string
+  created_at: string
+  confirmation_code?: string
+  summary?: Record<string, number>
+  matching_rows?: number
+  rows?: {
+    row: number
+    sku: string
+    product: string
+    action: string
+    changes?: Record<string, [unknown, unknown]>
+    values?: Record<string, unknown>
+    errors?: string[]
+    warnings?: string[]
+  }[]
+  result?: Record<string, number> & {
+    failed?: { row: number; sku: string; error: string }[]
+    kept?: { product_id: string; reason: string }[]
+  }
+}

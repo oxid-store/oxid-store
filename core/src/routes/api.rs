@@ -29,6 +29,7 @@ pub fn register(routes: AppRoutes) -> AppRoutes {
         .add_route(admin_customers())
         .add_route(admin_pages())
         .add_route(admin_after_sales())
+        .add_route(admin_imports())
         .add_route(admin_discounts())
         .add_route(admin_media())
         .add_route(admin_orders())
@@ -109,6 +110,18 @@ fn storefront_after_sales() -> Routes {
         .add("/orders/{id}/after-sales", get(handlers::overview))
         .add("/orders/{id}/returns", post(handlers::request_return))
         .add("/returns/{id}/cancel", post(handlers::cancel_return))
+}
+
+fn admin_imports() -> Routes {
+    use crate::controllers::admin::imports as handlers;
+
+    Routes::new()
+        .prefix("/api/v1/admin")
+        .add("/imports", get(handlers::list))
+        .add("/imports/{id}", get(handlers::show))
+        .add("/imports/{id}/apply", post(handlers::apply))
+        .add("/imports/{id}/revert", post(handlers::revert))
+        .add("/catalog-health", get(handlers::health))
 }
 
 fn admin_after_sales() -> Routes {

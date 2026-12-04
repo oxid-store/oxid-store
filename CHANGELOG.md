@@ -44,6 +44,8 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
   actions, with an example in `examples/plugin-hello-integration`.
 - Optional `refund_payment` export for payment plugins.
 - Events `shipment.updated`, `return.requested`, `return.updated` and `refund.updated`.
+- AI-first catalog import over MCP: preview, confirmation, drafts for new products and undo,
+  also for bulk price and stock updates, plus a catalog health check and an Imports screen.
 - Themes can declare their own pages in `theme.json`; the core adds metadata and sitemap entries.
 - Bundled storefront: mega menu, story, FAQ, returns, delivery and contact pages, favorites,
   recently viewed products and a 404 page.

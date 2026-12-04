@@ -84,11 +84,11 @@ Externally hosted frontends handle their own SEO through the public API.
 
 The store owner manages the store by talking to an AI connected through MCP.
 
-- [ ] Catalog import from any spreadsheet: the AI reads the file where it is, maps the columns and
+- [x] Catalog import from any spreadsheet: the AI reads the file where it is, maps the columns and
   sends the rows. The core checks them, shows what would be created, updated or refused, and applies
   only what was confirmed. Repeating an import does not duplicate products.
-- [ ] Bulk price and stock updates with the same preview and confirmation.
-- [ ] Catalog health check for the AI: missing images, descriptions, GTIN or NCM, and odd prices.
+- [x] Bulk price and stock updates with the same preview and confirmation.
+- [x] Catalog health check for the AI: missing images, descriptions, GTIN or NCM, and odd prices.
 
 ## Phase 9 · Team and developers
 

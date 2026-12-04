@@ -1,45 +1,68 @@
 # Roadmap
 
-This page lists planned work. Nothing here is available until it appears in the other guides.
+Planned work, in execution order. Nothing here is available until it appears in the other guides.
 
 ## Product rule
 
 The core holds the data, the business rules and the events that every store needs. Anything that
 talks to a specific outside service (carrier, ERP, payment gateway, e-mail vendor) is a plugin.
+Open protocols that any provider accepts, such as SMTP, belong to the core.
 
-## 1. Project foundations
+## Phase 1 · Structure
 
-- CI running backend tests and the Admin and storefront builds on every pull request.
-- Production deploy guide: generate secrets with a shell command instead of writing `$(openssl ...)`
-  inside `.env`, and start from production values.
-- Documentation fixes: the `CHANGE_ME_BASE64` step and the MCP tool count and scopes in the README,
-  `PLUGIN_ENCRYPTION_KEY` in the architecture guide, and backup and restore of media, plugins,
-  theme and `ENCRYPTION_KEY`.
-- Restricted CORS in production and rate limiting, starting with authentication.
-- Contributor license agreement, changelog and a policy for reporting vulnerabilities.
+- [ ] **Single `storage` folder** mounted at `/data/storage`, with `media/`, `plugins/`, `themes/`
+  and `logs/`. `/media` serves only `media/`. Files from the old volumes are copied on first start,
+  without deleting the source.
+- [ ] **Log files** with rotation in `storage/logs/`, in addition to the console.
+- [ ] **Route files:** `core/src/routes/api.rs` and `web.rs`. Controllers keep only handlers. URLs do
+  not change.
 
-## 2. SEO and GEO (search engines and AI answer engines)
+Done when: an existing install upgrades without losing files, no log is reachable over HTTP, and the
+list of routes before and after is identical.
 
-Storefront themes stay static (Vue or any other stack) and are still uploaded as a `.zip`. The core
-renders what crawlers need into the theme's `index.html`:
+## Phase 2 · Foundations
 
-- Title, description and Open Graph tags per page.
-- Structured data for products (price, availability, manufacturer) and the organization.
-- The page text as HTML, matching what shoppers see.
-- `sitemap.xml`, `robots.txt`, `llms.txt` and a machine-readable product feed.
-- A store setting to allow or block AI crawlers.
+- [ ] CI on every pull request: backend tests, Admin and storefront builds, migrations up and down.
+- [ ] Production deploy guide: generate secrets with shell commands (a `.env` file does not run
+  `$(openssl ...)`), start from production values, back up and restore database, `storage/` and
+  `ENCRYPTION_KEY`.
+- [ ] Documentation fixes: the `CHANGE_ME_BASE64` step and the MCP tool count and scopes in the
+  README, and `PLUGIN_ENCRYPTION_KEY` in the architecture guide.
+- [ ] Restricted CORS in production and rate limiting, starting with authentication.
+- [ ] Contributor license agreement, changelog and a policy for reporting vulnerabilities.
+- [ ] Confirm how `POST /storefront/carts` treats a client-sent currency, and fix it if needed.
 
-Externally hosted frontends (for example Next.js or Nuxt) handle their own SEO through the public API.
+## Phase 3 · E-mail and account security
 
-## 3. Privacy (LGPD and GDPR)
+- [ ] SMTP delivery in the core, configured in the Admin, plus an `email` plugin type for vendor APIs.
+- [ ] Admin sign-in code on a new device: 6 digits, 10 minutes, 5 attempts, stored hashed.
+- [ ] "Remember this device" for 30 days, with a list to revoke devices.
+- [ ] The code appears in the log in development. In production only with
+  `ADMIN_LOGIN_CODE_IN_LOG=true` (off by default, with a warning in the Admin).
+- [ ] Server command that issues a code when e-mail is down.
+- [ ] Password recovery and transactional e-mail for orders.
 
-- Cookie notice in the default storefront with accept, reject and preferences. Analytics scripts
-  load only after consent, and consent is recorded.
-- Privacy policy and terms pages editable in the Admin.
-- Customers can download their data and delete their account. Orders are anonymized, not deleted,
-  because of tax record obligations.
+## Phase 4 · SEO and GEO (search engines and AI answer engines)
 
-## 4. After-sales and integrations
+Themes stay static (Vue or any other stack) and are still uploaded as a `.zip`.
+
+- [ ] The core renders title, description and Open Graph tags into the theme's `index.html`.
+- [ ] Structured data for products and the organization, and page text as HTML matching what
+  shoppers see.
+- [ ] `sitemap.xml`, `robots.txt`, `llms.txt` and a machine-readable product feed.
+- [ ] Store setting to allow or block AI crawlers.
+
+Externally hosted frontends handle their own SEO through the public API.
+
+## Phase 5 · Privacy (LGPD and GDPR)
+
+- [ ] Cookie notice in the default storefront and the sample, with accept, reject and preferences.
+  Analytics scripts load only after consent, and consent is recorded.
+- [ ] Privacy policy and terms pages editable in the Admin.
+- [ ] Customers can download their data and delete their account. Orders are anonymized, not
+  deleted, because of tax record obligations.
+
+## Phase 6 · After-sales and integrations
 
 | Core | Plugin |
 | :--- | :--- |
@@ -47,12 +70,15 @@ Externally hosted frontends (for example Next.js or Nuxt) handle their own SEO t
 | Return request, reason, approval and restocking | Reverse logistics (carrier) |
 | Refund record | Money refund (payment gateway) |
 
-This needs a new `integration` plugin type that receives domain events, returns a limited set of
-actions validated by the core, accepts inbound webhooks and runs scheduled tasks.
+- [ ] `integration` plugin type: receives domain events, returns a limited set of actions validated
+  by the core, accepts inbound webhooks and runs scheduled tasks.
+- [ ] Shipments, returns and refunds.
 
-## 5. Later
+## Phase 7 · Later
 
-- Password recovery and transactional e-mail (delivery by plugin).
-- Admin user management, category tree, CSV import and export, taxes.
-- OpenAPI reference and a store owner guide.
-- An official server-rendered storefront template.
+- [ ] Admin user management.
+- [ ] Category tree with images.
+- [ ] CSV import and export.
+- [ ] Taxes.
+- [ ] OpenAPI reference and a store owner guide.
+- [ ] Official server-rendered storefront template.

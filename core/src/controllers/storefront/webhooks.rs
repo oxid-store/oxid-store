@@ -9,7 +9,7 @@ use crate::{
     services::{audit::AuditActor, checkout},
 };
 
-async fn handle_plugin_webhook(
+pub(crate) async fn handle_plugin_webhook(
     State(ctx): State<AppContext>,
     Path(slug): Path<String>,
     headers: HeaderMap,
@@ -64,10 +64,4 @@ async fn handle_plugin_webhook(
             "action": "ignore"
         })),
     }
-}
-
-pub fn routes() -> Routes {
-    Routes::new()
-        .prefix("/api/v1/webhooks/plugins")
-        .add("/{slug}", post(handle_plugin_webhook))
 }

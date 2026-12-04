@@ -118,7 +118,7 @@ You have **two ways** to deploy and update a custom storefront on an already-run
    `slug`, `name` and a SemVer `version` are required. The same version with different content is refused. The last 5 previous versions of each theme can be restored in **Admin → Storefront**. A theme installed before this requirement keeps working, but is not in the history.
 3. Zip the `dist/` folder (must include `index.html` at root or inside a single top-level folder like `dist/index.html`).
 4. Open **Admin → Storefront** (`/admin/storefront`) and upload the `.zip` archive.
-5. OxidStore extracts it into `/data/storefront` and serves it live at `/` immediately — zero restart, zero downtime, and OxidStore Core updates never overwrite it. You can also click **Reset to Default** at any time.
+5. OxidStore extracts it into `storage/themes/` and serves it live at `/` immediately — zero restart, zero downtime, and OxidStore Core updates never overwrite it. You can also click **Reset to Default** at any time.
 
 ### Option B — Host Externally via Headless API (SSR: Next.js, Nuxt, Remix, Mobile)
 1. Keep OxidStore running at `https://api.yourstore.com` (serving `/api/v1/*` and `/admin`).

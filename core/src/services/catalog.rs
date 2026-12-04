@@ -1,4 +1,4 @@
-use std::{collections::HashMap, path::PathBuf};
+use std::collections::HashMap;
 
 use chrono::Utc;
 use loco_rs::prelude::*;
@@ -396,15 +396,6 @@ pub struct UpdateVariantInput {
     pub attributes: Option<Value>,
     /// Motivo opcional da alteração de estoque (padrão `manual_adjustment`).
     pub stock_reason: Option<String>,
-}
-
-pub fn storage_base_path(ctx: &AppContext) -> PathBuf {
-    if let Some(settings) = &ctx.config.settings {
-        if let Some(path) = settings.get("storage_path").and_then(|v| v.as_str()) {
-            return PathBuf::from(path);
-        }
-    }
-    PathBuf::from(std::env::var("STORAGE_PATH").unwrap_or_else(|_| "/data/storage".to_string()))
 }
 
 pub fn slugify(input: &str) -> String {
@@ -1654,7 +1645,7 @@ pub async fn delete_product_image(
         .await?;
 
     if let Some(rel_path) = image.url.strip_prefix("/media/") {
-        let file_path = storage_base_path(ctx).join(rel_path);
+        let file_path = crate::services::storage::media_dir(ctx).join(rel_path);
         let _ = tokio::fs::remove_file(file_path).await;
     }
 

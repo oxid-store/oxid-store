@@ -45,7 +45,7 @@ Every third-party plugin executes inside an isolated **Extism WebAssembly sandbo
 
 ### Version History
 - Plugin rollback verifies the stored files against the recorded hash.
-- Theme history lives in `.oxid-versions/` inside the storefront volume and is never served over HTTP.
+- Theme history lives in `.oxid-versions/` inside `storage/themes/` and is never served over HTTP.
 
 ### Rules for Payment Plugin Authors (Webhooks)
 - **Always verify webhook signatures inside `handle_webhook`!** The Core passes raw `headers` and raw `body` bytes + your encrypted `config` (containing your webhook signing secret) to your Wasm plugin. Verify HMAC-SHA256 / Stripe-Signature / MercadoPago signature before returning `WebhookAction::MarkPaid`.

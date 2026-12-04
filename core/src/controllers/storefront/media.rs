@@ -7,9 +7,9 @@ use axum::{
 };
 use loco_rs::prelude::*;
 
-use crate::services::catalog;
+use crate::services::storage;
 
-async fn serve_media(
+pub(crate) async fn serve_media(
     State(ctx): State<AppContext>,
     Path(req_path): Path<String>,
 ) -> Result<Response> {
@@ -22,7 +22,7 @@ async fn serve_media(
         }
     }
 
-    let full_path = catalog::storage_base_path(&ctx).join(rel);
+    let full_path = storage::media_dir(&ctx).join(rel);
     let bytes = tokio::fs::read(&full_path)
         .await
         .map_err(|_| Error::NotFound)?;
@@ -49,8 +49,4 @@ async fn serve_media(
         bytes,
     )
         .into_response())
-}
-
-pub fn routes() -> Routes {
-    Routes::new().prefix("/media").add("/{*path}", get(serve_media))
 }

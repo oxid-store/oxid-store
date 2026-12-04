@@ -90,7 +90,7 @@ If you built a custom frontend (Next.js, Nuxt, Vue, Astro) following the [Storef
 
 ## 4. Media Storage in Production (S3 / Cloudflare R2 / MinIO)
 
-By default, uploaded images are stored in the `oxidstore_storage` Docker volume (`local-storage`). For production scale and CDN delivery:
+By default, uploaded images are stored in `storage/media/` (`local-storage`). For production scale and CDN delivery:
 
 1. Compile or download `s3-storage.oxid` (see [WebAssembly Plugins Guide](./PLUGINS_GUIDE.md)).
 2. Upload it in **Admin → Plugins** (`/admin/plugins`).
@@ -99,7 +99,51 @@ By default, uploaded images are stored in the `oxidstore_storage` Docker volume 
 
 ---
 
-## 5. Updating & Backups
+## 5. The Storage Folder
+
+Every file the store keeps lives in one folder, mounted at `/data/storage`:
+
+| Folder | Content |
+| :--- | :--- |
+| `media/` | Uploads kept locally, served at `/media/...` |
+| `plugins/` | Installed `.oxid` plugins and their previous versions |
+| `themes/` | Uploaded storefront theme and its previous versions |
+| `logs/` | Application logs, one JSON file per day (also printed to the console) |
+
+Only `media/` is reachable over HTTP. Logs can contain personal data: restrict who reads them.
+`LOG_MAX_FILES` (default 14) sets how many daily files are kept, and `LOG_TO_FILE=false` turns the
+files off.
+
+By default the folder is the `oxidstore_storage` Docker volume.
+
+### Upgrading from the three-volume layout
+
+Download the current `docker-compose.yml`, then run `docker compose pull && docker compose up -d`.
+On first start the core copies media, plugins and themes into the new folders. The old files and
+volumes are not deleted. Remove them only after checking the store and taking a backup.
+
+If you keep an older compose file that sets `PLUGINS_PATH` or `STOREFRONT_PATH`, those folders are
+still used.
+
+### Using a folder on the host
+
+```bash
+mkdir -p storage
+docker compose down
+# Existing install only: bring the current files
+docker run --rm -v oxidstore_storage:/from:ro -v "$PWD/storage":/to alpine cp -a /from/. /to/
+# The core runs as user 10001
+sudo chown -R 10001:10001 storage
+echo 'STORAGE_DIR=./storage' >> .env
+docker compose up -d
+```
+
+Create the folder before starting: if Docker creates it, it belongs to `root` and the core cannot
+write to it.
+
+---
+
+## 6. Updating & Backups
 
 ### Manual Update (Recommended Default)
 
@@ -128,3 +172,13 @@ docker compose --profile auto-update up -d
 ```bash
 docker exec oxidstore_postgres pg_dump -U oxidstore oxidstore > backup_$(date +%F).sql
 ```
+
+### Files Backup
+
+```bash
+docker run --rm -v oxidstore_storage:/data:ro -v "$PWD":/backup alpine \
+  tar czf /backup/storage_$(date +%F).tar.gz -C /data .
+```
+
+With `STORAGE_DIR`, archive that folder instead. Keep a copy of `.env` too: without
+`ENCRYPTION_KEY`, saved plugin credentials cannot be read.

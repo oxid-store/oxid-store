@@ -117,7 +117,8 @@ oxid-store/
 │   ├── config/             # Environment YAML configs
 │   ├── migration/          # SeaORM migrations (PostgreSQL 17)
 │   └── src/
-│       ├── controllers/    # Admin API, Storefront API, Webhooks, MCP & SPAs
+│       ├── routes/         # Every route: api.rs (/api) and web.rs (media, Admin, storefront)
+│       ├── controllers/    # HTTP handlers for those routes
 │       ├── models/         # SeaORM entities
 │       ├── plugins/        # Traits & WebAssembly Host (Extism)
 │       └── services/       # Business logic (catalog, checkout, media, settings)

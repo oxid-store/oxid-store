@@ -19,7 +19,7 @@ struct StorefrontStatus {
     status: String,
 }
 
-async fn status() -> Result<Response> {
+pub(crate) async fn status() -> Result<Response> {
     format::json(StorefrontStatus {
         service: "oxidstore".to_string(),
         api: "storefront-v1".to_string(),
@@ -27,14 +27,7 @@ async fn status() -> Result<Response> {
     })
 }
 
-async fn public_settings(State(ctx): State<AppContext>) -> Result<Response> {
+pub(crate) async fn public_settings(State(ctx): State<AppContext>) -> Result<Response> {
     let settings = store_settings::get_settings(&ctx).await?;
     format::json(settings)
-}
-
-pub fn routes() -> Routes {
-    Routes::new()
-        .prefix("/api/v1/storefront")
-        .add("/status", get(status))
-        .add("/settings", get(public_settings))
 }

@@ -7,7 +7,7 @@ use crate::services::{
     cart::{self, AddCartItemInput, ApplyCouponInput, CreateCartInput, UpdateCartItemInput},
 };
 
-async fn create(
+pub(crate) async fn create(
     OptionalAuthUser(user): OptionalAuthUser,
     State(ctx): State<AppContext>,
     body: Bytes,
@@ -24,12 +24,12 @@ async fn create(
     format::json(cart)
 }
 
-async fn get_one(State(ctx): State<AppContext>, Path(id): Path<Uuid>) -> Result<Response> {
+pub(crate) async fn get_one(State(ctx): State<AppContext>, Path(id): Path<Uuid>) -> Result<Response> {
     let cart = cart::get_cart(&ctx, id).await?;
     format::json(cart)
 }
 
-async fn add_item(
+pub(crate) async fn add_item(
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
     Json(input): Json<AddCartItemInput>,
@@ -38,7 +38,7 @@ async fn add_item(
     format::json(cart)
 }
 
-async fn update_item(
+pub(crate) async fn update_item(
     State(ctx): State<AppContext>,
     Path((id, item_id)): Path<(Uuid, Uuid)>,
     Json(input): Json<UpdateCartItemInput>,
@@ -47,7 +47,7 @@ async fn update_item(
     format::json(cart)
 }
 
-async fn remove_item(
+pub(crate) async fn remove_item(
     State(ctx): State<AppContext>,
     Path((id, item_id)): Path<(Uuid, Uuid)>,
 ) -> Result<Response> {
@@ -55,7 +55,7 @@ async fn remove_item(
     format::json(cart)
 }
 
-async fn attach(
+pub(crate) async fn attach(
     auth: AuthUser,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -64,7 +64,7 @@ async fn attach(
     format::json(cart)
 }
 
-async fn apply_coupon(
+pub(crate) async fn apply_coupon(
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
     Json(input): Json<ApplyCouponInput>,
@@ -73,23 +73,10 @@ async fn apply_coupon(
     format::json(cart)
 }
 
-async fn remove_coupon(
+pub(crate) async fn remove_coupon(
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
 ) -> Result<Response> {
     let cart = cart::remove_coupon(&ctx, id).await?;
     format::json(cart)
-}
-
-pub fn routes() -> Routes {
-    Routes::new()
-        .prefix("/api/v1/storefront/carts")
-        .add("/", post(create))
-        .add("/{id}", get(get_one))
-        .add("/{id}/items", post(add_item))
-        .add("/{id}/items/{item_id}", patch(update_item))
-        .add("/{id}/items/{item_id}", delete(remove_item))
-        .add("/{id}/attach", post(attach))
-        .add("/{id}/coupon", post(apply_coupon))
-        .add("/{id}/coupon", delete(remove_coupon))
 }

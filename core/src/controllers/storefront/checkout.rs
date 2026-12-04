@@ -18,7 +18,7 @@ use crate::{
     },
 };
 
-async fn create_order(
+pub(crate) async fn create_order(
     OptionalAuthUser(user): OptionalAuthUser,
     State(ctx): State<AppContext>,
     headers: HeaderMap,
@@ -37,7 +37,7 @@ async fn create_order(
     format::json(StorefrontOrderDetail::from(order))
 }
 
-async fn list_my_orders(
+pub(crate) async fn list_my_orders(
     auth: AuthUser,
     State(ctx): State<AppContext>,
     Query(filter): Query<ListOrdersFilter>,
@@ -46,7 +46,7 @@ async fn list_my_orders(
     format::json(PaginatedStorefrontOrders::from(orders))
 }
 
-async fn get_my_order(
+pub(crate) async fn get_my_order(
     auth: AuthUser,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -67,7 +67,7 @@ async fn own_order(ctx: &AppContext, auth: &AuthUser, id: Uuid) -> Result<OrderD
     Ok(order)
 }
 
-async fn pay_my_order(
+pub(crate) async fn pay_my_order(
     auth: AuthUser,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -77,7 +77,7 @@ async fn pay_my_order(
     format::json(StorefrontOrderDetail::from(order))
 }
 
-async fn cancel_my_order(
+pub(crate) async fn cancel_my_order(
     auth: AuthUser,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -88,7 +88,7 @@ async fn cancel_my_order(
     format::json(StorefrontOrderDetail::from(order))
 }
 
-async fn list_my_messages(
+pub(crate) async fn list_my_messages(
     auth: AuthUser,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -97,7 +97,7 @@ async fn list_my_messages(
     format::json(order_messages::read_thread(&ctx, id, false).await?)
 }
 
-async fn post_my_message(
+pub(crate) async fn post_my_message(
     auth: AuthUser,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -107,7 +107,7 @@ async fn post_my_message(
     format::json(order_messages::post_message(&ctx, id, false, input).await?)
 }
 
-async fn calculate_shipping(
+pub(crate) async fn calculate_shipping(
     State(ctx): State<AppContext>,
     Json(input): Json<ShippingRatesInput>,
 ) -> Result<Response> {
@@ -115,7 +115,7 @@ async fn calculate_shipping(
     format::json(quotes)
 }
 
-async fn lookup_address(
+pub(crate) async fn lookup_address(
     State(ctx): State<AppContext>,
     Path(zip): Path<String>,
 ) -> Result<Response> {
@@ -123,22 +123,7 @@ async fn lookup_address(
     format::json(address)
 }
 
-async fn list_payment_methods(State(ctx): State<AppContext>) -> Result<Response> {
+pub(crate) async fn list_payment_methods(State(ctx): State<AppContext>) -> Result<Response> {
     let methods = plugin_manager::list_active_payment_methods(&ctx).await?;
     format::json(methods)
-}
-
-pub fn routes() -> Routes {
-    Routes::new()
-        .prefix("/api/v1/storefront")
-        .add("/checkout", post(create_order))
-        .add("/payment-methods", get(list_payment_methods))
-        .add("/shipping/rates", post(calculate_shipping))
-        .add("/address/{zip}", get(lookup_address))
-        .add("/orders", get(list_my_orders))
-        .add("/orders/{id}", get(get_my_order))
-        .add("/orders/{id}/pay", post(pay_my_order))
-        .add("/orders/{id}/cancel", post(cancel_my_order))
-        .add("/orders/{id}/messages", get(list_my_messages))
-        .add("/orders/{id}/messages", post(post_my_message))
 }

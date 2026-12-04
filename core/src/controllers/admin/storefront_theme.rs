@@ -347,11 +347,11 @@ async fn install(
     format::json(status)
 }
 
-async fn list_versions(_admin: AuthAdmin) -> Result<Response> {
+pub(crate) async fn list_versions(_admin: AuthAdmin) -> Result<Response> {
     format::json(themes::list(&storefront_dir()))
 }
 
-async fn activate_version(
+pub(crate) async fn activate_version(
     admin: AuthAdmin,
     State(ctx): State<AppContext>,
     UrlPath((slug, version)): UrlPath<(String, String)>,
@@ -360,11 +360,11 @@ async fn activate_version(
     install(&ctx, &admin.audit_actor(), "theme.rollback", bytes).await
 }
 
-async fn get_theme(_admin: AuthAdmin) -> Result<Response> {
+pub(crate) async fn get_theme(_admin: AuthAdmin) -> Result<Response> {
     format::json(current_status())
 }
 
-async fn upload_theme(
+pub(crate) async fn upload_theme(
     admin: AuthAdmin,
     State(ctx): State<AppContext>,
     mut multipart: Multipart,
@@ -392,7 +392,7 @@ async fn upload_theme(
     install(&ctx, &admin.audit_actor(), "theme.upload", bytes).await
 }
 
-async fn reset_theme(admin: AuthAdmin, State(ctx): State<AppContext>) -> Result<Response> {
+pub(crate) async fn reset_theme(admin: AuthAdmin, State(ctx): State<AppContext>) -> Result<Response> {
     let target = storefront_dir();
     let before = themes::read_manifest(&target);
     let was_custom = target.join("index.html").is_file();
@@ -434,14 +434,4 @@ async fn reset_theme(admin: AuthAdmin, State(ctx): State<AppContext>) -> Result<
     }
 
     format::json(status)
-}
-
-pub fn routes() -> Routes {
-    Routes::new()
-        .prefix("/api/v1/admin/storefront")
-        .add("/theme", get(get_theme))
-        .add("/theme/upload", post(upload_theme))
-        .add("/theme", delete(reset_theme))
-        .add("/theme/versions", get(list_versions))
-        .add("/theme/versions/{slug}/{version}/activate", post(activate_version))
 }

@@ -8,13 +8,13 @@ The core holds the data, the business rules and the events that every store need
 talks to a specific outside service (carrier, ERP, payment gateway, e-mail vendor) is a plugin.
 Open protocols that any provider accepts, such as SMTP, belong to the core.
 
-## Phase 1 · Structure
+## Phase 1 · Structure (done)
 
-- [ ] **Single `storage` folder** mounted at `/data/storage`, with `media/`, `plugins/`, `themes/`
+- [x] **Single `storage` folder** mounted at `/data/storage`, with `media/`, `plugins/`, `themes/`
   and `logs/`. `/media` serves only `media/`. Files from the old volumes are copied on first start,
   without deleting the source.
-- [ ] **Log files** with rotation in `storage/logs/`, in addition to the console.
-- [ ] **Route files:** `core/src/routes/api.rs` and `web.rs`. Controllers keep only handlers. URLs do
+- [x] **Log files** with rotation in `storage/logs/`, in addition to the console.
+- [x] **Route files:** `core/src/routes/api.rs` and `web.rs`. Controllers keep only handlers. URLs do
   not change.
 
 Done when: an existing install upgrades without losing files, no log is reachable over HTTP, and the

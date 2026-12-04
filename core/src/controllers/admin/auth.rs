@@ -5,7 +5,7 @@ use crate::{
     services::auth::{self, AuthAdmin, LoginInput},
 };
 
-async fn login(
+pub(crate) async fn login(
     State(ctx): State<AppContext>,
     Json(input): Json<LoginInput>,
 ) -> Result<Response> {
@@ -13,14 +13,7 @@ async fn login(
     format::json(response)
 }
 
-async fn me(admin: AuthAdmin) -> Result<Response> {
+pub(crate) async fn me(admin: AuthAdmin) -> Result<Response> {
     let user: PublicUser = admin.user.into();
     format::json(user)
-}
-
-pub fn routes() -> Routes {
-    Routes::new()
-        .prefix("/api/v1/admin/auth")
-        .add("/login", post(login))
-        .add("/me", get(me))
 }

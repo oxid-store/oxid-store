@@ -79,6 +79,21 @@ Public route: `GET /api/v1/storefront/address/{zip}`. The most recently updated 
 
 ---
 
+### `email` — E-mail Delivery
+
+Use it for vendor APIs (Amazon SES, Resend, SendGrid, ...). Plain SMTP needs no plugin. The most
+recently updated active `email` plugin replaces SMTP.
+
+- `send_email(input_json) -> output_json`
+- Input: `{ "to", "subject", "text", "from_email", "from_name", "config" }`. `from_email` and
+  `from_name` are the sender set in the Admin and may be `null`.
+- Output: `{ "ok": true }`, or `{ "ok": false, "error": "reason" }`.
+
+Declare the API host in `permissions`. Messages can contain sign-in codes and password reset links:
+never log the input.
+
+---
+
 ## 3. Compiling the Example Plugin (Rust + Docker)
 
 You can compile `examples/plugin-s3-storage/` without installing Rust on your host:

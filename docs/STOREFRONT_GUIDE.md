@@ -52,6 +52,11 @@ This guide documents every rule, endpoint contract, and best practice for buildi
 - `POST /api/v1/storefront/auth/register` — `{ "name", "email", "password" }` (minimum 8 characters) plus optional `document` (generic tax ID, normalized without country-specific rules) and `phone`
 - `POST /api/v1/storefront/auth/login` — `{ "email", "password" }`
 - `GET /api/v1/storefront/auth/me` *(Requires `Authorization: Bearer <token>`)*
+- `POST /api/v1/storefront/auth/password/forgot` — `{ "email" }`. Always answers `{ "ok": true }`.
+- `POST /api/v1/storefront/auth/password/reset` — `{ "token", "password" }`. The link works once, for 1 hour, and ends every session of that user.
+
+**Every theme must serve `/account/reset-password?token=...`**: that is the link customers receive
+by e-mail. A customer token is never accepted by the Admin API, even for an admin user.
 
 ### Payment, Shipping, Checkout & Orders
 - `GET /api/v1/storefront/payment-methods`

@@ -250,6 +250,9 @@ watch(() => customer.value?.id, loadOrders, { immediate: true })
         >
           {{ loading ? 'Aguarde...' : mode === 'login' ? 'Entrar' : 'Criar conta' }}
         </button>
+        <router-link v-if="mode === 'login'" to="/account/forgot-password" class="block text-center text-sm text-stone-600 underline">
+          Esqueci minha senha
+        </router-link>
       </form>
     </section>
   </div>

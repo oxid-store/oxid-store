@@ -624,6 +624,7 @@ pub async fn checkout_from_cart(
         id: Set(order_id),
         order_number: Set(order_number.clone()),
         customer_id: Set(customer_id),
+        customer_email: Set(input.customer_email.clone()),
         status: Set("pending_payment".to_string()),
         subtotal_cents: Set(subtotal_cents),
         shipping_cents: Set(shipping_cents),

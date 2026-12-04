@@ -7,7 +7,14 @@ use zip::ZipArchive;
 
 use crate::services::versioning;
 
-const ALLOWED_TYPES: [&str; 5] = ["payment", "shipping", "storage", "address", "event_hook"];
+const ALLOWED_TYPES: [&str; 6] = [
+    "payment",
+    "shipping",
+    "storage",
+    "address",
+    "email",
+    "event_hook",
+];
 pub const CATEGORIES: [&str; 7] = [
     "payments",
     "shipping",
@@ -25,6 +32,7 @@ pub fn default_category(plugin_type: &str) -> &'static str {
         "shipping" => "shipping",
         "address" => "address",
         "storage" => "storage",
+        "email" => "marketing",
         _ => "other",
     }
 }
@@ -162,6 +170,7 @@ pub fn required_exports(plugin_type: &str) -> &'static [&'static str] {
         "shipping" => &["calculate_rates"],
         "storage" => &["upload_object", "delete_object"],
         "address" => &["lookup_address"],
+        "email" => &["send_email"],
         _ => &[],
     }
 }
@@ -247,7 +256,7 @@ pub fn parse_plugin_zip(bytes: Vec<u8>) -> Result<ExtractedPluginPackage> {
 
     if !ALLOWED_TYPES.contains(&manifest.plugin_type.as_str()) {
         return Err(Error::BadRequest(format!(
-            "invalid plugin type '{}'. Allowed: payment, shipping, storage, address, event_hook",
+            "invalid plugin type '{}'. Allowed: payment, shipping, storage, address, email, event_hook",
             manifest.plugin_type
         )));
     }

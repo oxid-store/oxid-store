@@ -62,6 +62,7 @@ impl Hooks for App {
 
     fn register_tasks(tasks: &mut Tasks) {
         tasks.register(tasks::create_admin::CreateAdmin);
+        tasks.register(tasks::admin_login_code::AdminLoginCode);
         tasks.register(tasks::release_expired_orders::ReleaseExpiredOrders);
     }
 

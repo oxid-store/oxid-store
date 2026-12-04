@@ -107,7 +107,7 @@ docker run --rm -p 5173:5173 -v "$(pwd)/docs:/app/docs" -w /app/docs node:22-alp
 ## 5. Engineering Conventions
 
 1. **Integer Cents Only (`i64`):** Never introduce `f32`/`f64` for prices, discounts, shipping, or totals.
-2. **Pragmatic Rust:** Prefer owned types (`String`, `Uuid`, concrete DTO structs) across service/controller boundaries and keep business logic inside `core/src/services/`.
+2. **Pragmatic Rust:** Prefer owned types (`String`, `Uuid`, concrete DTO structs) across service/controller boundaries and keep business logic inside `core/src/services/`. Declare routes only in `core/src/routes/`.
 3. **ACID Stock & Coupons:** Any stock deduction or coupon usage increment must run inside a database transaction with `SELECT ... FOR UPDATE`.
 4. **Admin UI Design System:** All Admin views must use the Oriental Brutalismo classes from `admin/src/styles/tokens.css` and `components.css` (`.card`, `.bento`, `.field-wrap`, `.field`, `.label`, `.btn`, `.tag`).
 5. **Commit Messages:** Use clean Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `chore:`).

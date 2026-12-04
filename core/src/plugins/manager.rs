@@ -21,7 +21,7 @@ use crate::{
     },
     services::{
         audit::{self, AuditActor},
-        catalog, store_settings, versioning,
+        storage, store_settings, versioning,
     },
 };
 
@@ -65,12 +65,7 @@ pub struct PluginShippingQuote {
 }
 
 pub fn plugins_base_path(ctx: &AppContext) -> PathBuf {
-    if let Some(settings) = &ctx.config.settings {
-        if let Some(path) = settings.get("plugins_path").and_then(|v| v.as_str()) {
-            return PathBuf::from(path);
-        }
-    }
-    PathBuf::from(std::env::var("PLUGINS_PATH").unwrap_or_else(|_| "/data/plugins".to_string()))
+    storage::plugins_dir(ctx)
 }
 
 /// Lê um manifest salvo, completando campos que versões antigas não tinham.
@@ -204,7 +199,7 @@ pub async fn inspect_plugin_package(ctx: &AppContext, zip_bytes: Vec<u8>) -> Res
     })
 }
 
-/// Instala ou atualiza um pacote `.zip`/`.oxid` em `/data/plugins/{slug}` e registra no banco.
+/// Instala ou atualiza um pacote `.zip`/`.oxid` em `storage/plugins/{slug}` e registra no banco.
 pub async fn install_plugin_package(
     ctx: &AppContext,
     zip_bytes: Vec<u8>,
@@ -901,7 +896,7 @@ pub async fn resolve_active_storage_provider(
 
     Ok((
         Box::new(LocalStorageProvider {
-            base_path: catalog::storage_base_path(ctx),
+            base_path: storage::media_dir(ctx),
         }),
         "local-storage".to_string(),
         json!({}),
@@ -916,7 +911,7 @@ pub async fn resolve_storage_provider_by_slug(
     if slug == "local-storage" {
         return Ok((
             Box::new(LocalStorageProvider {
-                base_path: catalog::storage_base_path(ctx),
+                base_path: storage::media_dir(ctx),
             }),
             json!({}),
         ));

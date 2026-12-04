@@ -13,7 +13,7 @@ use loco_rs::{
 };
 use migration::Migrator;
 
-use crate::{controllers, routes, tasks, workers};
+use crate::{controllers, routes, services, tasks, workers};
 
 pub struct App;
 
@@ -37,6 +37,11 @@ impl Hooks for App {
         config: Config,
     ) -> Result<BootResult> {
         create_app::<Self, Migrator>(mode, environment, config).await
+    }
+
+    async fn before_run(ctx: &AppContext) -> Result<()> {
+        services::storage::prepare(ctx)
+            .map_err(|e| loco_rs::Error::string(&format!("failed to prepare the storage folder: {e}")))
     }
 
     async fn initializers(_ctx: &AppContext) -> Result<Vec<Box<dyn Initializer>>> {

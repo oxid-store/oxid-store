@@ -13,9 +13,7 @@ use rust_embed::RustEmbed;
 struct StorefrontAssets;
 
 pub fn storefront_dir() -> PathBuf {
-    PathBuf::from(
-        std::env::var("STOREFRONT_PATH").unwrap_or_else(|_| "/data/storefront".to_string()),
-    )
+    crate::services::storage::themes_dir()
 }
 
 fn sanitize_relative(path: &str) -> Option<PathBuf> {
@@ -86,7 +84,7 @@ fn serve_asset(path: &str) -> Response {
         trimmed
     };
 
-    // 1. Custom Storefront override on disk (STOREFRONT_PATH/index.html)
+    // 1. Custom Storefront override on disk (storage/themes/index.html)
     let custom_root = storefront_dir();
     let custom_index = custom_root.join("index.html");
     if custom_index.is_file() {

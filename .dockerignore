@@ -3,6 +3,9 @@
 .gitignore
 README.md
 
+# Local store data
+storage
+
 # Secrets
 .env
 .env.*

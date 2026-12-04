@@ -28,12 +28,16 @@ flowchart LR
   - Stock is reserved (`reserved_quantity`) for a configurable window (`reservation_expires_at`).
   - A background worker (`ReservationReaperInitializer`, every 60s) automatically releases stock reservations for expired `pending_payment` orders.
 
+### Routes and Files
+- Every route is declared in `core/src/routes/`: `api.rs` (everything under `/api`) and `web.rs` (media, Admin panel, storefront). Controllers only hold handlers.
+- Persistent files live under `STORAGE_PATH` in `media/`, `plugins/`, `themes/` and `logs/` (see the [Deploy Guide](./DEPLOY_GUIDE.md#_5-the-storage-folder)).
+
 ### 3. Authentication & Authorization
 - **Users & Admins:** Passwords hashed with **Argon2id** and **JWT HS512** tokens (`JWT_SECRET` in Base64).
 - **MCP & Automation:** Dedicated API tokens prefixed with `oxid_mcp_...`, stored in PostgreSQL strictly as **SHA-256** hashes with granular scopes (`catalog`, `orders`, `customers`, `discounts`, `plugins`, `webhooks`).
 
 ### 4. WebAssembly Plugin Engine (`.oxid`)
-- Plugin versions are recorded in `plugin_versions` with a copy under `{plugins}/{slug}/versions/`; themes keep their history in the storefront volume.
+- Plugin versions are recorded in `plugin_versions` with a copy under `{plugins}/{slug}/versions/`; themes keep their history in `storage/themes/`.
 - Plugins are standard ZIP archives (`.oxid`) containing `manifest.json` + `plugin.wasm`, plus an optional `AGENTS.md`.
 - Packages are reviewed before install: required exports per type are validated, and updates that change type, add domains or leave required settings empty disable the plugin.
 - Executed inside an **Extism** sandbox with:

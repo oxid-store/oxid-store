@@ -40,6 +40,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:-b3hpZHN0b3JlX2Rldl9qd3Rfc2VjcmV0X2NoYW5nZV9pbl9wcm9k}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-dev_encryption_key_32_bytes_minimum!}
       STORAGE_PATH: /data/storage
+      ADMIN_LOGIN_CODE: ${ADMIN_LOGIN_CODE:-auto}
       RUST_LOG: ${RUST_LOG:-info,oxidstore=debug,sea_orm=info}
       GITHUB_REPO: ${GITHUB_REPO:-oxid-store/oxid-store}
       UPDATE_WEBHOOK_URL: ${UPDATE_WEBHOOK_URL:-}

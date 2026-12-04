@@ -71,6 +71,20 @@ Every third-party plugin executes inside an isolated **Extism WebAssembly sandbo
 
 ---
 
+### Admin Sign-in and Password Recovery
+
+- The Admin API accepts only tokens issued by the Admin sign-in; a storefront token of an admin user
+  is refused.
+- Sign-in codes are stored hashed (Argon2id), expire in 10 minutes, accept 5 attempts, and are
+  limited to 5 per admin every 15 minutes.
+- Remembered devices and reset links are stored only as SHA-256 hashes. A password reset raises the
+  user's token version, which ends sessions and forgets devices.
+- "Forgot password" answers the same whether or not the e-mail exists.
+- The audit log records that a code was issued, used, and a device remembered or revoked, never the
+  code itself.
+
+---
+
 ## 4. Database & Checkout Integrity
 
 - **Parameterized Queries:** SeaORM uses parameterized SQL queries everywhere — eliminating SQL injection.

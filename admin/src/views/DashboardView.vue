@@ -6,6 +6,7 @@ import {
   type DashboardStats,
   type OrderDetail,
   type Paginated,
+  type SecurityStatus,
 } from '../lib/api'
 import { statusLabel, t } from '../lib/i18n'
 import FeedbackBar from '../components/FeedbackBar.vue'
@@ -17,6 +18,7 @@ const recentOrders = ref<OrderDetail[]>([])
 const loading = ref(true)
 const error = ref('')
 const orderCounts = ref<Record<string, number> | null>(null)
+const unprotected = ref(false)
 
 const pending = computed(() => {
   if (!stats.value) return []
@@ -28,6 +30,9 @@ const pending = computed(() => {
     { key: 'dash.todoPayment', icon: 'discounts', count: counts.pending_payment ?? 0, to: '/orders?status=pending_payment' },
     { key: 'dash.todoStock', icon: 'collections', count: stats.value.low_stock_variants, to: '/products?low_stock=1' },
   ]
+  if (unprotected.value) {
+    list.unshift({ key: 'dash.todoSecurity', icon: 'security', count: 1, to: '/security' })
+  }
   return list.filter((item) => item.count > 0)
 })
 
@@ -38,6 +43,9 @@ const paidRatio = computed(() => {
 
 onMounted(async () => {
   refreshAwaitingCount()
+  apiRequest<SecurityStatus>('/api/v1/admin/auth/security')
+    .then((status) => (unprotected.value = status.production && !status.code_required))
+    .catch(() => {})
   apiRequest<Record<string, number>>('/api/v1/admin/orders/counts')
     .then((counts) => (orderCounts.value = counts))
     .catch(() => {})

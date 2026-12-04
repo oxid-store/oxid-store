@@ -19,6 +19,58 @@ export interface AuthResponse {
   user: PublicUser
 }
 
+export type LoginResponse =
+  | AuthResponse
+  | {
+      verification_required: true
+      challenge_id: string
+      expires_in: number
+      email_sent: boolean
+      code_in_log: boolean
+    }
+
+export interface SecurityStatus {
+  code_mode: 'auto' | 'on' | 'off'
+  code_required: boolean
+  email_configured: boolean
+  code_in_log: boolean
+  production: boolean
+}
+
+export interface TrustedDevice {
+  id: string
+  label: string
+  ip: string | null
+  created_at: string
+  last_used_at: string
+  expires_at: string
+}
+
+export interface EmailSettings {
+  enabled: boolean
+  smtp_host: string | null
+  smtp_port: number
+  smtp_security: string
+  smtp_username: string | null
+  has_password: boolean
+  from_email: string | null
+  from_name: string | null
+  order_emails: boolean
+  plugin: string | null
+  ready: boolean
+}
+
+// One remembered-device token per admin e-mail on this browser.
+const deviceKey = (email: string) => `oxidstore_admin_device:${email.trim().toLowerCase()}`
+
+export function getDeviceToken(email: string): string | null {
+  return localStorage.getItem(deviceKey(email))
+}
+
+export function setDeviceToken(email: string, token: string) {
+  localStorage.setItem(deviceKey(email), token)
+}
+
 export interface DashboardStats {
   total_products: number
   active_products: number

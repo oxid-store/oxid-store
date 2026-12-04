@@ -11,6 +11,9 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 - **Storage:** media, plugins, themes and logs now live in one folder. Update `docker-compose.yml`;
   files are copied on first start. See the
   [Deploy Guide](./docs/DEPLOY_GUIDE.md#_5-the-storage-folder).
+- **Admin sessions:** everyone signs in to the Admin again. Scripts that used the storefront sign-in
+  to call the Admin API must use `/api/v1/admin/auth/login` or an API token.
+- **Themes:** add the `/account/reset-password` page.
 - **Database password:** installs that relied on the old default password must set
   `POSTGRES_PASSWORD` in `.env` to the current password.
 - **Checkout API:** `shipping_cents` and `discount_cents` sent by the client are ignored. Send
@@ -24,6 +27,9 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 - Cost, GTIN, NCM and origin per variant; customer document and phone; external ids.
 - Admin menu search, dashboard of pending work and tabbed product editor.
 - Log files in `storage/logs/`.
+- E-mail delivery by SMTP or an `email` plugin, and order e-mails.
+- Code on new devices for the Admin, remembered devices and a server command for recovery.
+- Password recovery for customers and admins.
 - Rate limits for sign-in, registration, password change and coupon attempts.
 - CI for pull requests, contributor agreement and security policy.
 

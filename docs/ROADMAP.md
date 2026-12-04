@@ -32,15 +32,15 @@ list of routes before and after is identical.
 - [x] Contributor license agreement, changelog and a policy for reporting vulnerabilities.
 - [x] Confirm how `POST /storefront/carts` treats a client-sent currency, and fix it if needed.
 
-## Phase 3 · E-mail and account security
+## Phase 3 · E-mail and account security (done)
 
-- [ ] SMTP delivery in the core, configured in the Admin, plus an `email` plugin type for vendor APIs.
-- [ ] Admin sign-in code on a new device: 6 digits, 10 minutes, 5 attempts, stored hashed.
-- [ ] "Remember this device" for 30 days, with a list to revoke devices.
-- [ ] The code appears in the log in development. In production only with
+- [x] SMTP delivery in the core, configured in the Admin, plus an `email` plugin type for vendor APIs.
+- [x] Admin sign-in code on a new device: 6 digits, 10 minutes, 5 attempts, stored hashed.
+- [x] "Remember this device" for 30 days, with a list to revoke devices.
+- [x] The code appears in the log in development. In production only with
   `ADMIN_LOGIN_CODE_IN_LOG=true` (off by default, with a warning in the Admin).
-- [ ] Server command that issues a code when e-mail is down.
-- [ ] Password recovery and transactional e-mail for orders.
+- [x] Server command that issues a code when e-mail is down.
+- [x] Password recovery and transactional e-mail for orders.
 
 ## Phase 4 · SEO and GEO (search engines and AI answer engines)
 

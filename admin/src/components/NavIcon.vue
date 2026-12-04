@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Inline stroke icons for the sidebar, so the admin needs no icon dependency.
 const PATHS = {
+  security: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4',
   dashboard: 'M3 3h8v8H3zM13 3h8v5h-8zM13 12h8v9h-8zM3 15h8v6H3z',
   products: 'M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8',
   collections: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',

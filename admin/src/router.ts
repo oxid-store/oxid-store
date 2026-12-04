@@ -2,6 +2,8 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { getToken } from './lib/api'
 
 import LoginView from './views/LoginView.vue'
+import PasswordView from './views/PasswordView.vue'
+import SecurityView from './views/SecurityView.vue'
 import DashboardView from './views/DashboardView.vue'
 import ProductsView from './views/ProductsView.vue'
 import ProductEditView from './views/ProductEditView.vue'
@@ -26,6 +28,8 @@ const router = createRouter({
   history: createWebHistory('/admin'),
   routes: [
     { path: '/login', name: 'login', component: LoginView, meta: { public: true } },
+    { path: '/forgot-password', name: 'forgot-password', component: PasswordView, meta: { public: true } },
+    { path: '/reset-password', name: 'reset-password', component: PasswordView, meta: { public: true } },
     { path: '/', name: 'dashboard', component: DashboardView },
     { path: '/products', name: 'products', component: ProductsView },
     { path: '/products/:id', name: 'product-edit', component: ProductEditView },
@@ -44,6 +48,7 @@ const router = createRouter({
     { path: '/webhooks', name: 'webhooks', component: WebhooksView },
     { path: '/ai', name: 'ai-mcp', component: AiMcpView },
     { path: '/audit-logs', name: 'audit-logs', component: AuditLogsView },
+    { path: '/security', name: 'security', component: SecurityView },
     { path: '/settings', name: 'settings', component: SettingsView },
   ],
 })

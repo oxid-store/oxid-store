@@ -116,6 +116,44 @@ By default, uploaded images are stored in `storage/media/` (`local-storage`). Fo
 
 ---
 
+## E-mail and Admin Sign-in
+
+Set up delivery in **Admin → Security & e-mail** (`/admin/security`): SMTP host, port, encryption,
+user, password and sender. The password is stored encrypted. An active `email` plugin replaces SMTP.
+Send a test message before you rely on it. Set `APP_HOST` to the public address of the store: it
+is used in the links sent by e-mail.
+
+The store e-mails sign-in codes, password reset links and, unless turned off, order updates.
+
+### Sign-in codes
+
+On a device it does not remember, the Admin asks for a 6-digit code after the password. The code is
+valid for 10 minutes and 5 attempts. A remembered device skips it for 30 days; revoke devices on
+the same page. Changing a password through the reset link forgets every device.
+
+| `ADMIN_LOGIN_CODE` | When the code is asked |
+| :--- | :--- |
+| `auto` (default) | In production, once e-mail delivery is configured. Always in development. |
+| `on` | Always |
+| `off` | Never |
+
+Without e-mail delivery, a production store in `auto` signs in with the password only, and the
+dashboard says so.
+
+### When e-mail is down
+
+Enter e-mail and password in the Admin, then issue a code on the server:
+
+```bash
+docker exec oxidstore_core /app/oxidstore task admin_login_code email:owner@yourstore.com
+```
+
+`ADMIN_LOGIN_CODE_IN_LOG=true` also writes codes and password reset links to the log. It is off by
+default in production because it defeats the second step for anyone who can read the logs. Turn it
+on only while you fix delivery. In development they are always written to the log.
+
+---
+
 ## 5. The Storage Folder
 
 Every file the store keeps lives in one folder, mounted at `/data/storage`:

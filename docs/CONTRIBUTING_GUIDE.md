@@ -38,6 +38,14 @@ docker exec oxidstore_core_dev cargo loco task create_admin \
   password:"<choose-a-strong-password>"
 ```
 
+Signing in to the Admin asks for a code. In development it is written to the log:
+
+```bash
+docker logs oxidstore_core_dev 2>&1 | grep "sign-in code" | tail -1
+```
+
+Set `ADMIN_LOGIN_CODE=off` in `.env` to skip it.
+
 ### Optional Dev Profiles
 
 ```bash

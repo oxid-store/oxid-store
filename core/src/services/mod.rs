@@ -13,6 +13,7 @@ pub mod manufacturers;
 pub mod media;
 pub mod media_import;
 pub mod order_messages;
+pub mod rate_limit;
 pub mod storage;
 pub mod store_settings;
 pub mod themes;

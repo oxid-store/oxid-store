@@ -382,6 +382,9 @@ pub async fn checkout_from_cart(
     authenticated_customer_id: Option<Uuid>,
     actor: &AuditActor,
 ) -> Result<OrderDetail> {
+    // Prices are amounts in the store currency, so the charge always uses it.
+    let cart_currency = store_settings::get_settings(ctx).await?.default_currency;
+
     let provider_slug = input
         .payment_plugin_id
         .unwrap_or_else(|| "pix-mock".to_string());
@@ -690,7 +693,6 @@ pub async fn checkout_from_cart(
         .exec(&txn)
         .await?;
 
-    let cart_currency = cart.currency.clone();
     let mut active_cart: carts::ActiveModel = cart.into();
     active_cart.discount_code = Set(None);
     active_cart.updated_at = Set(now);

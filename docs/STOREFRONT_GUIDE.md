@@ -35,7 +35,7 @@ This guide documents every rule, endpoint contract, and best practice for buildi
 
 ### Cart & Coupons
 - `POST /api/v1/storefront/carts`
-  - Optional body: `{ "currency": "USD" }`. Accepts optional `Authorization: Bearer <customer_jwt>`.
+  - No body needed: the cart always uses the store currency. Accepts optional `Authorization: Bearer <customer_jwt>`.
 - `GET /api/v1/storefront/carts/{id}`
   - Returns `items`, `items_count`, `subtotal_cents`, `discount_code`, `discount_cents`, and `total_cents`.
 - `POST /api/v1/storefront/carts/{id}/items`

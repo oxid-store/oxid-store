@@ -1,7 +1,9 @@
 //! Every JSON endpoint under `/api`. Handlers live in `controllers/`.
 
-use axum::extract::DefaultBodyLimit;
+use axum::{extract::DefaultBodyLimit, middleware::from_fn};
 use loco_rs::{controller::AppRoutes, prelude::*};
+
+use crate::services::rate_limit;
 
 pub fn register(routes: AppRoutes) -> AppRoutes {
     routes
@@ -47,8 +49,8 @@ fn storefront_auth() -> Routes {
 
     Routes::new()
         .prefix("/api/v1/storefront/auth")
-        .add("/register", post(handlers::register))
-        .add("/login", post(handlers::login))
+        .add("/register", post(handlers::register).layer(from_fn(rate_limit::register)))
+        .add("/login", post(handlers::login).layer(from_fn(rate_limit::login)))
         .add("/me", get(handlers::me))
 }
 
@@ -58,7 +60,7 @@ fn storefront_account() -> Routes {
     Routes::new()
         .prefix("/api/v1/storefront/account")
         .add("/profile", patch(handlers::update_profile))
-        .add("/password", post(handlers::change_password))
+        .add("/password", post(handlers::change_password).layer(from_fn(rate_limit::password)))
         .add("/addresses", get(handlers::list_addresses))
         .add("/addresses", post(handlers::create_address))
         .add("/addresses/{id}", put(handlers::update_address))
@@ -91,7 +93,7 @@ fn storefront_carts() -> Routes {
         .add("/{id}/items/{item_id}", patch(handlers::update_item))
         .add("/{id}/items/{item_id}", delete(handlers::remove_item))
         .add("/{id}/attach", post(handlers::attach))
-        .add("/{id}/coupon", post(handlers::apply_coupon))
+        .add("/{id}/coupon", post(handlers::apply_coupon).layer(from_fn(rate_limit::coupon)))
         .add("/{id}/coupon", delete(handlers::remove_coupon))
 }
 
@@ -146,7 +148,7 @@ fn admin_auth() -> Routes {
 
     Routes::new()
         .prefix("/api/v1/admin/auth")
-        .add("/login", post(handlers::login))
+        .add("/login", post(handlers::login).layer(from_fn(rate_limit::login)))
         .add("/me", get(handlers::me))
 }
 

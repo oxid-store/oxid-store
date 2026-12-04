@@ -42,7 +42,7 @@ flowchart LR
 - Packages are reviewed before install: required exports per type are validated, and updates that change type, add domains or leave required settings empty disable the plugin.
 - Executed inside an **Extism** sandbox with:
   - Explicit network allowlisting (`allowed_hosts`, normalized without ports).
-  - Sensitive configuration values (API keys, S3 secrets) encrypted at rest in PostgreSQL using **AES-256-GCM** (`PLUGIN_ENCRYPTION_KEY`).
+  - Sensitive configuration values (API keys, S3 secrets) encrypted at rest in PostgreSQL using **AES-256-GCM** (key derived from `ENCRYPTION_KEY`).
 - Supported interfaces:
   - `PaymentProvider` (checkout + webhooks at `/api/v1/webhooks/plugins/{slug}`)
   - `ShippingProvider` (shipping rate quotes)

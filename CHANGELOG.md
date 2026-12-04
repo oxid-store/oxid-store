@@ -1,0 +1,39 @@
+# Changelog
+
+Notable changes to OxidStore. The format follows [Keep a Changelog](https://keepachangelog.com/).
+
+## Unreleased
+
+### Upgrading
+
+- **Frontend on another domain:** production now allows only the store's own origin. Set
+  `CORS_ALLOW_ORIGINS` (comma separated, or `*`) before upgrading.
+- **Storage:** media, plugins, themes and logs now live in one folder. Update `docker-compose.yml`;
+  files are copied on first start. See the
+  [Deploy Guide](./docs/DEPLOY_GUIDE.md#_5-the-storage-folder).
+- **Database password:** installs that relied on the old default password must set
+  `POSTGRES_PASSWORD` in `.env` to the current password.
+- **Checkout API:** `shipping_cents` and `discount_cents` sent by the client are ignored. Send
+  `shipping_service_code` and `shipping_plugin_slug`.
+
+### Added
+
+- Customer accounts, addresses and order messages.
+- Audit log, stock history and signed outbound webhooks.
+- Categories, manufacturers, plugin and theme versions.
+- Cost, GTIN, NCM and origin per variant; customer document and phone; external ids.
+- Admin menu search, dashboard of pending work and tabbed product editor.
+- Log files in `storage/logs/`.
+- Rate limits for sign-in, registration, password change and coupon attempts.
+- CI for pull requests, contributor agreement and security policy.
+
+### Changed
+
+- Routes are declared in `core/src/routes/`.
+- Licensed under AGPL-3.0; storefront and examples under MIT.
+
+### Fixed
+
+- Shipping and discount amounts are calculated by the server.
+- A cart can no longer be created in a currency other than the store's.
+- The production command that creates the first admin in the Deploy Guide.

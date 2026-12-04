@@ -49,6 +49,7 @@ tracing = "0.1"
 ureq = { version = "3", features = ["json"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
+schemars = { version = "1", features = ["chrono04", "uuid1"] }
 
 [dev-dependencies]
 loco-rs = { version = "1.4", features = ["testing", "with-db", "db-postgres"] }

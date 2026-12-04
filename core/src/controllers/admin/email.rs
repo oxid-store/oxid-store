@@ -8,7 +8,7 @@ use crate::services::{
     store_settings,
 };
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub(crate) struct TestEmailInput {
     pub to: String,
 }

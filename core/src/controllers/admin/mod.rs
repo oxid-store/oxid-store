@@ -16,6 +16,7 @@ pub mod products;
 pub mod spa;
 pub mod storefront_theme;
 pub mod system;
+pub mod team;
 pub mod webhooks;
 
 use loco_rs::prelude::*;

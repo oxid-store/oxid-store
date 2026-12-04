@@ -8,13 +8,13 @@ use crate::services::{
     catalog_health, catalog_import,
 };
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 pub(crate) struct ViewQuery {
     filter: Option<String>,
     page: Option<usize>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 pub(crate) struct ApplyBody {
     confirmation_code: String,
 }

@@ -39,7 +39,7 @@ const ALLOWED_ADMIN_STATUSES: [&str; 6] = [
     "canceled",
 ];
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct CheckoutInput {
     pub cart_id: Uuid,
     pub shipping_address: Value,
@@ -52,7 +52,7 @@ pub struct CheckoutInput {
     pub customer_email: Option<String>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
 pub struct ListOrdersFilter {
     pub status: Option<String>,
     pub page: Option<u64>,
@@ -67,12 +67,12 @@ pub struct ListOrdersFilter {
     pub awaiting_reply: Option<bool>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct UpdateOrderStatusInput {
     pub status: String,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct UpdateOrderInput {
     pub external_id: Option<String>,
 }

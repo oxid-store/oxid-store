@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { apiRequest, type CatalogImport } from '../lib/api'
+import { apiRequest, isOwner, type CatalogImport } from '../lib/api'
 import { formatDateTime, t } from '../lib/i18n'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
@@ -131,7 +131,7 @@ onBeforeUnmount(() => clearInterval(timer))
           </table>
         </div>
         <p v-if="(open.matching_rows ?? 0) > (open.rows?.length ?? 0)" class="muted" style="margin: 0">{{ t('imp.more', { shown: open.rows?.length ?? 0, total: open.matching_rows ?? 0 }) }}</p>
-        <div><button type="button" class="btn btn--primary" :disabled="busy" @click="run('apply')">{{ t('imp.apply') }}</button></div>
+        <div v-if="isOwner"><button type="button" class="btn btn--primary" :disabled="busy" @click="run('apply')">{{ t('imp.apply') }}</button></div>
       </template>
 
       <template v-else>
@@ -144,7 +144,7 @@ onBeforeUnmount(() => clearInterval(timer))
             <span>{{ k.reason }}</span>
           </li>
         </ul>
-        <div v-if="open.status === 'applied'"><button type="button" class="btn" :disabled="busy" @click="run('revert')">{{ t('imp.revert') }}</button></div>
+        <div v-if="isOwner && open.status === 'applied'"><button type="button" class="btn" :disabled="busy" @click="run('revert')">{{ t('imp.revert') }}</button></div>
       </template>
     </section>
   </div>

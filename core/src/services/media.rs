@@ -13,7 +13,7 @@ use crate::{models::media_assets, plugins::manager};
 
 const ALLOWED_IMAGE_EXTS: [&str; 6] = ["jpg", "jpeg", "png", "webp", "gif", "avif"];
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct ListMediaFilter {
     pub page: Option<u64>,
     pub per_page: Option<u64>,

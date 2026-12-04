@@ -21,6 +21,7 @@ pub fn register(routes: AppRoutes) -> AppRoutes {
         // Admin panel
         .add_route(admin_status())
         .add_route(admin_auth())
+        .add_route(admin_team())
         .add_route(admin_email())
         .add_route(admin_audit_logs())
         .add_route(admin_products())
@@ -37,6 +38,7 @@ pub fn register(routes: AppRoutes) -> AppRoutes {
         .add_route(admin_storefront_theme())
         .add_route(admin_system())
         .add_route(admin_webhooks())
+        .add_route(reference())
         // AI agents (MCP) and their tokens
         .add_route(mcp())
 }
@@ -228,6 +230,20 @@ fn admin_auth() -> Routes {
         .add("/devices/{id}", delete(handlers::revoke_device))
 }
 
+fn admin_team() -> Routes {
+    use crate::controllers::admin::team as handlers;
+
+    Routes::new()
+        .prefix("/api/v1/admin")
+        .add("/team", get(handlers::list))
+        .add("/team", post(handlers::create))
+        .add("/team/{id}", patch(handlers::update))
+        .add(
+            "/auth/password",
+            post(handlers::own_password).layer(from_fn(rate_limit::password)),
+        )
+}
+
 fn admin_products() -> Routes {
     use crate::controllers::admin::products as handlers;
 
@@ -358,6 +374,12 @@ fn admin_plugins() -> Routes {
             "/{slug}/versions/{version}/activate",
             post(handlers::activate_version),
         )
+}
+
+fn reference() -> Routes {
+    use crate::controllers::openapi as handlers;
+
+    Routes::new().add("/api/openapi.json", get(handlers::show))
 }
 
 fn mcp() -> Routes {

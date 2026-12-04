@@ -18,7 +18,7 @@ const MAX_BODY_CHARS: usize = 2000;
 /// Limite de mensagens do cliente aguardando resposta, por pedido (anti-flood).
 const MAX_AWAITING_PER_ORDER: u64 = 20;
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct NewMessageInput {
     pub body: String,
     /// Só para a loja: última mensagem vista antes de responder. As que chegaram
@@ -26,12 +26,12 @@ pub struct NewMessageInput {
     pub answers_up_to: Option<Uuid>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
 pub struct ResolveInput {
     pub answers_up_to: Option<Uuid>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
 pub struct ListConversationsFilter {
     /// `awaiting_reply` (padrão), `answered` ou `all`.
     pub status: Option<String>,

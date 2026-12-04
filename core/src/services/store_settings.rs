@@ -16,7 +16,7 @@ const DEFAULT_ID: &str = "default";
 const MAX_SCRIPTS: usize = 10;
 
 /// Script de medição ou marketing. O tema só o carrega depois do consentimento da categoria.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct TrackingScript {
     /// `analytics` ou `marketing`.
     pub category: String,
@@ -77,7 +77,7 @@ pub struct StoreSettingsDto {
     pub updated_at: chrono::DateTime<chrono::FixedOffset>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct UpdateStoreSettingsInput {
     pub store_name: Option<String>,
     pub store_description: Option<String>,

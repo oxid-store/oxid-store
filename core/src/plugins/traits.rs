@@ -59,7 +59,7 @@ pub trait PaymentProvider: Send + Sync {
 }
 
 /// Item simplificado para cálculo de frete.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ShippingItem {
     pub sku: String,
     pub quantity: i32,

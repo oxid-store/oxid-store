@@ -87,14 +87,14 @@ pub async fn security_status(ctx: &AppContext) -> Result<SecurityStatus> {
     })
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct AdminLoginInput {
     pub email: String,
     pub password: String,
     pub device_token: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct VerifyCodeInput {
     pub challenge_id: Uuid,
     pub code: String,

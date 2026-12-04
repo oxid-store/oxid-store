@@ -314,7 +314,7 @@ impl From<PaginatedProducts> for PaginatedStorefrontProducts {
     }
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct ListProductsFilter {
     pub status: Option<String>,
     pub search: Option<String>,
@@ -324,7 +324,7 @@ pub struct ListProductsFilter {
     pub per_page: Option<u64>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct CreateProductInput {
     pub title: String,
     pub slug: Option<String>,
@@ -341,7 +341,7 @@ pub struct CreateProductInput {
     pub collection_ids: Option<Vec<Uuid>>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct UpdateProductInput {
     pub title: Option<String>,
     pub slug: Option<String>,
@@ -359,7 +359,7 @@ pub struct UpdateProductInput {
     pub collection_ids: Option<Vec<Uuid>>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct CreateVariantInput {
     pub sku: String,
     pub title: String,
@@ -377,7 +377,7 @@ pub struct CreateVariantInput {
     pub attributes: Option<Value>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct UpdateVariantInput {
     pub sku: Option<String>,
     pub title: Option<String>,

@@ -19,7 +19,7 @@ use crate::{
 
 const MAX_ADDRESSES: u64 = 20;
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct UpdateProfileInput {
     pub name: String,
     pub document: Option<String>,
@@ -57,13 +57,13 @@ pub fn normalize_phone(raw: Option<&str>) -> Result<Option<String>> {
     optional("phone", raw, 32)
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct ChangePasswordInput {
     pub current_password: String,
     pub new_password: String,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
 pub struct AddressInput {
     pub label: Option<String>,
     pub recipient_name: String,

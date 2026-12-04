@@ -13,7 +13,7 @@ use crate::{
     services::{
         api_tokens::{self, CreateApiTokenInput},
         audit::{self, AuditActor},
-        auth::AuthAdmin,
+        auth::AuthAdminOnly,
         catalog_health, catalog_import,
         catalog::{
             self, CreateProductInput, CreateVariantInput, ListProductsFilter, UpdateProductInput,
@@ -34,7 +34,7 @@ use crate::{
     },
 };
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 pub(crate) struct JsonRpcRequest {
     #[allow(dead_code)]
     jsonrpc: Option<String>,
@@ -1247,13 +1247,13 @@ pub(crate) async fn mcp_endpoint(
 }
 
 // --- Admin Token Management Endpoints ---
-pub(crate) async fn list_tokens(_admin: AuthAdmin, State(ctx): State<AppContext>) -> Result<Response> {
+pub(crate) async fn list_tokens(_admin: AuthAdminOnly, State(ctx): State<AppContext>) -> Result<Response> {
     let tokens = api_tokens::list_tokens(&ctx).await?;
     format::json(tokens)
 }
 
 pub(crate) async fn create_token(
-    admin: AuthAdmin,
+    admin: AuthAdminOnly,
     State(ctx): State<AppContext>,
     Json(input): Json<CreateApiTokenInput>,
 ) -> Result<Response> {
@@ -1276,7 +1276,7 @@ pub(crate) async fn create_token(
 }
 
 pub(crate) async fn revoke_token(
-    admin: AuthAdmin,
+    admin: AuthAdminOnly,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
 ) -> Result<Response> {

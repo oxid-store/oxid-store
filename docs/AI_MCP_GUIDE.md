@@ -7,7 +7,7 @@
 ## 1. Generating an MCP Token
 
 1. Open the Admin Panel at `/admin/ai`.
-2. Create a new token with a descriptive name (e.g., `Claude Code - Laptop`) and pick the exact scopes you want to grant:
+2. (Admin role only.) Create a new token with a descriptive name (e.g., `Claude Code - Laptop`) and pick the exact scopes you want to grant:
    - `catalog`: read & manage products, SKUs/variants, collections, media library, and store settings
    - `orders`: view dashboard metrics, inspect orders, and update order statuses
    - `customers`: list and inspect customer profiles & order history

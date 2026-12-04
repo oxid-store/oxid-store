@@ -15,7 +15,7 @@ use crate::{
     controllers::storefront::spa::storefront_dir,
     services::{
         audit::{self, AuditActor},
-        auth::AuthAdmin,
+        auth::{AuthAdmin, AuthAdminOnly},
         themes::{self, ThemeManifest, HISTORY_DIR},
         versioning,
     },
@@ -352,7 +352,7 @@ pub(crate) async fn list_versions(_admin: AuthAdmin) -> Result<Response> {
 }
 
 pub(crate) async fn activate_version(
-    admin: AuthAdmin,
+    admin: AuthAdminOnly,
     State(ctx): State<AppContext>,
     UrlPath((slug, version)): UrlPath<(String, String)>,
 ) -> Result<Response> {
@@ -365,7 +365,7 @@ pub(crate) async fn get_theme(_admin: AuthAdmin) -> Result<Response> {
 }
 
 pub(crate) async fn upload_theme(
-    admin: AuthAdmin,
+    admin: AuthAdminOnly,
     State(ctx): State<AppContext>,
     mut multipart: Multipart,
 ) -> Result<Response> {
@@ -392,7 +392,7 @@ pub(crate) async fn upload_theme(
     install(&ctx, &admin.audit_actor(), "theme.upload", bytes).await
 }
 
-pub(crate) async fn reset_theme(admin: AuthAdmin, State(ctx): State<AppContext>) -> Result<Response> {
+pub(crate) async fn reset_theme(admin: AuthAdminOnly, State(ctx): State<AppContext>) -> Result<Response> {
     let target = storefront_dir();
     let before = themes::read_manifest(&target);
     let was_custom = target.join("index.html").is_file();

@@ -84,6 +84,16 @@ Every third-party plugin executes inside an isolated **Extism WebAssembly sandbo
 
 ---
 
+### Team Roles
+
+- Two roles: `admin` (everything) and `operator` (catalog, orders, customers, coupons, media).
+  Installing or configuring plugins, themes, store settings, legal pages, AI tokens, webhooks,
+  e-mail, refunds, import apply and undo, customer data export and deletion, the audit log and the
+  team require `admin`; operators receive `403`.
+- Changing a member's role, access or password ends their sessions and forgets their devices. An
+  admin cannot change their own role or access, so the store keeps at least one admin.
+- AI tokens belong to the store, not to a person: review them when someone leaves.
+
 ### Admin Sign-in and Password Recovery
 
 - The Admin API accepts only tokens issued by the Admin sign-in; a storefront token of an admin user

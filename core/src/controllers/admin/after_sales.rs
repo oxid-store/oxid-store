@@ -11,7 +11,7 @@ use crate::services::{
     integrations,
 };
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 pub(crate) struct ReturnFilter {
     status: Option<String>,
 }

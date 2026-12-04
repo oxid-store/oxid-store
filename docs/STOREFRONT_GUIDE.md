@@ -35,7 +35,7 @@ This guide documents every rule, endpoint contract, and best practice for buildi
 
 ### Cart & Coupons
 - `POST /api/v1/storefront/carts`
-  - Optional body: `{ "currency": "USD" }`. Accepts optional `Authorization: Bearer <customer_jwt>`.
+  - No body needed: the cart always uses the store currency. Accepts optional `Authorization: Bearer <customer_jwt>`.
 - `GET /api/v1/storefront/carts/{id}`
   - Returns `items`, `items_count`, `subtotal_cents`, `discount_code`, `discount_cents`, and `total_cents`.
 - `POST /api/v1/storefront/carts/{id}/items`
@@ -52,6 +52,11 @@ This guide documents every rule, endpoint contract, and best practice for buildi
 - `POST /api/v1/storefront/auth/register` — `{ "name", "email", "password" }` (minimum 8 characters) plus optional `document` (generic tax ID, normalized without country-specific rules) and `phone`
 - `POST /api/v1/storefront/auth/login` — `{ "email", "password" }`
 - `GET /api/v1/storefront/auth/me` *(Requires `Authorization: Bearer <token>`)*
+- `POST /api/v1/storefront/auth/password/forgot` — `{ "email" }`. Always answers `{ "ok": true }`.
+- `POST /api/v1/storefront/auth/password/reset` — `{ "token", "password" }`. The link works once, for 1 hour, and ends every session of that user.
+
+**Every theme must serve `/account/reset-password?token=...`**: that is the link customers receive
+by e-mail. A customer token is never accepted by the Admin API, even for an admin user.
 
 ### Payment, Shipping, Checkout & Orders
 - `GET /api/v1/storefront/payment-methods`
@@ -105,6 +110,114 @@ This guide documents every rule, endpoint contract, and best practice for buildi
 
 ---
 
+## Search Engines and AI Answer Engines
+
+A theme served by OxidStore stays a static build. On every page request the core writes into its
+`index.html`:
+
+| Page | Written by the core |
+| :--- | :--- |
+| `/` | Title, description, Open Graph, `Organization` data, list of collections and products |
+| `/p/{slug}` | Title and description (`seo_title`, `seo_description`), `Product` data with price and stock, product text |
+| `/c/{slug}` | Title, description, `CollectionPage` data, list of products |
+| `/cart`, `/checkout`, `/account`, `/orders/...` | `noindex` |
+| Any other path | Canonical link and store description; your title is kept |
+
+An unknown product or collection answers `404`.
+
+Rules for theme authors:
+
+- **Use `/p/{slug}` and `/c/{slug}`** for products and collections.
+- **Keep the mount element empty**, `<div id="app"></div>` or `<div id="root"></div>`. The core puts
+  the page text there and your framework replaces it when it starts. Without an empty mount element
+  the text goes into `<noscript>`.
+- Your own Open Graph, Twitter, robots and canonical tags are replaced. Title and description are
+  replaced only when the core has its own.
+
+The core also serves `/robots.txt`, `/sitemap.xml`, `/llms.txt` and `/feeds/products.xml` (RSS 2.0
+in Google Merchant format, one item per variant). A theme file with one of these names is not
+served. Addresses use `APP_HOST`.
+
+**Externally hosted frontends** handle their own SEO with the public API.
+
+---
+
+## Your Own Pages (`theme.json`)
+
+A theme can have any page it wants, without the Admin. Declare the ones that should be found by
+search and AI engines:
+
+```json
+{
+  "slug": "my-theme",
+  "name": "My Theme",
+  "version": "1.0.0",
+  "pages": [
+    {
+      "path": "/our-story",
+      "title": "Our story",
+      "description": "Who we are.",
+      "content": "First paragraph.\n\n## A heading\n\n- A list item"
+    }
+  ]
+}
+```
+
+- For each declared path the core writes the title, description and text into the served page, and
+  lists it in `sitemap.xml`.
+- `content` is plain text: blank lines separate paragraphs, `## ` starts a heading, `- ` a list item.
+- `path` uses lowercase letters, numbers and `-`, with up to 3 segments. `/p`, `/c`, `/cart`,
+  `/checkout`, `/account`, `/orders`, `/privacy`, `/terms`, `/admin`, `/api`, `/media` and
+  `/assets` are reserved. Up to 50 pages.
+- Your theme draws the page. The core ignores other fields, so you may add your own. The bundled
+  storefront reads `layout` (`text`, `story`, `faq`, `contact`) and `menu`, so a new page there
+  needs only a new entry in `theme.json`.
+
+---
+
+## Privacy (LGPD and GDPR)
+
+A theme must:
+
+1. **Ask before tracking.** `GET /api/v1/storefront/settings` returns `show_cookie_notice` and
+   `tracking_scripts` (`{ "category": "analytics" | "marketing", "src", "attributes" }`). Load a script
+   only after the visitor accepts its category. Offer accept, reject and preferences with the same
+   weight, and a way to change the choice later. Never put tracking tags in `index.html`.
+2. **Record the choice.** `POST /api/v1/storefront/privacy/consent` with
+   `{ "visitor_id": "<random uuid>", "analytics": bool, "marketing": bool }`. Send the customer token
+   when there is one. Ask again when the `updated_at` of the privacy page changes.
+3. **Show the legal pages** at `/privacy` and `/terms`: `GET /api/v1/storefront/pages/{privacy|terms}`
+   answers `{ "title", "content", "updated_at" }`, or `404` while unpublished. `content` is plain text:
+   blank lines separate blocks, `## ` starts a heading, `- ` lines form a list. Do not render it as HTML.
+4. **Give customers their data** *(Customer JWT)*: `GET /api/v1/storefront/account/export`, and
+   `POST /api/v1/storefront/account/delete` with `{ "password" }`. Deletion is refused while an order
+   is not delivered or canceled.
+
+`src/lib/privacy.ts` in the bundled storefront implements all of this.
+
+---
+
+## Orders After the Sale (Tracking and Returns)
+
+All routes need the customer token and only reach the customer's own orders.
+
+| Method and path | Use |
+| :--- | :--- |
+| `GET /api/v1/storefront/orders/{id}/after-sales` | `{ shipments, returns, refunds, refunded_cents }` |
+| `POST /api/v1/storefront/orders/{id}/returns` | `{ "reason": "...", "items": [{ "order_item_id": "uuid", "quantity": 1 }] }` |
+| `POST /api/v1/storefront/returns/{id}/cancel` | Cancels a return the store has not answered. |
+
+- Show each shipment's `carrier`, `tracking_code`, `tracking_url` and `status`
+  (`preparing`, `shipped`, `delivered`, `failed`).
+- Offer a return only when the order is `delivered`. For each item, subtract the quantities of
+  returns that are not `rejected` or `canceled`.
+- Return `status`: `requested`, `approved`, `rejected`, `received`, `canceled`. Show `store_note`,
+  `return_code` and `return_url` when present.
+- Refund `status`: `pending`, `completed`, `failed`. Amounts are integer cents.
+- Open tracking and return links with `rel="noopener noreferrer"`.
+
+---
+
 ## 3. Deploying & Updating Your Custom Storefront
 
 You have **two ways** to deploy and update a custom storefront on an already-running OxidStore instance — without touching your database, orders, plugins, or `/admin`:
@@ -118,7 +231,7 @@ You have **two ways** to deploy and update a custom storefront on an already-run
    `slug`, `name` and a SemVer `version` are required. The same version with different content is refused. The last 5 previous versions of each theme can be restored in **Admin → Storefront**. A theme installed before this requirement keeps working, but is not in the history.
 3. Zip the `dist/` folder (must include `index.html` at root or inside a single top-level folder like `dist/index.html`).
 4. Open **Admin → Storefront** (`/admin/storefront`) and upload the `.zip` archive.
-5. OxidStore extracts it into `/data/storefront` and serves it live at `/` immediately — zero restart, zero downtime, and OxidStore Core updates never overwrite it. You can also click **Reset to Default** at any time.
+5. OxidStore extracts it into `storage/themes/` and serves it live at `/` immediately — zero restart, zero downtime, and OxidStore Core updates never overwrite it. You can also click **Reset to Default** at any time.
 
 ### Option B — Host Externally via Headless API (SSR: Next.js, Nuxt, Remix, Mobile)
 1. Keep OxidStore running at `https://api.yourstore.com` (serving `/api/v1/*` and `/admin`).

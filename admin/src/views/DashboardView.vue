@@ -6,6 +6,7 @@ import {
   type DashboardStats,
   type OrderDetail,
   type Paginated,
+  type SecurityStatus,
 } from '../lib/api'
 import { statusLabel, t } from '../lib/i18n'
 import FeedbackBar from '../components/FeedbackBar.vue'
@@ -17,17 +18,23 @@ const recentOrders = ref<OrderDetail[]>([])
 const loading = ref(true)
 const error = ref('')
 const orderCounts = ref<Record<string, number> | null>(null)
+const unprotected = ref(false)
+const openReturns = ref(0)
 
 const pending = computed(() => {
   if (!stats.value) return []
   const counts = orderCounts.value ?? {}
   const list: { key: string; icon: NavIconName; count: number; to: string }[] = [
     { key: 'dash.todoMessages', icon: 'messages', count: awaitingCount.value, to: '/messages' },
+    { key: 'dash.todoReturns', icon: 'returns', count: openReturns.value, to: '/returns' },
     { key: 'dash.todoPaid', icon: 'orders', count: counts.paid ?? 0, to: '/orders?status=paid' },
     { key: 'dash.todoProcessing', icon: 'products', count: counts.processing ?? 0, to: '/orders?status=processing' },
     { key: 'dash.todoPayment', icon: 'discounts', count: counts.pending_payment ?? 0, to: '/orders?status=pending_payment' },
     { key: 'dash.todoStock', icon: 'collections', count: stats.value.low_stock_variants, to: '/products?low_stock=1' },
   ]
+  if (unprotected.value) {
+    list.unshift({ key: 'dash.todoSecurity', icon: 'security', count: 1, to: '/security' })
+  }
   return list.filter((item) => item.count > 0)
 })
 
@@ -38,6 +45,12 @@ const paidRatio = computed(() => {
 
 onMounted(async () => {
   refreshAwaitingCount()
+  apiRequest<unknown[]>('/api/v1/admin/returns?status=requested')
+    .then((list) => (openReturns.value = list.length))
+    .catch(() => {})
+  apiRequest<SecurityStatus>('/api/v1/admin/auth/security')
+    .then((status) => (unprotected.value = status.production && !status.code_required))
+    .catch(() => {})
   apiRequest<Record<string, number>>('/api/v1/admin/orders/counts')
     .then((counts) => (orderCounts.value = counts))
     .catch(() => {})

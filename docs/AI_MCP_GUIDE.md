@@ -7,7 +7,7 @@
 ## 1. Generating an MCP Token
 
 1. Open the Admin Panel at `/admin/ai`.
-2. Create a new token with a descriptive name (e.g., `Claude Code - Laptop`) and pick the exact scopes you want to grant:
+2. (Admin role only.) Create a new token with a descriptive name (e.g., `Claude Code - Laptop`) and pick the exact scopes you want to grant:
    - `catalog`: read & manage products, SKUs/variants, collections, media library, and store settings
    - `orders`: view dashboard metrics, inspect orders, and update order statuses
    - `customers`: list and inspect customer profiles & order history
@@ -51,6 +51,7 @@ claude mcp add --transport http oxidstore http://localhost:5150/api/v1/mcp \
 - **Catalog, Manufacturers, Media & Settings (`catalog`):** `list_products`, `get_product`, `create_product`, `update_product`, `add_variant`, `update_variant`, `list_manufacturers`, `create_manufacturer`, `update_manufacturer`, `delete_manufacturer`, `list_collections`, `create_collection`, `list_media`, `upload_media`, `attach_product_image`, `get_store_settings`, `update_store_settings` (includes `shipping_origin_zip`)
   - Products support `manufacturer_id` (or legacy `brand`, which finds or creates a manufacturer), `ncm` (8 digits), `origin_code`, and `external_id`.
   - Variants support `cost_cents` (admin only), `gtin` (validated EAN/UPC check digit), and `external_id` (admin only).
+- **Import and catalog review (`catalog`):** `get_import_schema`, `create_catalog_import`, `add_catalog_import_rows`, `get_catalog_import`, `apply_catalog_import`, `revert_catalog_import`, `list_catalog_imports`, `check_catalog_health` (see [Importing Spreadsheets](#importing-spreadsheets))
 - **Customers (`customers`):** `list_customers`, `get_customer`, `update_customer`
   - Customers expose and accept `document` (normalized generic tax ID), `phone`, and `external_id` (admin only).
 - **Discounts (`discounts`):** `list_discounts`, `create_discount`
@@ -60,6 +61,40 @@ claude mcp add --transport http oxidstore http://localhost:5150/api/v1/mcp \
 Secret plugin settings are returned as `••••••••`. `toggle_plugin` refuses to enable a plugin with empty required settings. Every MCP write tool call is recorded in the Admin **Audit Log** (`/admin/audit-logs`) under actor type `api_token` (token name and prefix only; raw tokens are never logged).
 
 > **Money Rule for AI Agents:** All `*_cents` arguments (`price_cents`, `compare_at_price_cents`, `cost_cents`, `min_order_cents`, `value` for `fixed_amount` coupons) are always integer cents (`i64`). Example: `$49.90` = `4990`.
+
+---
+
+## Importing Spreadsheets
+
+Point your AI at a file on your computer and ask, for example:
+
+> *"Import the products in ~/Documents/products.xlsx into my store. Show me the preview before applying."*
+
+The store never opens your file. Your AI client reads it (any layout, any language), maps the
+columns and sends rows through MCP. Use a client that can read local files, such as Claude Code or
+Cursor; the same works with a drive connector in your AI client.
+
+1. `get_import_schema` tells the AI which fields exist.
+2. `create_catalog_import` (and `add_catalog_import_rows` for more than 200 rows, up to 5,000)
+   returns a **preview**. Nothing changes yet. Rows with problems are refused with the reason, and
+   odd values (zero price, price below cost, big price changes) are flagged.
+3. `apply_catalog_import` needs the confirmation code of that preview. If the store or the import
+   changed, the code no longer works and the AI must show a new preview.
+4. `revert_catalog_import` undoes it. Values you changed afterwards, sold items and products you
+   already published are kept and listed.
+
+- The SKU identifies a variant, so importing the same file again does not duplicate anything.
+- New products are **drafts**. Publish them after reviewing.
+- Empty cells keep the current value. Imports never delete products. Collections are only added.
+  Collections and manufacturers created by an import remain after an undo.
+- For bulk price or stock changes, send only `sku` and the fields to change.
+- The Admin shows every import under **Catalog → Imports**, where you can also apply or undo it.
+
+> The confirmation code guarantees that what is applied is what was previewed. It cannot prove that
+> a person saw the preview: ask your AI to wait for your answer, and revoke tokens you do not trust.
+
+After importing, ask *"check my catalog and fix what is missing"*: `check_catalog_health` lists
+products without image, description, GTIN, NCM or weight, odd prices, no stock and drafts.
 
 ---
 

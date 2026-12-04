@@ -1,0 +1,68 @@
+# Changelog
+
+Notable changes to OxidStore. The format follows [Keep a Changelog](https://keepachangelog.com/).
+
+## Unreleased
+
+### Upgrading
+
+- **Frontend on another domain:** production now allows only the store's own origin. Set
+  `CORS_ALLOW_ORIGINS` (comma separated, or `*`) before upgrading.
+- **Storage:** media, plugins, themes and logs now live in one folder. Update `docker-compose.yml`;
+  files are copied on first start. See the
+  [Deploy Guide](./docs/DEPLOY_GUIDE.md#_5-the-storage-folder).
+- **Operators:** the `operator` role can no longer manage plugins, themes, store settings, legal
+  pages or AI tokens. Review existing AI tokens.
+- **Admin sessions:** everyone signs in to the Admin again. Scripts that used the storefront sign-in
+  to call the Admin API must use `/api/v1/admin/auth/login` or an API token.
+- **Themes:** add the `/account/reset-password` page. Keep the mount element empty and use
+  `/p/{slug}` and `/c/{slug}`. Unknown products and collections now answer `404`.
+- **Themes:** add the cookie notice, `/privacy`, `/terms` and the data controls in the account (see
+  the Storefront Guide).
+- **Themes:** show tracking and let customers request returns (see the Storefront Guide).
+- **Database password:** installs that relied on the old default password must set
+  `POSTGRES_PASSWORD` in `.env` to the current password.
+- **Checkout API:** `shipping_cents` and `discount_cents` sent by the client are ignored. Send
+  `shipping_service_code` and `shipping_plugin_slug`.
+
+### Added
+
+- Team management with `admin` and `operator` roles, and changing your own password in the Admin.
+- OpenAPI 3.0 description at `/api/openapi.json` and a Store Owner Guide.
+- Customer accounts, addresses and order messages.
+- Audit log, stock history and signed outbound webhooks.
+- Categories, manufacturers, plugin and theme versions.
+- Cost, GTIN, NCM and origin per variant; customer document and phone; external ids.
+- Admin menu search, dashboard of pending work and tabbed product editor.
+- Log files in `storage/logs/`.
+- E-mail delivery by SMTP or an `email` plugin, and order e-mails.
+- Code on new devices for the Admin, remembered devices and a server command for recovery.
+- Password recovery for customers and admins.
+- Search and AI metadata written into theme pages, `robots.txt`, `sitemap.xml`, `llms.txt`, a
+  product feed and a setting for AI crawlers.
+- Privacy: cookie consent, legal pages edited in the Admin, data download and account deletion with
+  order anonymization, and the `customer.deleted` event.
+- After-sales: shipments with tracking, return requests with approval and restocking, and refund
+  records, in the Admin and in the customer account.
+- `integration` plugin type: domain events, inbound webhooks, scheduled tasks and validated
+  actions, with an example in `examples/plugin-hello-integration`.
+- Optional `refund_payment` export for payment plugins.
+- Events `shipment.updated`, `return.requested`, `return.updated` and `refund.updated`.
+- AI-first catalog import over MCP: preview, confirmation, drafts for new products and undo,
+  also for bulk price and stock updates, plus a catalog health check and an Imports screen.
+- Themes can declare their own pages in `theme.json`; the core adds metadata and sitemap entries.
+- Bundled storefront: mega menu, story, FAQ, returns, delivery and contact pages, favorites,
+  recently viewed products and a 404 page.
+- Rate limits for sign-in, registration, password change and coupon attempts.
+- CI for pull requests, contributor agreement and security policy.
+
+### Changed
+
+- Routes are declared in `core/src/routes/`.
+- Licensed under AGPL-3.0; storefront and examples under MIT.
+
+### Fixed
+
+- Shipping and discount amounts are calculated by the server.
+- A cart can no longer be created in a currency other than the store's.
+- The production command that creates the first admin in the Deploy Guide.

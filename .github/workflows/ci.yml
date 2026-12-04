@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Frontends, backend and migrations
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: oxidstore
+          POSTGRES_PASSWORD: oxidstore_ci
+          POSTGRES_DB: oxidstore_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U oxidstore -d oxidstore_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      LOCO_ENV: development
+      DATABASE_URL: postgres://oxidstore:oxidstore_ci@localhost:5432/oxidstore_ci
+      LOG_TO_FILE: "false"
+      STORAGE_PATH: /tmp/oxidstore-storage
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            admin/package-lock.json
+            storefront/package-lock.json
+
+      # The core embeds both builds, so they come before the Rust build.
+      - name: Build the Admin
+        run: npm ci && npm run build
+        working-directory: admin
+
+      - name: Build the storefront
+        run: npm ci && npm run build
+        working-directory: storefront
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+
+      - name: Backend tests
+        run: cargo test --locked
+        working-directory: core
+
+      - name: Migrations up, down and up again
+        working-directory: core
+        run: |
+          cargo run --locked --bin oxidstore-cli -- db migrate
+          cargo run --locked --bin oxidstore-cli -- db down 999
+          cargo run --locked --bin oxidstore-cli -- db migrate
+
+      - name: Server starts and answers
+        working-directory: core
+        run: |
+          cargo run --locked --bin oxidstore-cli -- start > server.log 2>&1 &
+          for _ in $(seq 1 60); do
+            curl -fsS http://localhost:5150/_health && exit 0
+            sleep 2
+          done
+          cat server.log
+          exit 1
+
+  docs-and-compose:
+    name: Docs and compose files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+
+      - name: Build the docs site
+        run: npm ci && npm run build
+        working-directory: docs
+
+      - name: Validate the compose files
+        env:
+          POSTGRES_PASSWORD: ci
+          JWT_SECRET: ci
+          ENCRYPTION_KEY: ci
+        run: |
+          docker compose -f docker-compose.yml config --quiet
+          docker compose -f docker-compose.dev.yml config --quiet

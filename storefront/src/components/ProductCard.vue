@@ -15,6 +15,7 @@ import {
   type ProductDetail,
 } from '../lib/api'
 import { notify, openCartDrawer } from '../lib/ui'
+import FavoriteButton from './FavoriteButton.vue'
 
 const props = defineProps<{
   product: ProductDetail
@@ -117,6 +118,8 @@ async function handleQuickAction(e: Event) {
           -{{ salePct }}%
         </span>
       </div>
+
+      <FavoriteButton :slug="product.slug" :title="product.title" class="absolute top-3 right-3" />
 
       <!-- Quick action bar -->
       <div

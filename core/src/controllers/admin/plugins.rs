@@ -7,10 +7,10 @@ use crate::{
         manager::{self, TogglePluginInput},
         versions,
     },
-    services::auth::AuthAdmin,
+    services::auth::{AuthAdmin, AuthAdminOnly},
 };
 
-async fn list(_admin: AuthAdmin, State(ctx): State<AppContext>) -> Result<Response> {
+pub(crate) async fn list(_admin: AuthAdmin, State(ctx): State<AppContext>) -> Result<Response> {
     let plugins = manager::list_plugins(&ctx).await?;
     format::json(plugins)
 }
@@ -35,8 +35,8 @@ async fn package_from_multipart(mut multipart: Multipart) -> Result<Vec<u8>> {
     ))
 }
 
-async fn inspect(
-    _admin: AuthAdmin,
+pub(crate) async fn inspect(
+    _admin: AuthAdminOnly,
     State(ctx): State<AppContext>,
     multipart: Multipart,
 ) -> Result<Response> {
@@ -44,8 +44,8 @@ async fn inspect(
     format::json(manager::inspect_plugin_package(&ctx, bytes).await?)
 }
 
-async fn upload(
-    admin: AuthAdmin,
+pub(crate) async fn upload(
+    admin: AuthAdminOnly,
     State(ctx): State<AppContext>,
     multipart: Multipart,
 ) -> Result<Response> {
@@ -53,7 +53,7 @@ async fn upload(
     format::json(manager::install_plugin_package(&ctx, bytes, &admin.audit_actor()).await?)
 }
 
-async fn detail(
+pub(crate) async fn detail(
     _admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(slug): Path<String>,
@@ -61,8 +61,8 @@ async fn detail(
     format::json(manager::get_plugin_detail(&ctx, &slug).await?)
 }
 
-async fn test(
-    _admin: AuthAdmin,
+pub(crate) async fn test(
+    _admin: AuthAdminOnly,
     State(ctx): State<AppContext>,
     Path(slug): Path<String>,
     Json(input): Json<Value>,
@@ -70,7 +70,7 @@ async fn test(
     format::json(manager::test_plugin(&ctx, &slug, input).await?)
 }
 
-async fn list_versions(
+pub(crate) async fn list_versions(
     _admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(slug): Path<String>,
@@ -78,16 +78,16 @@ async fn list_versions(
     format::json(versions::list(&ctx, &slug).await?)
 }
 
-async fn activate_version(
-    admin: AuthAdmin,
+pub(crate) async fn activate_version(
+    admin: AuthAdminOnly,
     State(ctx): State<AppContext>,
     Path((slug, version)): Path<(String, String)>,
 ) -> Result<Response> {
     format::json(versions::activate(&ctx, &slug, &version, &admin.audit_actor()).await?)
 }
 
-async fn toggle(
-    admin: AuthAdmin,
+pub(crate) async fn toggle(
+    admin: AuthAdminOnly,
     State(ctx): State<AppContext>,
     Path(slug): Path<String>,
     Json(input): Json<TogglePluginInput>,
@@ -97,8 +97,8 @@ async fn toggle(
     format::json(updated)
 }
 
-async fn update_config(
-    admin: AuthAdmin,
+pub(crate) async fn update_config(
+    admin: AuthAdminOnly,
     State(ctx): State<AppContext>,
     Path(slug): Path<String>,
     Json(config): Json<Value>,
@@ -108,26 +108,11 @@ async fn update_config(
     format::json(updated)
 }
 
-async fn remove(
-    admin: AuthAdmin,
+pub(crate) async fn remove(
+    admin: AuthAdminOnly,
     State(ctx): State<AppContext>,
     Path(slug): Path<String>,
 ) -> Result<Response> {
     manager::delete_plugin(&ctx, &slug, &admin.audit_actor()).await?;
     format::empty()
-}
-
-pub fn routes() -> Routes {
-    Routes::new()
-        .prefix("/api/v1/admin/plugins")
-        .add("/", get(list))
-        .add("/inspect", post(inspect))
-        .add("/upload", post(upload))
-        .add("/{slug}/toggle", patch(toggle))
-        .add("/{slug}/config", put(update_config))
-        .add("/{slug}", get(detail))
-        .add("/{slug}", delete(remove))
-        .add("/{slug}/test", post(test))
-        .add("/{slug}/versions", get(list_versions))
-        .add("/{slug}/versions/{version}/activate", post(activate_version))
 }

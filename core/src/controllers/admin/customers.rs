@@ -7,7 +7,7 @@ use crate::services::{
     customers::{self, ListCustomersFilter, ToggleCustomerInput, UpdateCustomerInput},
 };
 
-async fn list(
+pub(crate) async fn list(
     _admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Query(filter): Query<ListCustomersFilter>,
@@ -16,7 +16,7 @@ async fn list(
     format::json(res)
 }
 
-async fn get_one(
+pub(crate) async fn get_one(
     _admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -25,7 +25,7 @@ async fn get_one(
     format::json(res)
 }
 
-async fn update(
+pub(crate) async fn update(
     admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -35,7 +35,7 @@ async fn update(
     format::json(res)
 }
 
-async fn toggle(
+pub(crate) async fn toggle(
     admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -43,13 +43,4 @@ async fn toggle(
 ) -> Result<Response> {
     let res = customers::toggle_customer(&ctx, id, input.is_active, &admin.audit_actor()).await?;
     format::json(res)
-}
-
-pub fn routes() -> Routes {
-    Routes::new()
-        .prefix("/api/v1/admin/customers")
-        .add("/", get(list))
-        .add("/{id}", get(get_one))
-        .add("/{id}", patch(update))
-        .add("/{id}/toggle", patch(toggle))
 }

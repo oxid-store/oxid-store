@@ -8,14 +8,14 @@ use axum::{
 use loco_rs::prelude::*;
 use rust_embed::RustEmbed;
 
+use crate::services::{seo, themes};
+
 #[derive(RustEmbed)]
 #[folder = "../storefront/dist"]
 struct StorefrontAssets;
 
 pub fn storefront_dir() -> PathBuf {
-    PathBuf::from(
-        std::env::var("STOREFRONT_PATH").unwrap_or_else(|_| "/data/storefront".to_string()),
-    )
+    crate::services::storage::themes_dir()
 }
 
 fn sanitize_relative(path: &str) -> Option<PathBuf> {
@@ -66,7 +66,89 @@ fn serve_disk_file(file_path: &std::path::Path, target_label: &str) -> Option<Re
     Some(build_static_response(bytes, mime.as_ref().to_string(), cache, is_html))
 }
 
-fn serve_asset(path: &str) -> Response {
+/// The HTML shell of the active theme, used for every page of the storefront.
+fn theme_index() -> Option<Vec<u8>> {
+    let custom = storefront_dir().join("index.html");
+    if custom.is_file() {
+        return std::fs::read(custom).ok();
+    }
+    StorefrontAssets::get("index.html").map(|f| f.data.into_owned())
+}
+
+/// Pages the active theme declares in its `theme.json`.
+fn theme_pages() -> Vec<themes::ThemePage> {
+    let custom = storefront_dir();
+    let raw = if custom.join("index.html").is_file() {
+        std::fs::read(custom.join(themes::THEME_FILE)).ok()
+    } else {
+        StorefrontAssets::get(themes::THEME_FILE).map(|f| f.data.into_owned())
+    };
+    raw.map(|raw| themes::parse_pages(&raw)).unwrap_or_default()
+}
+
+/// A static file of the active theme. `None` means the path is a page.
+fn serve_file(target: &str) -> Option<Response> {
+    // 1. Custom Storefront override on disk (storage/themes/index.html)
+    let custom_root = storefront_dir();
+    if custom_root.join("index.html").is_file() {
+        let candidate = custom_root.join(sanitize_relative(target)?);
+        return candidate
+            .is_file()
+            .then(|| serve_disk_file(&candidate, target))
+            .flatten();
+    }
+
+    // 2. Fallback to built-in rust-embed Storefront
+    let file = StorefrontAssets::get(target)?;
+    let mime = mime_guess::from_path(target).first_or_octet_stream();
+    let cache = if is_immutable_asset(target) {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-cache"
+    };
+    let is_html = mime.type_() == "text" && mime.subtype() == "html";
+    Some(build_static_response(
+        file.data.into_owned(),
+        mime.as_ref().to_string(),
+        cache,
+        is_html,
+    ))
+}
+
+async fn serve_page(ctx: &AppContext, path: &str) -> Response {
+    let Some(bytes) = theme_index() else {
+        return (
+            StatusCode::NOT_FOUND,
+            "Storefront SPA not built. Run `npm run build` inside storefront/.",
+        )
+            .into_response();
+    };
+    let mut status = StatusCode::OK;
+    let html = match (std::str::from_utf8(&bytes), seo::page(ctx, path, &theme_pages()).await) {
+        (Ok(html), Ok(meta)) => {
+            if meta.not_found {
+                status = StatusCode::NOT_FOUND;
+            }
+            seo::inject(html, &meta).into_bytes()
+        }
+        // The store must open even when its metadata cannot be built.
+        (_, Err(err)) => {
+            tracing::warn!(error = %err, "storefront page served without metadata");
+            bytes
+        }
+        (Err(_), Ok(_)) => bytes,
+    };
+    let mut response = build_static_response(
+        html,
+        "text/html; charset=utf-8".to_string(),
+        "no-cache",
+        true,
+    );
+    *response.status_mut() = status;
+    response
+}
+
+async fn serve_asset(ctx: &AppContext, path: &str) -> Response {
     let trimmed = path.trim_start_matches('/');
 
     // Never shadow API, Admin, Media, or health routes
@@ -80,67 +162,50 @@ fn serve_asset(path: &str) -> Response {
         return (StatusCode::NOT_FOUND, "Not Found").into_response();
     }
 
-    let target = if trimmed.is_empty() {
-        "index.html"
-    } else {
-        trimmed
-    };
-
-    // 1. Custom Storefront override on disk (STOREFRONT_PATH/index.html)
-    let custom_root = storefront_dir();
-    let custom_index = custom_root.join("index.html");
-    if custom_index.is_file() {
-        if let Some(rel) = sanitize_relative(target) {
-            let candidate = custom_root.join(&rel);
-            if candidate.is_file() {
-                if let Some(resp) = serve_disk_file(&candidate, target) {
-                    return resp;
-                }
-            }
-        }
-        if let Some(resp) = serve_disk_file(&custom_index, "index.html") {
-            return resp;
+    if !trimmed.is_empty() && trimmed != "index.html" {
+        if let Some(response) = serve_file(trimmed) {
+            return response;
         }
     }
+    serve_page(ctx, trimmed).await
+}
 
-    // 2. Fallback to built-in rust-embed Storefront
-    if let Some(file) = StorefrontAssets::get(target) {
-        let mime = mime_guess::from_path(target).first_or_octet_stream();
-        let cache = if is_immutable_asset(target) {
-            "public, max-age=31536000, immutable"
-        } else {
-            "no-cache"
-        };
-        let is_html = mime.type_() == "text" && mime.subtype() == "html";
-        return build_static_response(file.data.into_owned(), mime.as_ref().to_string(), cache, is_html);
-    }
+pub(crate) async fn store_index(State(ctx): State<AppContext>) -> Response {
+    serve_asset(&ctx, "").await
+}
 
-    if let Some(index) = StorefrontAssets::get("index.html") {
-        return build_static_response(
-            index.data.into_owned(),
-            "text/html; charset=utf-8".to_string(),
-            "no-cache",
-            true,
-        );
-    }
+pub(crate) async fn store_wildcard(
+    State(ctx): State<AppContext>,
+    Path(path): Path<String>,
+) -> Response {
+    serve_asset(&ctx, &path).await
+}
 
-    (
-        StatusCode::NOT_FOUND,
-        "Storefront SPA not built. Run `npm run build` inside storefront/.",
+fn document(content_type: &str, body: String) -> Response {
+    build_static_response(
+        body.into_bytes(),
+        content_type.to_string(),
+        "public, max-age=3600",
+        false,
     )
-        .into_response()
 }
 
-async fn store_index() -> Response {
-    serve_asset("index.html")
+pub(crate) async fn robots(State(ctx): State<AppContext>) -> Result<Response> {
+    Ok(document("text/plain; charset=utf-8", seo::robots(&ctx).await?))
 }
 
-async fn store_wildcard(Path(path): Path<String>) -> Response {
-    serve_asset(&path)
+pub(crate) async fn sitemap(State(ctx): State<AppContext>) -> Result<Response> {
+    Ok(document("application/xml; charset=utf-8", seo::sitemap(&ctx, &theme_pages()).await?))
 }
 
-pub fn routes() -> Routes {
-    Routes::new()
-        .add("/", get(store_index))
-        .add("/{*path}", get(store_wildcard))
+pub(crate) async fn llms(State(ctx): State<AppContext>) -> Result<Response> {
+    let body = seo::llms(&ctx).await?.ok_or_else(|| Error::NotFound)?;
+    Ok(document("text/plain; charset=utf-8", body))
+}
+
+pub(crate) async fn product_feed(State(ctx): State<AppContext>) -> Result<Response> {
+    Ok(document(
+        "application/rss+xml; charset=utf-8",
+        seo::product_feed(&ctx).await?,
+    ))
 }

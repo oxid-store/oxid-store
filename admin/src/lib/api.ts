@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { t } from './i18n'
 
 const TOKEN_KEY = 'oxidstore_admin_token'
@@ -17,6 +17,58 @@ export interface AuthResponse {
   token_type: string
   expires_in: number
   user: PublicUser
+}
+
+export type LoginResponse =
+  | AuthResponse
+  | {
+      verification_required: true
+      challenge_id: string
+      expires_in: number
+      email_sent: boolean
+      code_in_log: boolean
+    }
+
+export interface SecurityStatus {
+  code_mode: 'auto' | 'on' | 'off'
+  code_required: boolean
+  email_configured: boolean
+  code_in_log: boolean
+  production: boolean
+}
+
+export interface TrustedDevice {
+  id: string
+  label: string
+  ip: string | null
+  created_at: string
+  last_used_at: string
+  expires_at: string
+}
+
+export interface EmailSettings {
+  enabled: boolean
+  smtp_host: string | null
+  smtp_port: number
+  smtp_security: string
+  smtp_username: string | null
+  has_password: boolean
+  from_email: string | null
+  from_name: string | null
+  order_emails: boolean
+  plugin: string | null
+  ready: boolean
+}
+
+// One remembered-device token per admin e-mail on this browser.
+const deviceKey = (email: string) => `oxidstore_admin_device:${email.trim().toLowerCase()}`
+
+export function getDeviceToken(email: string): string | null {
+  return localStorage.getItem(deviceKey(email))
+}
+
+export function setDeviceToken(email: string, token: string) {
+  localStorage.setItem(deviceKey(email), token)
 }
 
 export interface DashboardStats {
@@ -200,7 +252,14 @@ export interface PluginManifest {
   description?: string
   category: string
   min_oxidstore_version?: string
-  type: 'payment' | 'shipping' | 'storage' | 'address' | 'event_hook'
+  type: 'payment' | 'shipping' | 'storage' | 'address' | 'email' | 'integration' | 'event_hook'
+  integration?: {
+    events: string[]
+    webhooks: boolean
+    schedule_minutes?: number
+    actions: string[]
+    order_details: boolean
+  }
   agents_md?: string
   permissions: string[]
   config_schema: PluginConfigField[]
@@ -369,6 +428,9 @@ export interface StoreSettings {
   weight_unit: string
   dimension_unit: string
   shipping_origin_zip: string | null
+  allow_ai_crawlers: boolean
+  show_cookie_notice: boolean
+  tracking_scripts: TrackingScript[]
   updated_at: string
 }
 
@@ -420,12 +482,25 @@ export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY)
 }
 
+// Who is signed in; `operator` doesn't see what only the owner can change.
+export const currentUser = ref<PublicUser | null>(null)
+export const isOwner = computed(() => currentUser.value?.role === 'admin')
+
+export async function loadCurrentUser() {
+  if (!currentUser.value && getToken()) {
+    currentUser.value = await apiRequest<PublicUser>('/api/v1/admin/auth/me').catch(() => null)
+  }
+  return currentUser.value
+}
+
 export function setToken(token: string) {
+  currentUser.value = null
   localStorage.setItem(TOKEN_KEY, token)
   void loadStoreFormat()
 }
 
 export function clearToken() {
+  currentUser.value = null
   localStorage.removeItem(TOKEN_KEY)
 }
 
@@ -521,3 +596,90 @@ export async function apiRequest<T>(
 }
 
 if (getToken()) void loadStoreFormat()
+
+export interface TrackingScript {
+  category: 'analytics' | 'marketing'
+  src: string
+  attributes: Record<string, string>
+}
+
+export interface LegalPage {
+  slug: 'privacy' | 'terms'
+  title: string
+  content: string
+  updated_at: string | null
+}
+
+export interface Shipment {
+  id: string
+  order_id: string
+  carrier: string
+  tracking_code: string | null
+  tracking_url: string | null
+  status: 'preparing' | 'shipped' | 'delivered' | 'failed'
+}
+
+export interface ReturnRequest {
+  id: string
+  order_id: string
+  order_number: string
+  status: 'requested' | 'approved' | 'rejected' | 'received' | 'canceled'
+  reason: string
+  store_note: string | null
+  return_code: string | null
+  return_url: string | null
+  restocked: boolean
+  created_at: string
+  items: { order_item_id: string; title: string; sku: string; quantity: number }[]
+}
+
+export interface Refund {
+  id: string
+  order_id: string
+  amount_cents: number
+  method: 'manual' | 'gateway'
+  status: 'pending' | 'completed' | 'failed'
+  note: string | null
+  created_at: string
+}
+
+export interface AfterSales {
+  shipments: Shipment[]
+  returns: ReturnRequest[]
+  refunds: Refund[]
+  refunded_cents: number
+}
+
+export interface PluginJob {
+  id: string
+  event_type: string
+  status: 'pending' | 'done' | 'failed'
+  attempts: number
+  last_error: string | null
+  created_at: string
+}
+
+export interface CatalogImport {
+  import_id: string
+  source: string
+  status: 'preview' | 'applying' | 'applied' | 'reverting' | 'reverted'
+  created_by: string
+  created_at: string
+  confirmation_code?: string
+  summary?: Record<string, number>
+  matching_rows?: number
+  rows?: {
+    row: number
+    sku: string
+    product: string
+    action: string
+    changes?: Record<string, [unknown, unknown]>
+    values?: Record<string, unknown>
+    errors?: string[]
+    warnings?: string[]
+  }[]
+  result?: Record<string, number> & {
+    failed?: { row: number; sku: string; error: string }[]
+    kept?: { product_id: string; reason: string }[]
+  }
+}

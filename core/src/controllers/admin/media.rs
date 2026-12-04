@@ -7,7 +7,7 @@ use crate::services::{
     media::{self, ListMediaFilter},
 };
 
-async fn list(
+pub(crate) async fn list(
     _admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Query(filter): Query<ListMediaFilter>,
@@ -16,7 +16,7 @@ async fn list(
     format::json(result)
 }
 
-async fn upload(
+pub(crate) async fn upload(
     _admin: AuthAdmin,
     State(ctx): State<AppContext>,
     mut multipart: Multipart,
@@ -60,19 +60,11 @@ async fn upload(
     format::json(asset)
 }
 
-async fn remove(
+pub(crate) async fn remove(
     _admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
 ) -> Result<Response> {
     media::delete_media(&ctx, id).await?;
     format::empty()
-}
-
-pub fn routes() -> Routes {
-    Routes::new()
-        .prefix("/api/v1/admin/media")
-        .add("/", get(list))
-        .add("/upload", post(upload))
-        .add("/{id}", delete(remove))
 }

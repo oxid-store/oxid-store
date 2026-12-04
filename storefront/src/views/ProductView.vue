@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import FavoriteButton from '../components/FavoriteButton.vue'
 import ProductCard from '../components/ProductCard.vue'
+import ProductShelf from '../components/ProductShelf.vue'
 import {
   addToCart,
   discountPercent,
@@ -13,6 +15,7 @@ import {
   swatchColor,
   type ProductDetail,
 } from '../lib/api'
+import { recent, rememberViewed } from '../lib/saved'
 import { notify, openCartDrawer } from '../lib/ui'
 
 const route = useRoute()
@@ -51,6 +54,8 @@ const galleryImages = computed(() => {
   return list
 })
 
+const viewedBefore = computed(() => recent.value.filter((slug) => slug !== product.value?.slug).slice(0, 3))
+
 const salePct = computed(() => discountPercent(selectedVariant.value))
 
 function selectVariant(variantId: string) {
@@ -73,6 +78,7 @@ async function loadProduct(slug: string) {
   try {
     const p = await getProduct(slug)
     product.value = p
+    rememberViewed(p.slug)
     const firstInStock = p.variants.find((v) => v.available_stock > 0) ?? p.variants[0]
     selectedVariantId.value = firstInStock?.id ?? ''
     selectedImageUrl.value = resolveMediaUrl(firstInStock?.image_url || p.images[0]?.url || '')
@@ -239,9 +245,12 @@ async function handleAddToCart() {
               {{ product.collections[0].name }}
             </router-link>
           </div>
-          <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900 leading-tight">
-            {{ product.title }}
-          </h1>
+          <div class="flex items-start justify-between gap-3">
+            <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900 leading-tight">
+              {{ product.title }}
+            </h1>
+            <FavoriteButton :slug="product.slug" :title="product.title" />
+          </div>
           <p v-if="product.description" class="text-stone-600 text-sm leading-relaxed pt-1">
             {{ product.description }}
           </p>
@@ -386,6 +395,11 @@ async function handleAddToCart() {
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
         <ProductCard v-for="item in related" :key="item.id" :product="item" />
       </div>
+    </section>
+
+    <section v-if="product && viewedBefore.length" class="space-y-6 pt-6 border-t border-stone-200">
+      <h2 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">Vistos recentemente</h2>
+      <ProductShelf :slugs="viewedBefore" />
     </section>
   </div>
 </template>

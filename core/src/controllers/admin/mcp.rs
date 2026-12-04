@@ -1,5 +1,5 @@
 use axum::{
-    extract::{DefaultBodyLimit, Multipart, Path},
+    extract::{Multipart, Path},
     http::{header::AUTHORIZATION, HeaderMap, StatusCode},
     response::IntoResponse,
 };
@@ -13,7 +13,8 @@ use crate::{
     services::{
         api_tokens::{self, CreateApiTokenInput},
         audit::{self, AuditActor},
-        auth::AuthAdmin,
+        auth::AuthAdminOnly,
+        catalog_health, catalog_import,
         catalog::{
             self, CreateProductInput, CreateVariantInput, ListProductsFilter, UpdateProductInput,
             UpdateVariantInput,
@@ -33,8 +34,8 @@ use crate::{
     },
 };
 
-#[derive(Deserialize)]
-struct JsonRpcRequest {
+#[derive(Deserialize, schemars::JsonSchema)]
+pub(crate) struct JsonRpcRequest {
     #[allow(dead_code)]
     jsonrpc: Option<String>,
     id: Option<Value>,
@@ -99,6 +100,54 @@ fn all_tools() -> Vec<(String, Value)> {
             "get_dashboard_stats",
             "orders",
             "Returns current store metrics: paid revenue in integer cents, total orders, active products, and low-stock SKUs.",
+            json!({ "type": "object", "properties": {} }),
+        ),
+        tool_def(
+            "get_import_schema",
+            "catalog",
+            "Call first when the owner wants to import or bulk-update products from a spreadsheet or any file you can read. Returns the accepted row fields, limits and rules.",
+            json!({ "type": "object", "properties": {} }),
+        ),
+        tool_def(
+            "create_catalog_import",
+            "catalog",
+            "Sends rows mapped from the owner's file and returns a PREVIEW: what would be created, updated or refused. Nothing changes in the store. Also use it for bulk price or stock updates (sku plus the fields to change).",
+            json!({ "type": "object", "required": ["source", "rows"], "properties": { "source": { "type": "string", "description": "File name or origin" }, "rows": { "type": "array", "maxItems": 200, "items": { "type": "object", "required": ["sku"] }, "description": "Rows already mapped to the names from get_import_schema" } } }),
+        ),
+        tool_def(
+            "add_catalog_import_rows",
+            "catalog",
+            "Adds more rows to an open import (large files go in several calls) and returns the new preview.",
+            json!({ "type": "object", "required": ["import_id", "rows"], "properties": { "import_id": { "type": "string", "format": "uuid" }, "rows": { "type": "array", "maxItems": 200, "items": { "type": "object", "required": ["sku"] }, "description": "Rows already mapped to the names from get_import_schema" } } }),
+        ),
+        tool_def(
+            "get_catalog_import",
+            "catalog",
+            "Preview (with its confirmation_code) or result of an import. Page through rows with filter and page.",
+            json!({ "type": "object", "required": ["import_id"], "properties": { "import_id": { "type": "string", "format": "uuid" }, "filter": { "type": "string", "enum": ["errors", "warnings", "create", "update", "all"] }, "page": { "type": "integer", "default": 1 } } }),
+        ),
+        tool_def(
+            "apply_catalog_import",
+            "catalog",
+            "Applies a previewed import. Only call after you showed the preview to the owner and they confirmed. Needs the confirmation_code of that preview. New products are created as drafts. If status is still \"applying\", check again with get_catalog_import.",
+            json!({ "type": "object", "required": ["import_id", "confirmation_code"], "properties": { "import_id": { "type": "string", "format": "uuid" }, "confirmation_code": { "type": "string" } } }),
+        ),
+        tool_def(
+            "revert_catalog_import",
+            "catalog",
+            "Undoes an applied import. Values changed later, sold items and published products are kept and listed. Ask the owner first.",
+            json!({ "type": "object", "required": ["import_id"], "properties": { "import_id": { "type": "string", "format": "uuid" } } }),
+        ),
+        tool_def(
+            "list_catalog_imports",
+            "catalog",
+            "Recent imports and their status.",
+            json!({ "type": "object", "properties": {} }),
+        ),
+        tool_def(
+            "check_catalog_health",
+            "catalog",
+            "Finds what is missing or looks wrong in the catalog: images, descriptions, GTIN, NCM, weight, odd prices, products without stock and drafts waiting for review.",
             json!({ "type": "object", "properties": {} }),
         ),
         tool_def(
@@ -550,7 +599,9 @@ fn all_tools() -> Vec<(String, Value)> {
                     "timezone": { "type": "string", "description": "IANA timezone (e.g. UTC, America/Sao_Paulo)" },
                     "weight_unit": { "type": "string", "enum": ["g", "kg", "lb", "oz"] },
                     "dimension_unit": { "type": "string", "enum": ["cm", "mm", "in"] },
-                    "shipping_origin_zip": { "type": "string", "description": "Store dispatch postal code used by shipping plugins" }
+                    "shipping_origin_zip": { "type": "string", "description": "Store dispatch postal code used by shipping plugins" },
+                    "allow_ai_crawlers": { "type": "boolean", "description": "Allow AI crawlers in robots.txt and publish llms.txt" },
+                    "show_cookie_notice": { "type": "boolean", "description": "Show the cookie notice in the storefront" }
                 }
             }),
         ),
@@ -583,7 +634,12 @@ fn all_tools() -> Vec<(String, Value)> {
                                 "product.created",
                                 "product.updated",
                                 "product.deleted",
-                                "customer.created"
+                                "customer.created",
+                                "customer.deleted",
+                                "shipment.updated",
+                                "return.requested",
+                                "return.updated",
+                                "refund.updated"
                             ]
                         }
                     },
@@ -617,6 +673,14 @@ fn required_scope_for_tool(name: &str) -> Option<&'static str> {
         | "reply_order_message"
         | "resolve_conversation" => Some("orders"),
         "list_products"
+        | "get_import_schema"
+        | "create_catalog_import"
+        | "add_catalog_import_rows"
+        | "get_catalog_import"
+        | "apply_catalog_import"
+        | "revert_catalog_import"
+        | "list_catalog_imports"
+        | "check_catalog_health"
         | "get_product"
         | "create_product"
         | "update_product"
@@ -658,6 +722,18 @@ async fn read_doc_file(filename: &str, fallback: &str) -> String {
 fn uuid_arg(args: &Value, key: &str) -> Result<Uuid> {
     serde_json::from_value(args[key].clone())
         .map_err(|_| Error::BadRequest(format!("valid UUID '{key}' is required")))
+}
+
+fn import_id(args: &Value) -> Result<Uuid> {
+    serde_json::from_value(args["import_id"].clone())
+        .map_err(|_| Error::BadRequest("valid UUID 'import_id' is required".to_string()))
+}
+
+fn import_rows(args: &Value) -> Result<Vec<Value>> {
+    args["rows"]
+        .as_array()
+        .cloned()
+        .ok_or_else(|| Error::BadRequest("'rows' must be a list".to_string()))
 }
 
 async fn execute_tool(
@@ -718,6 +794,25 @@ async fn execute_tool(
                 catalog::update_variant(ctx, product_id, variant_id, input, actor).await?,
             )?)
         }
+        "get_import_schema" => Ok(catalog_import::schema()),
+        "create_catalog_import" => {
+            let source = args["source"].as_str().unwrap_or_default().to_string();
+            catalog_import::create(ctx, &source, import_rows(&args)?, actor).await
+        }
+        "add_catalog_import_rows" => {
+            catalog_import::append(ctx, import_id(&args)?, import_rows(&args)?).await
+        }
+        "get_catalog_import" => {
+            let page = args["page"].as_u64().unwrap_or(1) as usize;
+            catalog_import::view(ctx, import_id(&args)?, args["filter"].as_str(), page).await
+        }
+        "apply_catalog_import" => {
+            let code = args["confirmation_code"].as_str().unwrap_or_default();
+            catalog_import::apply(ctx, import_id(&args)?, code, actor).await
+        }
+        "revert_catalog_import" => catalog_import::revert(ctx, import_id(&args)?, actor).await,
+        "list_catalog_imports" => Ok(json!(catalog_import::list(ctx).await?)),
+        "check_catalog_health" => catalog_health::report(ctx).await,
         "list_manufacturers" => {
             let filter: ListManufacturersFilter = serde_json::from_value(args)
                 .map_err(|e| Error::BadRequest(format!("invalid args: {e}")))?;
@@ -908,9 +1003,9 @@ async fn execute_tool(
 }
 
 /// JSON-RPC body limit: a 5 MB image grows by a third as base64.
-const MCP_BODY_LIMIT: usize = 8 * 1024 * 1024;
+pub(crate) const MCP_BODY_LIMIT: usize = 8 * 1024 * 1024;
 /// Multipart body limit: the largest image plus the form fields.
-const MCP_UPLOAD_LIMIT: usize = media_import::MAX_IMAGE_BYTES + 64 * 1024;
+pub(crate) const MCP_UPLOAD_LIMIT: usize = media_import::MAX_IMAGE_BYTES + 64 * 1024;
 
 fn bearer_token(headers: &HeaderMap) -> Result<&str> {
     headers
@@ -923,7 +1018,7 @@ fn bearer_token(headers: &HeaderMap) -> Result<&str> {
 
 /// Upload de arquivo local por agentes de IA: `POST /api/v1/mcp/media` (multipart/form-data).
 /// O token é validado antes de o corpo ser lido.
-async fn mcp_upload_media(
+pub(crate) async fn mcp_upload_media(
     State(ctx): State<AppContext>,
     headers: HeaderMap,
     mut multipart: Multipart,
@@ -978,7 +1073,7 @@ async fn mcp_upload_media(
 }
 
 /// Endpoint MCP Streamable HTTP (JSON-RPC 2.0): `POST /api/v1/mcp`
-async fn mcp_endpoint(
+pub(crate) async fn mcp_endpoint(
     State(ctx): State<AppContext>,
     headers: HeaderMap,
     Json(req): Json<JsonRpcRequest>,
@@ -1152,13 +1247,13 @@ async fn mcp_endpoint(
 }
 
 // --- Admin Token Management Endpoints ---
-async fn list_tokens(_admin: AuthAdmin, State(ctx): State<AppContext>) -> Result<Response> {
+pub(crate) async fn list_tokens(_admin: AuthAdminOnly, State(ctx): State<AppContext>) -> Result<Response> {
     let tokens = api_tokens::list_tokens(&ctx).await?;
     format::json(tokens)
 }
 
-async fn create_token(
-    admin: AuthAdmin,
+pub(crate) async fn create_token(
+    admin: AuthAdminOnly,
     State(ctx): State<AppContext>,
     Json(input): Json<CreateApiTokenInput>,
 ) -> Result<Response> {
@@ -1180,8 +1275,8 @@ async fn create_token(
     format::json(created)
 }
 
-async fn revoke_token(
-    admin: AuthAdmin,
+pub(crate) async fn revoke_token(
+    admin: AuthAdminOnly,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
 ) -> Result<Response> {
@@ -1196,19 +1291,4 @@ async fn revoke_token(
     )
     .await?;
     format::empty()
-}
-
-pub fn routes() -> Routes {
-    Routes::new()
-        .add(
-            "/api/v1/mcp",
-            post(mcp_endpoint).layer(DefaultBodyLimit::max(MCP_BODY_LIMIT)),
-        )
-        .add(
-            "/api/v1/mcp/media",
-            post(mcp_upload_media).layer(DefaultBodyLimit::max(MCP_UPLOAD_LIMIT)),
-        )
-        .add("/api/v1/admin/ai/tokens", get(list_tokens))
-        .add("/api/v1/admin/ai/tokens", post(create_token))
-        .add("/api/v1/admin/ai/tokens/{id}", delete(revoke_token))
 }

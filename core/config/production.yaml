@@ -6,6 +6,17 @@ logger:
   pretty_backtrace: false
   level: info
   format: json
+  # Mesmas entradas do console, em arquivos diários em `storage/logs/`
+  file_appender:
+    enable: <%= get_env(name="LOG_TO_FILE", default="true") %>
+    non_blocking: true
+    level: info
+    format: json
+    rotation: daily
+    dir: '<%= get_env(name="STORAGE_PATH", default="/data/storage") %>/logs'
+    filename_prefix: oxidstore
+    filename_suffix: log
+    max_log_files: <%= get_env(name="LOG_MAX_FILES", default="14") %>
 
 server:
   binding: 0.0.0.0
@@ -15,8 +26,9 @@ server:
   middlewares:
     cors:
       enable: true
-      allow_origins:
-        - "*"
+      # Só a própria loja por padrão. Para um front-end em outro domínio:
+      # CORS_ALLOW_ORIGINS=https://loja.exemplo.com,https://outra.exemplo.com
+      allow_origins: [<% for origin in get_env(name="CORS_ALLOW_ORIGINS", default="") | split(pat=",") %>"<%= origin | trim %>",<% endfor %>]
       allow_headers:
         - Content-Type
         - Authorization
@@ -49,4 +61,3 @@ auth:
 
 settings:
   storage_path: <%= get_env(name="STORAGE_PATH", default="/data/storage") %>
-  plugins_path: <%= get_env(name="PLUGINS_PATH", default="/data/plugins") %>

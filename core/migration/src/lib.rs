@@ -25,6 +25,11 @@ mod m20250114_000022_audit_logs;
 mod m20250114_000023_shipping_origin;
 mod m20250115_000030_events_webhooks;
 mod m20250116_000040_catalog_standard_fields;
+mod m20250117_000050_email_security;
+mod m20250118_000060_seo;
+mod m20250119_000070_privacy;
+mod m20250120_000080_after_sales;
+mod m20250121_000090_catalog_imports;
 
 pub struct Migrator;
 
@@ -57,6 +62,11 @@ impl MigratorTrait for Migrator {
             Box::new(m20250114_000023_shipping_origin::Migration),
             Box::new(m20250115_000030_events_webhooks::Migration),
             Box::new(m20250116_000040_catalog_standard_fields::Migration),
+            Box::new(m20250117_000050_email_security::Migration),
+            Box::new(m20250118_000060_seo::Migration),
+            Box::new(m20250119_000070_privacy::Migration),
+            Box::new(m20250120_000080_after_sales::Migration),
+            Box::new(m20250121_000090_catalog_imports::Migration),
         ]
     }
 }

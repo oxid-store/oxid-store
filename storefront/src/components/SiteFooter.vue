@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { collections, storeSettings } from '../lib/api'
+import { preferencesOpen } from '../lib/privacy'
+import { loadThemePages, themePages } from '../lib/theme'
 
 const storeName = computed(() => storeSettings.value?.store_name || 'OxidStore')
 const year = new Date().getFullYear()
+onMounted(loadThemePages)
 </script>
 
 <template>
   <footer class="border-t border-stone-200 bg-white mt-20">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-10">
       <!-- Brand -->
       <div class="space-y-4 lg:col-span-2">
         <router-link to="/" class="inline-flex items-center gap-2.5">
@@ -58,6 +61,15 @@ const year = new Date().getFullYear()
         </ul>
       </div>
 
+      <div v-if="themePages.length" class="space-y-3">
+        <h3 class="text-xs font-mono uppercase tracking-wider text-stone-400">A loja</h3>
+        <ul class="space-y-2 text-sm text-stone-600">
+          <li v-for="page in themePages" :key="page.path">
+            <router-link :to="page.path" class="hover:text-stone-900 transition-colors">{{ page.title }}</router-link>
+          </li>
+        </ul>
+      </div>
+
       <!-- Coleções / Suporte -->
       <div class="space-y-3">
         <h3 class="text-xs font-mono uppercase tracking-wider text-stone-400">
@@ -86,6 +98,11 @@ const year = new Date().getFullYear()
     <div class="border-t border-stone-100 bg-stone-50/60">
       <div class="max-w-6xl mx-auto px-4 sm:px-6 py-5 flex flex-wrap items-center justify-between gap-4 text-xs text-stone-500">
         <span>© {{ year }} {{ storeName }}. Todos os direitos reservados.</span>
+        <nav aria-label="Informações legais" class="flex flex-wrap gap-4">
+          <router-link to="/privacy" class="hover:text-stone-900">Privacidade</router-link>
+          <router-link to="/terms" class="hover:text-stone-900">Termos de uso</router-link>
+          <button type="button" class="cursor-pointer hover:text-stone-900" @click="preferencesOpen = true">Preferências de cookies</button>
+        </nav>
         <span class="font-mono text-[11px] text-stone-400">Powered by OxidStore</span>
       </div>
     </div>

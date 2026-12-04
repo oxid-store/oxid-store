@@ -1,0 +1,209 @@
+//! In-memory request limits for authentication and coupon attempts. Counters are per process and
+//! reset on restart. Set `RATE_LIMIT_ENABLED=false` to turn them off.
+
+use std::{
+    collections::HashMap,
+    net::{IpAddr, SocketAddr},
+    sync::{Mutex, OnceLock},
+    time::{Duration, Instant},
+};
+
+use axum::{
+    extract::{ConnectInfo, Request},
+    http::{HeaderMap, StatusCode},
+    middleware::Next,
+    response::Response,
+};
+use loco_rs::{controller::ErrorDetail, prelude::IntoResponse, Error};
+
+#[derive(Clone, Copy)]
+pub struct Limit {
+    name: &'static str,
+    max: u32,
+    window: Duration,
+}
+
+/// Sign-in attempts from one address.
+pub const LOGIN: Limit = Limit::new("login", 10, 60);
+/// New accounts from one address.
+pub const REGISTER: Limit = Limit::new("register", 5, 60);
+/// Password changes from one address.
+pub const PASSWORD: Limit = Limit::new("password", 10, 60);
+/// Coupon codes tried from one address.
+pub const COUPON: Limit = Limit::new("coupon", 20, 60);
+/// Cookie choices recorded from one address.
+pub const CONSENT: Limit = Limit::new("consent", 30, 60);
+/// Wrong passwords for one e-mail, whatever the address.
+pub const FAILED_LOGIN: Limit = Limit::new("failed-login", 20, 15 * 60);
+
+/// Password reset requests and attempts from one address.
+pub const RESET: Limit = Limit::new("reset", 5, 60);
+/// Reset links sent to one e-mail.
+pub const RESET_EMAIL: Limit = Limit::new("reset-email", 3, 15 * 60);
+/// Sign-in codes issued to one admin.
+pub const LOGIN_CODE: Limit = Limit::new("login-code", 5, 15 * 60);
+
+/// Above this size, expired counters are dropped before adding a new one.
+const MAX_ENTRIES: usize = 10_000;
+
+impl Limit {
+    const fn new(name: &'static str, max: u32, seconds: u64) -> Self {
+        Self {
+            name,
+            max,
+            window: Duration::from_secs(seconds),
+        }
+    }
+}
+
+#[derive(Default)]
+struct Counters(HashMap<(&'static str, String), (Instant, u32, Duration)>);
+
+impl Counters {
+    fn count(&self, limit: Limit, key: &str, now: Instant) -> u32 {
+        match self.0.get(&(limit.name, key.to_string())) {
+            Some((start, count, _)) if now.duration_since(*start) < limit.window => *count,
+            _ => 0,
+        }
+    }
+
+    fn add(&mut self, limit: Limit, key: &str, now: Instant) {
+        if self.0.len() >= MAX_ENTRIES {
+            self.0
+                .retain(|_, (start, _, window)| now.duration_since(*start) < *window);
+        }
+        let entry = self
+            .0
+            .entry((limit.name, key.to_string()))
+            .or_insert((now, 0, limit.window));
+        if now.duration_since(entry.0) >= limit.window {
+            *entry = (now, 0, limit.window);
+        }
+        entry.1 = entry.1.saturating_add(1);
+    }
+}
+
+fn counters() -> std::sync::MutexGuard<'static, Counters> {
+    static COUNTERS: OnceLock<Mutex<Counters>> = OnceLock::new();
+    COUNTERS
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn enabled() -> bool {
+    !std::env::var("RATE_LIMIT_ENABLED").is_ok_and(|v| v.eq_ignore_ascii_case("false"))
+}
+
+pub fn too_many_requests() -> Error {
+    Error::CustomError(
+        StatusCode::TOO_MANY_REQUESTS,
+        ErrorDetail::new("too_many_requests", "too many attempts, try again later"),
+    )
+}
+
+/// True when `key` already used up `limit`.
+pub fn is_blocked(limit: Limit, key: &str) -> bool {
+    enabled() && counters().count(limit, key, Instant::now()) >= limit.max
+}
+
+pub fn record(limit: Limit, key: &str) {
+    counters().add(limit, key, Instant::now());
+}
+
+fn is_private(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(v4) => v4.is_private() || v4.is_loopback(),
+        IpAddr::V6(v6) => v6.is_loopback() || (v6.segments()[0] & 0xfe00) == 0xfc00,
+    }
+}
+
+/// Address of the client. `X-Forwarded-For` is read only when the connection comes from a private
+/// address (a reverse proxy), and only its last entry, the one that proxy added.
+fn client_key(peer: Option<IpAddr>, headers: &HeaderMap) -> String {
+    let Some(peer) = peer else {
+        return "unknown".to_string();
+    };
+    if is_private(peer) {
+        let forwarded = headers
+            .get_all("x-forwarded-for")
+            .iter()
+            .next_back()
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.rsplit(',').next())
+            .and_then(|value| value.trim().parse::<IpAddr>().ok());
+        if let Some(ip) = forwarded {
+            return ip.to_string();
+        }
+    }
+    peer.to_string()
+}
+
+async fn limited(limit: Limit, request: Request, next: Next) -> Response {
+    if enabled() {
+        let peer = request
+            .extensions()
+            .get::<ConnectInfo<SocketAddr>>()
+            .map(|info| info.0.ip());
+        let key = client_key(peer, request.headers());
+        if is_blocked(limit, &key) {
+            return too_many_requests().into_response();
+        }
+        record(limit, &key);
+    }
+    next.run(request).await
+}
+
+pub async fn login(request: Request, next: Next) -> Response {
+    limited(LOGIN, request, next).await
+}
+
+pub async fn register(request: Request, next: Next) -> Response {
+    limited(REGISTER, request, next).await
+}
+
+pub async fn password(request: Request, next: Next) -> Response {
+    limited(PASSWORD, request, next).await
+}
+
+pub async fn coupon(request: Request, next: Next) -> Response {
+    limited(COUPON, request, next).await
+}
+
+pub async fn reset(request: Request, next: Next) -> Response {
+    limited(RESET, request, next).await
+}
+
+pub async fn consent(request: Request, next: Next) -> Response {
+    limited(CONSENT, request, next).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blocks_after_the_limit_and_frees_after_the_window() {
+        let mut counters = Counters::default();
+        let limit = Limit::new("test", 2, 60);
+        let start = Instant::now();
+        counters.add(limit, "a", start);
+        counters.add(limit, "a", start);
+        assert_eq!(counters.count(limit, "a", start), 2);
+        assert_eq!(counters.count(limit, "b", start), 0);
+        assert_eq!(
+            counters.count(limit, "a", start + Duration::from_secs(61)),
+            0
+        );
+    }
+
+    #[test]
+    fn trusts_forwarded_address_only_from_a_private_proxy() {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-forwarded-for", "1.1.1.1, 9.9.9.9".parse().unwrap());
+        let proxy = "172.18.0.1".parse().ok();
+        let public = "8.8.8.8".parse().ok();
+        assert_eq!(client_key(proxy, &headers), "9.9.9.9");
+        assert_eq!(client_key(public, &headers), "8.8.8.8");
+    }
+}

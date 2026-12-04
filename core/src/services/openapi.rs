@@ -405,6 +405,17 @@ mod tests {
         walk(&document(), "#");
     }
 
+    /// Comentários `///` em tipos de entrada viram descrições públicas: em inglês.
+    #[test]
+    fn published_descriptions_are_in_english() {
+        let text = document().to_string().to_lowercase();
+        let found: Vec<_> = text
+            .match_indices(|c| "áàâãéêíóôõúç".contains(c))
+            .map(|(i, c)| &text[text[..i].rfind('"').unwrap_or(0)..i + c.len()])
+            .collect();
+        assert!(found.is_empty(), "{found:?}");
+    }
+
     #[test]
     fn every_reference_in_the_document_resolves() {
         fn walk(node: &Value, doc: &Value) {

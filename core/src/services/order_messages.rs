@@ -21,8 +21,8 @@ const MAX_AWAITING_PER_ORDER: u64 = 20;
 #[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct NewMessageInput {
     pub body: String,
-    /// Só para a loja: última mensagem vista antes de responder. As que chegaram
-    /// depois continuam pendentes. Sem o campo, a conversa inteira é dada por respondida.
+    /// Store side only: last message seen before replying. Later ones stay pending.
+    /// Without it, the whole conversation counts as answered.
     pub answers_up_to: Option<Uuid>,
 }
 
@@ -33,7 +33,7 @@ pub struct ResolveInput {
 
 #[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
 pub struct ListConversationsFilter {
-    /// `awaiting_reply` (padrão), `answered` ou `all`.
+    /// `awaiting_reply` (default), `answered` or `all`.
     pub status: Option<String>,
     pub page: Option<u64>,
     pub per_page: Option<u64>,

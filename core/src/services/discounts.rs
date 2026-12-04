@@ -25,7 +25,7 @@ pub struct CreateDiscountInput {
     pub is_active: Option<bool>,
 }
 
-/// Atualização completa (PUT): `max_uses`, `starts_at` e `ends_at` nulos limpam o campo.
+/// Full update (PUT): null `max_uses`, `starts_at` and `ends_at` clear the field.
 #[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct UpdateDiscountInput {
     pub code: String,

@@ -58,7 +58,7 @@ pub trait PaymentProvider: Send + Sync {
     ) -> Result<WebhookResult>;
 }
 
-/// Item simplificado para cálculo de frete.
+/// Simplified item for shipping quotes.
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ShippingItem {
     pub sku: String,

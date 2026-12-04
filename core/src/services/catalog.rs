@@ -394,7 +394,7 @@ pub struct UpdateVariantInput {
     pub height_cm: Option<i32>,
     pub image_url: Option<String>,
     pub attributes: Option<Value>,
-    /// Motivo opcional da alteração de estoque (padrão `manual_adjustment`).
+    /// Optional reason for the stock change (default `manual_adjustment`).
     pub stock_reason: Option<String>,
 }
 

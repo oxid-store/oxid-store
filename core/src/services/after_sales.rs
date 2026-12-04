@@ -56,7 +56,7 @@ pub struct UpdateReturnInput {
     pub store_note: Option<String>,
     pub return_code: Option<String>,
     pub return_url: Option<String>,
-    /// Devolve os itens ao estoque. Só vale com a devolução recebida, uma única vez.
+    /// Puts the items back in stock. Only for a received return, once.
     #[serde(default)]
     pub restock: bool,
 }
@@ -65,7 +65,7 @@ pub struct UpdateReturnInput {
 pub struct RefundInput {
     pub amount_cents: i64,
     pub return_id: Option<Uuid>,
-    /// `manual` (o lojista já devolveu o dinheiro) ou `gateway` (o plugin de pagamento estorna).
+    /// `manual` (the store already returned the money) or `gateway` (the payment plugin refunds).
     pub method: String,
     pub note: Option<String>,
 }

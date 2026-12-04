@@ -23,6 +23,10 @@ const DOMAIN_EVENTS = [
   'product.deleted',
   'customer.created',
   'customer.deleted',
+  'shipment.updated',
+  'return.requested',
+  'return.updated',
+  'refund.updated',
 ] as const
 
 const DELIVERY_STATUSES = ['delivered', 'retrying', 'pending', 'processing', 'failed'] as const

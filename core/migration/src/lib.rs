@@ -28,6 +28,7 @@ mod m20250116_000040_catalog_standard_fields;
 mod m20250117_000050_email_security;
 mod m20250118_000060_seo;
 mod m20250119_000070_privacy;
+mod m20250120_000080_after_sales;
 
 pub struct Migrator;
 
@@ -63,6 +64,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20250117_000050_email_security::Migration),
             Box::new(m20250118_000060_seo::Migration),
             Box::new(m20250119_000070_privacy::Migration),
+            Box::new(m20250120_000080_after_sales::Migration),
         ]
     }
 }

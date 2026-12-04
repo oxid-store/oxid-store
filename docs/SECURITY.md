@@ -60,6 +60,19 @@ Every third-party plugin executes inside an isolated **Extism WebAssembly sandbo
 
 ---
 
+### Integration Plugins
+
+- Declared events, actions and data access are shown at installation. Asking for more requires a
+  new review.
+- Plugins return actions from a closed list. The core validates each one, limits them to 50 per
+  call and records the plugin as the author in the audit log.
+- No action moves money or approves a return.
+- `order_details` shares customer e-mail and address with the plugin, which may send them to the
+  domains in `permissions`. Install only plugins you trust and name them in your privacy policy.
+- The inbound webhook address is public; the plugin must verify the sender.
+
+---
+
 ## 3. Authentication, Passwords & AI MCP Tokens
 
 - **Password Hashing:** User and Admin passwords are hashed with **Argon2id**.

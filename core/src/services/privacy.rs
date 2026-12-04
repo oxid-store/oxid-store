@@ -14,13 +14,14 @@ use uuid::Uuid;
 use crate::{
     models::{
         audit_logs, cart_items, carts, consent_records, customer_addresses, domain_events,
-        email_outbox, legal_pages, order_items, order_messages, orders, password_resets,
+        email_outbox, legal_pages, order_items, order_messages, orders, password_resets, plugin_jobs, return_requests,
         trusted_devices,
         users::{self, PublicUser},
         webhook_deliveries,
     },
     services::{
         admin_login::random_token,
+        after_sales,
         audit::{self, AuditActor},
         events::{self, DomainEventInput},
     },
@@ -212,6 +213,7 @@ pub async fn export(ctx: &AppContext, user: &users::Model) -> Result<Value> {
             .order_by_asc(order_messages::Column::CreatedAt)
             .all(&ctx.db)
             .await?;
+        let after = after_sales::overview(ctx, order.id).await?.for_customer();
         let mut items = serde_json::to_value(items)?;
         // Dados internos da loja não são dados do cliente.
         events::sanitize_payload(&mut items);
@@ -227,6 +229,9 @@ pub async fn export(ctx: &AppContext, user: &users::Model) -> Result<Value> {
             "total_cents": order.total_cents,
             "shipping_address": order.shipping_address,
             "items": items,
+            "shipments": after.shipments,
+            "returns": after.returns,
+            "refunds": after.refunds,
             "messages": messages
                 .iter()
                 .map(|m| json!({ "from_store": m.from_staff, "body": m.body, "created_at": m.created_at }))
@@ -313,6 +318,17 @@ pub async fn anonymize(ctx: &AppContext, customer_id: Uuid, actor: &AuditActor) 
         ));
     }
 
+    let waiting = return_requests::Entity::find()
+        .filter(return_requests::Column::OrderId.is_in(rows.iter().map(|o| o.id)))
+        .filter(return_requests::Column::Status.is_in(after_sales::OPEN_RETURNS))
+        .all(&txn)
+        .await?;
+    if !waiting.is_empty() {
+        return Err(Error::BadRequest(
+            "there are returns in progress; delete the account after they are closed".to_string(),
+        ));
+    }
+
     let email = user.email.clone();
     let order_ids: Vec<Uuid> = rows.iter().map(|o| o.id).collect();
     for order in rows {
@@ -324,6 +340,15 @@ pub async fn anonymize(ctx: &AppContext, customer_id: Uuid, actor: &AuditActor) 
         active.updated_at = Set(Utc::now().fixed_offset());
         active.update(&txn).await?;
     }
+    return_requests::Entity::update_many()
+        .col_expr(return_requests::Column::Reason, Expr::value(""))
+        .col_expr(
+            return_requests::Column::StoreNote,
+            Expr::value(None::<String>),
+        )
+        .filter(return_requests::Column::OrderId.is_in(order_ids.clone()))
+        .exec(&txn)
+        .await?;
     order_messages::Entity::delete_many()
         .filter(order_messages::Column::OrderId.is_in(order_ids))
         .exec(&txn)
@@ -379,6 +404,14 @@ pub async fn anonymize(ctx: &AppContext, customer_id: Uuid, actor: &AuditActor) 
     domain_events::Entity::update_many()
         .col_expr(domain_events::Column::Payload, Expr::value(blank.clone()))
         .filter(domain_events::Column::Id.is_in(event_ids.clone()))
+        .exec(&txn)
+        .await?;
+    plugin_jobs::Entity::update_many()
+        .col_expr(
+            plugin_jobs::Column::Payload,
+            Expr::value(json!({ "data": blank })),
+        )
+        .filter(plugin_jobs::Column::EventId.is_in(event_ids.clone()))
         .exec(&txn)
         .await?;
     let deliveries = webhook_deliveries::Entity::find()

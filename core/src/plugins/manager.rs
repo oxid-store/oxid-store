@@ -13,7 +13,7 @@ use crate::{
     plugins::{
         crypto,
         local_storage::LocalStorageProvider,
-        manifest::{default_category, parse_plugin_zip, required_exports, PluginManifest},
+        manifest::{default_category, parse_plugin_zip, PluginManifest},
         versions,
         pix_mock::PixMockProvider,
         traits::{AddressLookup, PaymentProvider, ShippingItem, ShippingProvider, ShippingRate, StorageProvider},
@@ -134,12 +134,11 @@ fn needs_reactivation(old: &plugins_model::Model, new: &PluginManifest) -> bool 
 fn added_permissions(old: Option<&plugins_model::Model>, new: &PluginManifest) -> Vec<String> {
     let known: Vec<String> = old
         .and_then(|m| serde_json::from_value::<PluginManifest>(m.manifest.clone()).ok())
-        .map(|m| m.permissions)
+        .map(|m| m.grants())
         .unwrap_or_default();
-    new.permissions
-        .iter()
+    new.grants()
+        .into_iter()
         .filter(|p| !known.contains(p))
-        .cloned()
         .collect()
 }
 
@@ -147,10 +146,10 @@ fn added_permissions(old: Option<&plugins_model::Model>, new: &PluginManifest) -
 pub async fn inspect_plugin_package(ctx: &AppContext, zip_bytes: Vec<u8>) -> Result<PluginInspection> {
     let sha256 = format!("{:x}", Sha256::digest(&zip_bytes));
     let pkg = parse_plugin_zip(zip_bytes)?;
-    let required = required_exports(&pkg.manifest.plugin_type);
+    let required = pkg.manifest.required_exports();
     let wasm_size = pkg.wasm_bytes.len();
     let content = versions::content_hash(&pkg.manifest, &pkg.wasm_bytes)?;
-    let missing_exports = wasm_host::missing_exports(pkg.wasm_bytes, required).await?;
+    let missing_exports = wasm_host::missing_exports(pkg.wasm_bytes, required.clone()).await?;
 
     let existing = plugins_model::Entity::find()
         .filter(plugins_model::Column::Slug.eq(&pkg.manifest.slug))
@@ -211,7 +210,7 @@ pub async fn install_plugin_package(
     if let Some(reason) = versioning::incompatibility(next.min_oxidstore_version.as_deref()) {
         return Err(Error::BadRequest(reason));
     }
-    let missing = wasm_host::missing_exports(pkg.wasm_bytes.clone(), required_exports(&next.plugin_type))
+    let missing = wasm_host::missing_exports(pkg.wasm_bytes.clone(), next.required_exports())
         .await?;
     if !missing.is_empty() {
         return Err(Error::BadRequest(format!(
@@ -403,8 +402,8 @@ pub async fn get_plugin_detail(ctx: &AppContext, slug: &str) -> Result<PluginDet
         .map_err(|e| Error::string(&format!("failed to read plugin.wasm: {e}")))?;
     let wasm_size = wasm.len();
     let sha256 = format!("{:x}", Sha256::digest(&wasm));
-    let required = required_exports(&plugin.plugin_type);
-    let missing_exports = wasm_host::missing_exports(wasm, required).await?;
+    let required = plugin.manifest.required_exports();
+    let missing_exports = wasm_host::missing_exports(wasm, required.clone()).await?;
 
     Ok(PluginDetail {
         plugin,
@@ -601,7 +600,7 @@ pub struct PublicPaymentMethod {
     pub is_native: bool,
 }
 
-fn mock_payments_enabled() -> bool {
+pub(crate) fn mock_payments_enabled() -> bool {
     let is_prod = std::env::var("LOCO_ENV")
         .map(|v| v.eq_ignore_ascii_case("production"))
         .unwrap_or(false);

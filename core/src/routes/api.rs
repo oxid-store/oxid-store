@@ -12,6 +12,7 @@ pub fn register(routes: AppRoutes) -> AppRoutes {
         .add_route(storefront_auth())
         .add_route(storefront_account())
         .add_route(storefront_privacy())
+        .add_route(storefront_after_sales())
         .add_route(storefront_catalog())
         .add_route(storefront_carts())
         .add_route(storefront_checkout())
@@ -27,6 +28,7 @@ pub fn register(routes: AppRoutes) -> AppRoutes {
         .add_route(admin_manufacturers())
         .add_route(admin_customers())
         .add_route(admin_pages())
+        .add_route(admin_after_sales())
         .add_route(admin_discounts())
         .add_route(admin_media())
         .add_route(admin_orders())
@@ -97,6 +99,32 @@ fn storefront_privacy() -> Routes {
             "/account/delete",
             post(handlers::delete_account).layer(from_fn(rate_limit::password)),
         )
+}
+
+fn storefront_after_sales() -> Routes {
+    use crate::controllers::storefront::after_sales as handlers;
+
+    Routes::new()
+        .prefix("/api/v1/storefront")
+        .add("/orders/{id}/after-sales", get(handlers::overview))
+        .add("/orders/{id}/returns", post(handlers::request_return))
+        .add("/returns/{id}/cancel", post(handlers::cancel_return))
+}
+
+fn admin_after_sales() -> Routes {
+    use crate::controllers::admin::after_sales as handlers;
+
+    Routes::new()
+        .prefix("/api/v1/admin")
+        .add("/orders/{id}/after-sales", get(handlers::overview))
+        .add("/orders/{id}/shipments", post(handlers::create_shipment))
+        .add("/shipments/{id}", patch(handlers::update_shipment))
+        .add("/returns", get(handlers::list_returns))
+        .add("/orders/{id}/returns", post(handlers::create_return))
+        .add("/returns/{id}", patch(handlers::update_return))
+        .add("/orders/{id}/refunds", post(handlers::create_refund))
+        .add("/refunds/{id}", patch(handlers::update_refund))
+        .add("/plugin-jobs/{slug}", get(handlers::plugin_jobs))
 }
 
 fn storefront_catalog() -> Routes {

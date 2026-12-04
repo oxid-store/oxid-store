@@ -7,6 +7,7 @@ import { confirmStatusChange, orderCustomer, ORDER_STATUSES, type AdminOrder } f
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
 import OrderMessages from '../components/OrderMessages.vue'
+import OrderAfterSales from '../components/OrderAfterSales.vue'
 import EntityAuditHistory from '../components/EntityAuditHistory.vue'
 
 const route = useRoute()
@@ -47,6 +48,16 @@ const pixCopyPaste = computed(() => {
   const val = payload.copy_paste
   return typeof val === 'string' && val.length > 0 ? val : null
 })
+
+/** Updates the page in place, without the full loading state. */
+async function refreshStatus() {
+  try {
+    order.value = await apiRequest<AdminOrder>(`/api/v1/admin/orders/${String(route.params.id)}`)
+    historyRef.value?.reload()
+  } catch (err) {
+    showError(err)
+  }
+}
 
 async function loadOrder() {
   loading.value = true
@@ -345,6 +356,9 @@ onMounted(loadOrder)
           >{{ JSON.stringify(order.payment_payload, null, 2) }}</pre>
         </details>
       </section>
+
+      <!-- Reloads when the status changes, and tells the page when a shipment moves the order. -->
+      <OrderAfterSales :key="`${order.id}-${order.status}`" :order-id="order.id" :order-status="order.status" @changed="refreshStatus" />
 
       <EntityAuditHistory
         ref="historyRef"

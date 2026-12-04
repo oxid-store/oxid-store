@@ -2,10 +2,10 @@
 
 use async_trait::async_trait;
 use loco_rs::prelude::*;
-use sea_orm::{DatabaseTransaction, EntityTrait};
+use sea_orm::{ColumnTrait, DatabaseTransaction, EntityTrait, QueryFilter, QueryOrder};
 
 use crate::{
-    models::{domain_events, orders, users},
+    models::{domain_events, orders, shipments, users},
     services::{
         email_texts::{self, Language},
         events::{self, EventSubscriber},
@@ -75,7 +75,7 @@ impl EventSubscriber for OrderEmailSubscriber {
         let language = Language::from_locale(&store.default_locale);
         let total =
             email_texts::format_amount(language, &store.default_currency, order.total_cents);
-        let Some(email) = email_texts::order_update(
+        let Some(mut email) = email_texts::order_update(
             language,
             &store.store_name,
             &to,
@@ -85,6 +85,24 @@ impl EventSubscriber for OrderEmailSubscriber {
         ) else {
             return Ok(0);
         };
+        if status == "shipped" {
+            let sent = shipments::Entity::find()
+                .filter(shipments::Column::OrderId.eq(order.id))
+                .order_by_desc(shipments::Column::CreatedAt)
+                .one(txn)
+                .await?;
+            if let Some(sent) = sent {
+                let tracking: Vec<String> = [
+                    Some(sent.carrier),
+                    sent.tracking_code,
+                    sent.tracking_url,
+                ]
+                .into_iter()
+                .flatten()
+                .collect();
+                email.body.push_str(&format!("\n\n{}\n", tracking.join("\n")));
+            }
+        }
         mail::enqueue(txn, email).await?;
         Ok(1)
     }

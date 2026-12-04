@@ -9,6 +9,7 @@ use loco_rs::{
 
 use crate::services::{
     events::{self, EventSubscriber},
+    integrations::{self, IntegrationSubscriber},
     mail,
     order_emails::OrderEmailSubscriber,
     webhooks::{self, WebhookEventSubscriber},
@@ -19,6 +20,8 @@ const EVENT_BATCH_SIZE: i64 = 50;
 const DELIVERY_BATCH_SIZE: i64 = 20;
 const MAIL_INTERVAL: Duration = Duration::from_secs(5);
 const MAIL_BATCH_SIZE: i64 = 10;
+const PLUGIN_INTERVAL: Duration = Duration::from_secs(5);
+const PLUGIN_BATCH_SIZE: i64 = 10;
 
 /// Initializer do Loco.rs que dispara o loop em background para drenar a fila transacional
 /// de eventos de domínio (`domain_events`) e entregar webhooks de saída (`webhook_deliveries`)
@@ -36,7 +39,23 @@ impl Initializer for WebhookDispatcherInitializer {
         let subscribers: Vec<Arc<dyn EventSubscriber>> = vec![
             Arc::new(WebhookEventSubscriber),
             Arc::new(OrderEmailSubscriber { ctx: ctx.clone() }),
+            Arc::new(IntegrationSubscriber),
         ];
+        // Plugins run in their own loop too: they may call slow services.
+        let plugin_ctx = ctx.clone();
+        tokio::spawn(async move {
+            let mut interval = tokio::time::interval(PLUGIN_INTERVAL);
+            loop {
+                interval.tick().await;
+                if let Err(err) = integrations::process_jobs(&plugin_ctx, PLUGIN_BATCH_SIZE).await {
+                    tracing::error!(error = %err, "failed to process integration jobs");
+                }
+                if let Err(err) = integrations::run_schedules(&plugin_ctx).await {
+                    tracing::error!(error = %err, "failed to run integration schedules");
+                }
+            }
+        });
+
         // E-mail has its own loop: a slow mail server must not delay webhooks.
         let mail_ctx = ctx.clone();
         tokio::spawn(async move {

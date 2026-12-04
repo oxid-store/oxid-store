@@ -164,6 +164,27 @@ A theme must:
 
 ---
 
+## Orders After the Sale (Tracking and Returns)
+
+All routes need the customer token and only reach the customer's own orders.
+
+| Method and path | Use |
+| :--- | :--- |
+| `GET /api/v1/storefront/orders/{id}/after-sales` | `{ shipments, returns, refunds, refunded_cents }` |
+| `POST /api/v1/storefront/orders/{id}/returns` | `{ "reason": "...", "items": [{ "order_item_id": "uuid", "quantity": 1 }] }` |
+| `POST /api/v1/storefront/returns/{id}/cancel` | Cancels a return the store has not answered. |
+
+- Show each shipment's `carrier`, `tracking_code`, `tracking_url` and `status`
+  (`preparing`, `shipped`, `delivered`, `failed`).
+- Offer a return only when the order is `delivered`. For each item, subtract the quantities of
+  returns that are not `rejected` or `canceled`.
+- Return `status`: `requested`, `approved`, `rejected`, `received`, `canceled`. Show `store_note`,
+  `return_code` and `return_url` when present.
+- Refund `status`: `pending`, `completed`, `failed`. Amounts are integer cents.
+- Open tracking and return links with `rel="noopener noreferrer"`.
+
+---
+
 ## 3. Deploying & Updating Your Custom Storefront
 
 You have **two ways** to deploy and update a custom storefront on an already-running OxidStore instance — without touching your database, orders, plugins, or `/admin`:

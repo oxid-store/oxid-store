@@ -551,7 +551,8 @@ fn all_tools() -> Vec<(String, Value)> {
                     "weight_unit": { "type": "string", "enum": ["g", "kg", "lb", "oz"] },
                     "dimension_unit": { "type": "string", "enum": ["cm", "mm", "in"] },
                     "shipping_origin_zip": { "type": "string", "description": "Store dispatch postal code used by shipping plugins" },
-                    "allow_ai_crawlers": { "type": "boolean", "description": "Allow AI crawlers in robots.txt and publish llms.txt" }
+                    "allow_ai_crawlers": { "type": "boolean", "description": "Allow AI crawlers in robots.txt and publish llms.txt" },
+                    "show_cookie_notice": { "type": "boolean", "description": "Show the cookie notice in the storefront" }
                 }
             }),
         ),
@@ -584,7 +585,8 @@ fn all_tools() -> Vec<(String, Value)> {
                                 "product.created",
                                 "product.updated",
                                 "product.deleted",
-                                "customer.created"
+                                "customer.created",
+                                "customer.deleted"
                             ]
                         }
                     },

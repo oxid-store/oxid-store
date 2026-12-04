@@ -92,6 +92,16 @@ tag, and public addresses come from `APP_HOST`, never from the request.
 
 ---
 
+### Personal Data
+
+- Account deletion needs the password and anonymizes in one transaction, including copies in the event
+  queue, webhook deliveries and audit log. `customer.deleted` tells integrations to do the same.
+- Only orders linked to the account are exported or anonymized. Guest orders are not matched by e-mail,
+  because e-mail addresses are not verified.
+- Tracking scripts must be `https` and accept only `data-*` attributes.
+
+---
+
 ## 4. Database & Checkout Integrity
 
 - **Parameterized Queries:** SeaORM uses parameterized SQL queries everywhere — eliminating SQL injection.

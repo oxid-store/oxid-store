@@ -28,8 +28,9 @@ pub const PRODUCT_CREATED: &str = "product.created";
 pub const PRODUCT_UPDATED: &str = "product.updated";
 pub const PRODUCT_DELETED: &str = "product.deleted";
 pub const CUSTOMER_CREATED: &str = "customer.created";
+pub const CUSTOMER_DELETED: &str = "customer.deleted";
 
-pub const ALL_EVENT_TYPES: [&str; 9] = [
+pub const ALL_EVENT_TYPES: [&str; 10] = [
     ORDER_CREATED,
     ORDER_PAID,
     ORDER_STATUS_CHANGED,
@@ -39,6 +40,7 @@ pub const ALL_EVENT_TYPES: [&str; 9] = [
     PRODUCT_UPDATED,
     PRODUCT_DELETED,
     CUSTOMER_CREATED,
+    CUSTOMER_DELETED,
 ];
 
 /// Entrada estruturada para publicar um evento de domínio no outbox.

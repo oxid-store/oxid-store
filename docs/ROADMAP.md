@@ -54,12 +54,12 @@ Themes stay static (Vue or any other stack) and are still uploaded as a `.zip`.
 
 Externally hosted frontends handle their own SEO through the public API.
 
-## Phase 5 · Privacy (LGPD and GDPR)
+## Phase 5 · Privacy (LGPD and GDPR) (done)
 
-- [ ] Cookie notice in the default storefront and the sample, with accept, reject and preferences.
+- [x] Cookie notice in the default storefront and the sample, with accept, reject and preferences.
   Analytics scripts load only after consent, and consent is recorded.
-- [ ] Privacy policy and terms pages editable in the Admin.
-- [ ] Customers can download their data and delete their account. Orders are anonymized, not
+- [x] Privacy policy and terms pages editable in the Admin.
+- [x] Customers can download their data and delete their account. Orders are anonymized, not
   deleted, because of tax record obligations.
 
 ## Phase 6 · After-sales and integrations

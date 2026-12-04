@@ -422,6 +422,8 @@ export interface StoreSettings {
   dimension_unit: string
   shipping_origin_zip: string | null
   allow_ai_crawlers: boolean
+  show_cookie_notice: boolean
+  tracking_scripts: TrackingScript[]
   updated_at: string
 }
 
@@ -574,3 +576,16 @@ export async function apiRequest<T>(
 }
 
 if (getToken()) void loadStoreFormat()
+
+export interface TrackingScript {
+  category: 'analytics' | 'marketing'
+  src: string
+  attributes: Record<string, string>
+}
+
+export interface LegalPage {
+  slug: 'privacy' | 'terms'
+  title: string
+  content: string
+  updated_at: string | null
+}

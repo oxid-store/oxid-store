@@ -9,6 +9,7 @@ pub mod mcp;
 pub mod media;
 pub mod orders;
 pub mod plugins;
+pub mod privacy;
 pub mod products;
 pub mod spa;
 pub mod storefront_theme;

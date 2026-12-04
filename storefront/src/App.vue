@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import CartDrawer from './components/CartDrawer.vue'
+import CookieNotice from './components/CookieNotice.vue'
 import SearchModal from './components/SearchModal.vue'
 import SiteFooter from './components/SiteFooter.vue'
 import SiteHeader from './components/SiteHeader.vue'
@@ -18,5 +19,6 @@ import ToastHost from './components/ToastHost.vue'
     <CartDrawer />
     <SearchModal />
     <ToastHost />
+    <CookieNotice />
   </div>
 </template>

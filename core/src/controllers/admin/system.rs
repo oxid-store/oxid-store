@@ -1,7 +1,7 @@
 use loco_rs::prelude::*;
 
 use crate::services::{
-    auth::AuthAdmin,
+    auth::{AuthAdmin, AuthAdminOnly},
     store_settings::{self, UpdateStoreSettingsInput},
     updater,
 };
@@ -11,7 +11,7 @@ pub(crate) async fn check_update(_admin: AuthAdmin) -> Result<Response> {
     format::json(result)
 }
 
-pub(crate) async fn trigger_update(_admin: AuthAdmin) -> Result<Response> {
+pub(crate) async fn trigger_update(_admin: AuthAdminOnly) -> Result<Response> {
     let result = updater::trigger_auto_update().await?;
     format::json(result)
 }
@@ -22,7 +22,7 @@ pub(crate) async fn get_store_settings(_admin: AuthAdmin, State(ctx): State<AppC
 }
 
 pub(crate) async fn update_store_settings(
-    admin: AuthAdmin,
+    admin: AuthAdminOnly,
     State(ctx): State<AppContext>,
     Json(input): Json<UpdateStoreSettingsInput>,
 ) -> Result<Response> {

@@ -9,6 +9,7 @@ import {
 import { formatDateTime, t } from '../lib/i18n'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
+import OwnPassword from '../components/OwnPassword.vue'
 
 const status = ref<SecurityStatus | null>(null)
 const devices = ref<TrustedDevice[]>([])
@@ -121,6 +122,8 @@ onMounted(async () => {
     </header>
 
     <div class="bento">
+      <OwnPassword />
+
       <section class="card col-12" style="display: grid; gap: 14px">
         <div class="card__head" style="margin-bottom: 0"><span>{{ t('sec.signInCard') }}</span></div>
         <FeedbackBar :error="access.error.value" />

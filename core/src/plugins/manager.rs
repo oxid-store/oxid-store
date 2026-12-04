@@ -44,12 +44,12 @@ pub struct PluginView {
     pub updated_at: chrono::DateTime<chrono::FixedOffset>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct TogglePluginInput {
     pub is_active: bool,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct ShippingRatesInput {
     #[serde(default)]
     pub origin_zip: Option<String>,

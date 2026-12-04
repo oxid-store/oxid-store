@@ -1,3 +1,4 @@
+pub mod openapi;
 pub mod account;
 pub mod admin_login;
 pub mod after_sales;
@@ -27,6 +28,7 @@ pub mod rate_limit;
 pub mod seo;
 pub mod storage;
 pub mod store_settings;
+pub mod team;
 pub mod themes;
 pub mod updater;
 pub mod versioning;

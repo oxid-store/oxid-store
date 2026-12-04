@@ -53,8 +53,10 @@ export default defineConfig({
       {
         text: '02 · User Journeys',
         items: [
+          { text: 'Store Owner · Daily Use', link: '/OWNER_GUIDE' },
           { text: 'Store Owner · Production Deploy', link: '/DEPLOY_GUIDE' },
           { text: 'Storefront Dev · Headless API', link: '/STOREFRONT_GUIDE' },
+          { text: 'API Reference · OpenAPI', link: '/API' },
           { text: 'Plugin Author · Wasm (.oxid)', link: '/PLUGINS_GUIDE' },
           { text: 'Integrations · Webhooks & Events', link: '/WEBHOOKS_GUIDE' },
           { text: 'Core Contributor · System Dev', link: '/CONTRIBUTING_GUIDE' },

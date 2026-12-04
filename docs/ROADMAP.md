@@ -80,7 +80,7 @@ Externally hosted frontends handle their own SEO through the public API.
   products and a 404 page.
 - [x] Themes declare their own pages in `theme.json`, with metadata and sitemap entries.
 
-## Phase 8 · AI-first administration
+## Phase 8 · AI-first administration (done)
 
 The store owner manages the store by talking to an AI connected through MCP.
 
@@ -90,10 +90,10 @@ The store owner manages the store by talking to an AI connected through MCP.
 - [x] Bulk price and stock updates with the same preview and confirmation.
 - [x] Catalog health check for the AI: missing images, descriptions, GTIN or NCM, and odd prices.
 
-## Phase 9 · Team and developers
+## Phase 9 · Team and developers (done)
 
-- [ ] Several Admin users with roles.
-- [ ] OpenAPI reference and a store owner guide.
+- [x] Several Admin users with roles.
+- [x] OpenAPI reference and a store owner guide.
 
 ## Later
 

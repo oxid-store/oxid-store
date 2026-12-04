@@ -29,7 +29,7 @@ pub const SHIPMENT_STATUSES: [&str; 4] = ["preparing", "shipped", "delivered", "
 pub const OPEN_RETURNS: [&str; 2] = ["requested", "approved"];
 const MAX_SHIPMENTS: usize = 20;
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
 pub struct ShipmentInput {
     pub carrier: Option<String>,
     pub tracking_code: Option<String>,
@@ -38,39 +38,39 @@ pub struct ShipmentInput {
     pub external_id: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct ReturnItemInput {
     pub order_item_id: Uuid,
     pub quantity: i32,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct ReturnInput {
     pub reason: String,
     pub items: Vec<ReturnItemInput>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
 pub struct UpdateReturnInput {
     pub status: Option<String>,
     pub store_note: Option<String>,
     pub return_code: Option<String>,
     pub return_url: Option<String>,
-    /// Devolve os itens ao estoque. Só vale com a devolução recebida, uma única vez.
+    /// Puts the items back in stock. Only for a received return, once.
     #[serde(default)]
     pub restock: bool,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct RefundInput {
     pub amount_cents: i64,
     pub return_id: Option<Uuid>,
-    /// `manual` (o lojista já devolveu o dinheiro) ou `gateway` (o plugin de pagamento estorna).
+    /// `manual` (the store already returned the money) or `gateway` (the payment plugin refunds).
     pub method: String,
     pub note: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct UpdateRefundInput {
     pub status: String,
     pub note: Option<String>,

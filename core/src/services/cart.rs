@@ -13,13 +13,13 @@ use crate::{
 
 const DEFAULT_CART_TTL_DAYS: i64 = 7;
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct AddCartItemInput {
     pub variant_id: Uuid,
     pub quantity: i32,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct UpdateCartItemInput {
     pub quantity: i32,
 }
@@ -41,7 +41,7 @@ pub struct CartItemView {
     pub image_url: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct ApplyCouponInput {
     pub code: String,
 }

@@ -20,23 +20,23 @@ use crate::{
     },
 };
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct ListCustomersFilter {
     pub search: Option<String>,
     pub page: Option<u64>,
     pub per_page: Option<u64>,
-    /// name, email, created_at (padrão), orders_count, total_spent_cents.
+    /// name, email, created_at (default), orders_count, total_spent_cents.
     pub sort: Option<String>,
-    /// `asc` ou `desc` (padrão `desc`).
+    /// `asc` or `desc` (default `desc`).
     pub order: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct ToggleCustomerInput {
     pub is_active: bool,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct UpdateCustomerInput {
     pub name: Option<String>,
     pub document: Option<String>,

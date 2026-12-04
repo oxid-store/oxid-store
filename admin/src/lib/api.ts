@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { t } from './i18n'
 
 const TOKEN_KEY = 'oxidstore_admin_token'
@@ -482,12 +482,25 @@ export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY)
 }
 
+// Who is signed in; `operator` doesn't see what only the owner can change.
+export const currentUser = ref<PublicUser | null>(null)
+export const isOwner = computed(() => currentUser.value?.role === 'admin')
+
+export async function loadCurrentUser() {
+  if (!currentUser.value && getToken()) {
+    currentUser.value = await apiRequest<PublicUser>('/api/v1/admin/auth/me').catch(() => null)
+  }
+  return currentUser.value
+}
+
 export function setToken(token: string) {
+  currentUser.value = null
   localStorage.setItem(TOKEN_KEY, token)
   void loadStoreFormat()
 }
 
 export function clearToken() {
+  currentUser.value = null
   localStorage.removeItem(TOKEN_KEY)
 }
 

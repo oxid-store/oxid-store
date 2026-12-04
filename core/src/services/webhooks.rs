@@ -43,7 +43,7 @@ const LEASE_TIMEOUT_SECONDS: i64 = 120;
 
 pub const ALLOW_PRIVATE_TARGETS_ENV: &str = "WEBHOOKS_ALLOW_PRIVATE_TARGETS";
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct CreateWebhookInput {
     pub url: String,
     pub events: Vec<String>,
@@ -51,7 +51,7 @@ pub struct CreateWebhookInput {
     pub is_active: Option<bool>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct UpdateWebhookInput {
     pub url: Option<String>,
     pub events: Option<Vec<String>>,
@@ -59,7 +59,7 @@ pub struct UpdateWebhookInput {
     pub is_active: Option<bool>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
 pub struct ListDeliveriesFilter {
     pub subscription_id: Option<Uuid>,
     pub status: Option<String>,

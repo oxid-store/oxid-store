@@ -15,13 +15,13 @@ const DEFAULT_ID: &str = "default";
 
 const MAX_SCRIPTS: usize = 10;
 
-/// Script de medição ou marketing. O tema só o carrega depois do consentimento da categoria.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// Analytics or marketing script. The theme loads it only after consent for its category.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct TrackingScript {
-    /// `analytics` ou `marketing`.
+    /// `analytics` or `marketing`.
     pub category: String,
     pub src: String,
-    /// Atributos `data-*` da tag, como `data-domain`.
+    /// `data-*` attributes of the tag, such as `data-domain`.
     #[serde(default)]
     pub attributes: BTreeMap<String, String>,
 }
@@ -77,7 +77,7 @@ pub struct StoreSettingsDto {
     pub updated_at: chrono::DateTime<chrono::FixedOffset>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct UpdateStoreSettingsInput {
     pub store_name: Option<String>,
     pub store_description: Option<String>,

@@ -23,12 +23,12 @@ use crate::{
 
 const LINK_MINUTES: i64 = 60;
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct ForgotPasswordInput {
     pub email: String,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct ResetPasswordInput {
     pub token: String,
     pub password: String,

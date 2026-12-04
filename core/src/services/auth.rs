@@ -19,7 +19,7 @@ use crate::{
     },
 };
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct RegisterInput {
     pub name: String,
     pub email: String,
@@ -28,7 +28,7 @@ pub struct RegisterInput {
     pub phone: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct LoginInput {
     pub email: String,
     pub password: String,

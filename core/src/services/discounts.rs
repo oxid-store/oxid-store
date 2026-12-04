@@ -12,7 +12,7 @@ use crate::{
 
 const ALLOWED_TYPES: [&str; 3] = ["percentage", "fixed_amount", "free_shipping"];
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct CreateDiscountInput {
     pub code: String,
     pub name: String,
@@ -25,8 +25,8 @@ pub struct CreateDiscountInput {
     pub is_active: Option<bool>,
 }
 
-/// Atualização completa (PUT): `max_uses`, `starts_at` e `ends_at` nulos limpam o campo.
-#[derive(Clone, Debug, Deserialize)]
+/// Full update (PUT): null `max_uses`, `starts_at` and `ends_at` clear the field.
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct UpdateDiscountInput {
     pub code: String,
     pub name: String,
@@ -39,7 +39,7 @@ pub struct UpdateDiscountInput {
     pub is_active: Option<bool>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct ToggleDiscountInput {
     pub is_active: bool,
 }

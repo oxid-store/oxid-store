@@ -334,15 +334,15 @@ pub async fn record_stock_change<C: ConnectionTrait>(
     .await
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
 pub struct ListAuditLogsFilter {
     pub entity_type: Option<String>,
-    /// Aceita um único ID ou uma lista separada por vírgula (ex.: produto + variações).
+    /// One ID or a comma separated list (e.g. a product and its variants).
     pub entity_id: Option<String>,
-    /// Busca por `actor_label`, `actor_id` ou `actor_type`.
+    /// Searches `actor_label`, `actor_id` or `actor_type`.
     pub actor: Option<String>,
     pub actor_type: Option<String>,
-    /// Exato (ex.: `product.update`) ou prefixo (ex.: `product` / `product.`).
+    /// Exact (e.g. `product.update`) or prefix (e.g. `product` / `product.`).
     pub action: Option<String>,
     #[serde(alias = "date_from")]
     pub from: Option<String>,
@@ -360,7 +360,7 @@ pub struct PaginatedAuditLogs {
     pub total: u64,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
 pub struct StockHistoryFilter {
     pub page: Option<u64>,
     pub per_page: Option<u64>,

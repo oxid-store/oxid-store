@@ -52,20 +52,20 @@ pub struct LegalPage {
     pub updated_at: Option<chrono::DateTime<chrono::FixedOffset>>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct LegalPageInput {
     pub title: String,
     pub content: String,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct ConsentInput {
     pub visitor_id: Uuid,
     pub analytics: bool,
     pub marketing: bool,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct DeleteAccountInput {
     pub password: String,
 }

@@ -5,6 +5,7 @@ pub mod collections;
 pub mod customers;
 pub mod discounts;
 pub mod email;
+pub mod imports;
 pub mod manufacturers;
 pub mod mcp;
 pub mod media;
@@ -15,6 +16,7 @@ pub mod products;
 pub mod spa;
 pub mod storefront_theme;
 pub mod system;
+pub mod team;
 pub mod webhooks;
 
 use loco_rs::prelude::*;

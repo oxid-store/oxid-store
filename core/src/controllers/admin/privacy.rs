@@ -15,7 +15,7 @@ pub(crate) async fn pages(_admin: AuthAdmin, State(ctx): State<AppContext>) -> R
 }
 
 pub(crate) async fn save_page(
-    admin: AuthAdmin,
+    admin: AuthAdminOnly,
     State(ctx): State<AppContext>,
     Path(slug): Path<String>,
     Json(input): Json<LegalPageInput>,

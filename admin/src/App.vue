@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import NavIcon, { type NavIconName } from './components/NavIcon.vue'
-import { clearToken } from './lib/api'
+import { clearToken, isOwner, loadCurrentUser } from './lib/api'
 import { AVAILABLE_LOCALES, currentLocale, setLocale, t } from './lib/i18n'
 import { awaitingCount, refreshAwaitingCount } from './composables/useInbox'
 
@@ -32,6 +32,7 @@ function pollInbox() {
   if (!isPublic.value && !document.hidden) refreshAwaitingCount()
 }
 watch(() => route.path, pollInbox)
+watch(() => route.path, () => isPublic.value || loadCurrentUser())
 onMounted(() => {
   inboxTimer = setInterval(pollInbox, 30000)
 })
@@ -61,6 +62,7 @@ const navGroups = computed(() => [
       { to: '/collections', icon: 'collections' as NavIconName, label: t('nav.collections') },
       { to: '/manufacturers', icon: 'manufacturers' as NavIconName, label: t('nav.manufacturers') },
       { to: '/media', icon: 'media' as NavIconName, label: t('nav.media') },
+      { to: '/imports', icon: 'imports' as NavIconName, label: t('nav.imports') },
     ],
   },
   {
@@ -90,6 +92,7 @@ const navGroups = computed(() => [
       { to: '/storefront', icon: 'storefront' as NavIconName, label: t('nav.storefront') },
       { to: '/audit-logs', icon: 'audit' as NavIconName, label: t('nav.auditLogs') },
       { to: '/security', icon: 'security' as NavIconName, label: t('nav.security') },
+      { to: '/team', icon: 'customers' as NavIconName, label: t('nav.team') },
       { to: '/privacy', icon: 'privacy' as NavIconName, label: t('nav.privacy') },
       { to: '/settings', icon: 'settings' as NavIconName, label: t('nav.settings') },
     ],
@@ -106,10 +109,16 @@ function normalize(value: string): string {
   return value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim()
 }
 
+const allowedGroups = computed(() =>
+  navGroups.value
+    .map((group) => ({ ...group, items: group.items.filter((item) => isOwner.value || !router.resolve(item.to).meta.owner) }))
+    .filter((group) => group.items.length > 0),
+)
+
 const visibleGroups = computed(() => {
   const term = normalize(query.value)
-  if (!term) return navGroups.value
-  return navGroups.value
+  if (!term) return allowedGroups.value
+  return allowedGroups.value
     .map((group) => ({ ...group, items: group.items.filter((item) => normalize(item.label).includes(term)) }))
     .filter((group) => group.items.length > 0)
 })

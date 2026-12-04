@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { t } from './i18n'
 
 const TOKEN_KEY = 'oxidstore_admin_token'
@@ -482,12 +482,25 @@ export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY)
 }
 
+// Who is signed in; `operator` doesn't see what only the owner can change.
+export const currentUser = ref<PublicUser | null>(null)
+export const isOwner = computed(() => currentUser.value?.role === 'admin')
+
+export async function loadCurrentUser() {
+  if (!currentUser.value && getToken()) {
+    currentUser.value = await apiRequest<PublicUser>('/api/v1/admin/auth/me').catch(() => null)
+  }
+  return currentUser.value
+}
+
 export function setToken(token: string) {
+  currentUser.value = null
   localStorage.setItem(TOKEN_KEY, token)
   void loadStoreFormat()
 }
 
 export function clearToken() {
+  currentUser.value = null
   localStorage.removeItem(TOKEN_KEY)
 }
 
@@ -644,4 +657,29 @@ export interface PluginJob {
   attempts: number
   last_error: string | null
   created_at: string
+}
+
+export interface CatalogImport {
+  import_id: string
+  source: string
+  status: 'preview' | 'applying' | 'applied' | 'reverting' | 'reverted'
+  created_by: string
+  created_at: string
+  confirmation_code?: string
+  summary?: Record<string, number>
+  matching_rows?: number
+  rows?: {
+    row: number
+    sku: string
+    product: string
+    action: string
+    changes?: Record<string, [unknown, unknown]>
+    values?: Record<string, unknown>
+    errors?: string[]
+    warnings?: string[]
+  }[]
+  result?: Record<string, number> & {
+    failed?: { row: number; sku: string; error: string }[]
+    kept?: { product_id: string; reason: string }[]
+  }
 }

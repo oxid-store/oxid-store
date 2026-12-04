@@ -39,40 +39,40 @@ const ALLOWED_ADMIN_STATUSES: [&str; 6] = [
     "canceled",
 ];
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct CheckoutInput {
     pub cart_id: Uuid,
     pub shipping_address: Value,
-    /// Código do serviço de frete escolhido pelo cliente (preço recalculado no servidor).
+    /// Shipping service chosen by the customer; the price is recalculated on the server.
     pub shipping_service_code: Option<String>,
-    /// Opcional: slug do plugin de frete para desambiguar códigos iguais entre plugins.
+    /// Optional: shipping plugin slug, to tell apart equal codes from different plugins.
     pub shipping_plugin_slug: Option<String>,
     pub coupon_code: Option<String>,
     pub payment_plugin_id: Option<String>,
     pub customer_email: Option<String>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
 pub struct ListOrdersFilter {
     pub status: Option<String>,
     pub page: Option<u64>,
     pub per_page: Option<u64>,
-    /// Busca por número do pedido, e-mail ou nome do cliente.
+    /// Searches order number, customer e-mail or name.
     pub search: Option<String>,
-    /// Coluna de ordenação: created_at (padrão), order_number, total_cents, status.
+    /// Sort column: created_at (default), order_number, total_cents, status.
     pub sort: Option<String>,
-    /// `asc` ou `desc` (padrão `desc`).
+    /// `asc` or `desc` (default `desc`).
     pub order: Option<String>,
-    /// `true`: só pedidos com mensagens do cliente aguardando resposta.
+    /// `true`: only orders with customer messages waiting for a reply.
     pub awaiting_reply: Option<bool>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct UpdateOrderStatusInput {
     pub status: String,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct UpdateOrderInput {
     pub external_id: Option<String>,
 }

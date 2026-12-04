@@ -50,7 +50,7 @@ pub struct EmailSettingsView {
     pub ready: bool,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct UpdateEmailSettingsInput {
     pub enabled: bool,
     pub smtp_host: Option<String>,

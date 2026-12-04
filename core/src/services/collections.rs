@@ -13,7 +13,7 @@ use crate::{
     },
 };
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct CreateCollectionInput {
     pub name: String,
     pub slug: Option<String>,
@@ -21,7 +21,7 @@ pub struct CreateCollectionInput {
     pub position: Option<i32>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct UpdateCollectionInput {
     pub name: Option<String>,
     pub slug: Option<String>,

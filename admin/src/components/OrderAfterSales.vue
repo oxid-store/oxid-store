@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { apiRequest, formatCents, type AfterSales, type Refund, type ReturnRequest, type Shipment } from '../lib/api'
+import { apiRequest, formatCents, type AfterSales, type Refund, type ReturnRequest, type Shipment, isOwner } from '../lib/api'
 import { formatDateTime, t } from '../lib/i18n'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from './FeedbackBar.vue'
@@ -152,14 +152,14 @@ onMounted(load)
             <span>{{ formatCents(r.amount_cents) }} · {{ t(`as.method.${r.method}`) }}<span v-if="r.note" class="muted"> · {{ r.note }}</span></span>
             <span class="ob-row">
               <span class="status" :class="{ 'status--on': r.status === 'completed' }">{{ t(`as.refund.${r.status}`) }}</span>
-              <template v-if="r.status === 'pending'">
+              <template v-if="isOwner && r.status === 'pending'">
                 <button type="button" class="btn btn--sm" :disabled="busy" @click="closeRefund(r, 'completed')">{{ t('as.markDone') }}</button>
                 <button type="button" class="btn btn--sm" :disabled="busy" @click="closeRefund(r, 'failed')">{{ t('as.markFailed') }}</button>
               </template>
             </span>
           </li>
         </ul>
-        <form v-if="orderStatus !== 'pending_payment'" class="ob-grid-4" style="align-items: end" @submit.prevent="addRefund">
+        <form v-if="isOwner && orderStatus !== 'pending_payment'" class="ob-grid-4" style="align-items: end" @submit.prevent="addRefund">
           <label class="field-wrap"><span class="label">{{ t('as.amount') }}</span><input v-model="refund.amount" required inputmode="decimal" class="field mono" placeholder="0.00" /></label>
           <label class="field-wrap">
             <span class="label">{{ t('as.how') }}</span>

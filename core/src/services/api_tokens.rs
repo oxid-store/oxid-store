@@ -17,7 +17,7 @@ pub const ALL_SCOPES: [&str; 6] = [
     "webhooks",
 ];
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct CreateApiTokenInput {
     pub name: String,
     pub scopes: Option<Vec<String>>,

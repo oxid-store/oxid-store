@@ -131,7 +131,7 @@ pub(crate) async fn upload_image(
     format::json(image)
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 pub(crate) struct AttachMediaInput {
     media_id: Uuid,
     position: Option<i32>,
@@ -149,7 +149,7 @@ pub(crate) async fn attach_image(
     format::json(image)
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 pub(crate) struct ReorderImagesInput {
     image_ids: Vec<Uuid>,
 }

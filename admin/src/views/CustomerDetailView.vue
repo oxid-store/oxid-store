@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { apiRequest, formatCents, type CustomerDetail } from '../lib/api'
+import { apiRequest, formatCents, type CustomerDetail, isOwner } from '../lib/api'
 import { formatDateTime, statusLabel, t } from '../lib/i18n'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
@@ -192,7 +192,7 @@ onMounted(loadCustomer)
         </form>
       </section>
 
-      <section class="card col-12">
+      <section v-if="isOwner" class="card col-12">
         <div class="card__head"><span>{{ t('customers.privacyCard') }}</span></div>
         <p class="muted" style="margin: 0 0 14px; font-size: 14px">{{ t('customers.privacyHint') }}</p>
         <div class="ob-row" style="flex-wrap: wrap">

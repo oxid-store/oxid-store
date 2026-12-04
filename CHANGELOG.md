@@ -11,6 +11,8 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 - **Storage:** media, plugins, themes and logs now live in one folder. Update `docker-compose.yml`;
   files are copied on first start. See the
   [Deploy Guide](./docs/DEPLOY_GUIDE.md#_5-the-storage-folder).
+- **Operators:** the `operator` role can no longer manage plugins, themes, store settings, legal
+  pages or AI tokens. Review existing AI tokens.
 - **Admin sessions:** everyone signs in to the Admin again. Scripts that used the storefront sign-in
   to call the Admin API must use `/api/v1/admin/auth/login` or an API token.
 - **Themes:** add the `/account/reset-password` page. Keep the mount element empty and use
@@ -25,6 +27,8 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 
 ### Added
 
+- Team management with `admin` and `operator` roles, and changing your own password in the Admin.
+- OpenAPI 3.0 description at `/api/openapi.json` and a Store Owner Guide.
 - Customer accounts, addresses and order messages.
 - Audit log, stock history and signed outbound webhooks.
 - Categories, manufacturers, plugin and theme versions.
@@ -44,6 +48,8 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
   actions, with an example in `examples/plugin-hello-integration`.
 - Optional `refund_payment` export for payment plugins.
 - Events `shipment.updated`, `return.requested`, `return.updated` and `refund.updated`.
+- AI-first catalog import over MCP: preview, confirmation, drafts for new products and undo,
+  also for bulk price and stock updates, plus a catalog health check and an Imports screen.
 - Themes can declare their own pages in `theme.json`; the core adds metadata and sitemap entries.
 - Bundled storefront: mega menu, story, FAQ, returns, delivery and contact pages, favorites,
   recently viewed products and a 404 page.

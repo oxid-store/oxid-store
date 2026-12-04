@@ -7,7 +7,7 @@ use crate::{
         manager::{self, TogglePluginInput},
         versions,
     },
-    services::auth::AuthAdmin,
+    services::auth::{AuthAdmin, AuthAdminOnly},
 };
 
 pub(crate) async fn list(_admin: AuthAdmin, State(ctx): State<AppContext>) -> Result<Response> {
@@ -36,7 +36,7 @@ async fn package_from_multipart(mut multipart: Multipart) -> Result<Vec<u8>> {
 }
 
 pub(crate) async fn inspect(
-    _admin: AuthAdmin,
+    _admin: AuthAdminOnly,
     State(ctx): State<AppContext>,
     multipart: Multipart,
 ) -> Result<Response> {
@@ -45,7 +45,7 @@ pub(crate) async fn inspect(
 }
 
 pub(crate) async fn upload(
-    admin: AuthAdmin,
+    admin: AuthAdminOnly,
     State(ctx): State<AppContext>,
     multipart: Multipart,
 ) -> Result<Response> {
@@ -62,7 +62,7 @@ pub(crate) async fn detail(
 }
 
 pub(crate) async fn test(
-    _admin: AuthAdmin,
+    _admin: AuthAdminOnly,
     State(ctx): State<AppContext>,
     Path(slug): Path<String>,
     Json(input): Json<Value>,
@@ -79,7 +79,7 @@ pub(crate) async fn list_versions(
 }
 
 pub(crate) async fn activate_version(
-    admin: AuthAdmin,
+    admin: AuthAdminOnly,
     State(ctx): State<AppContext>,
     Path((slug, version)): Path<(String, String)>,
 ) -> Result<Response> {
@@ -87,7 +87,7 @@ pub(crate) async fn activate_version(
 }
 
 pub(crate) async fn toggle(
-    admin: AuthAdmin,
+    admin: AuthAdminOnly,
     State(ctx): State<AppContext>,
     Path(slug): Path<String>,
     Json(input): Json<TogglePluginInput>,
@@ -98,7 +98,7 @@ pub(crate) async fn toggle(
 }
 
 pub(crate) async fn update_config(
-    admin: AuthAdmin,
+    admin: AuthAdminOnly,
     State(ctx): State<AppContext>,
     Path(slug): Path<String>,
     Json(config): Json<Value>,
@@ -109,7 +109,7 @@ pub(crate) async fn update_config(
 }
 
 pub(crate) async fn remove(
-    admin: AuthAdmin,
+    admin: AuthAdminOnly,
     State(ctx): State<AppContext>,
     Path(slug): Path<String>,
 ) -> Result<Response> {

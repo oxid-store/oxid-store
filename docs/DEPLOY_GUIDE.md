@@ -12,28 +12,33 @@ On your server (Hetzner, DigitalOcean, Linode, AWS EC2, or Home Lab), create a f
 mkdir -p ~/oxidstore && cd ~/oxidstore
 ```
 
-Download the official `docker-compose.yml` and `.env.example`:
+Download the official `docker-compose.yml`:
 
 ```bash
 curl -O https://raw.githubusercontent.com/oxid-store/oxid-store/main/docker-compose.yml
-curl -o .env https://raw.githubusercontent.com/oxid-store/oxid-store/main/.env.example
 ```
 
-Edit `.env` and set strong production secrets:
+Create `.env` with production values. Run this block in the shell: it generates the secrets and
+writes them to the file. (`$(openssl ...)` typed inside a `.env` file is not executed.)
 
 ```bash
-# Required secrets
+cat > .env <<EOF
 LOCO_ENV=production
 APP_PORT=5150
+APP_HOST=https://shop.yourdomain.com
 POSTGRES_USER=oxidstore
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 POSTGRES_DB=oxidstore
 JWT_SECRET=$(openssl rand -base64 32)
-ENCRYPTION_KEY=$(openssl rand -hex 16)
-
+ENCRYPTION_KEY=$(openssl rand -hex 32)
 # Optional: check for updates in /admin/settings
 GITHUB_REPO=oxid-store/oxid-store
+EOF
+chmod 600 .env
 ```
+
+Keep a copy of `.env` in a safe place. Do not run the block again on an existing store: the new
+values would not match the database password, and saved plugin credentials could not be read.
 
 Start the stack (pulls the pre-built image from `ghcr.io/oxid-store/oxid-store:latest` — zero compilation):
 
@@ -44,7 +49,7 @@ docker compose up -d
 Create your Store Owner admin account:
 
 ```bash
-docker exec oxidstore_core oxidstore-cli task create_admin \
+docker exec oxidstore_core /app/oxidstore task create_admin \
   email:owner@yourstore.com \
   password:"<choose-a-strong-password>"
 ```
@@ -74,6 +79,18 @@ shop.yourdomain.com {
 1. Create a new **Docker Compose** resource in Coolify or Portainer.
 2. Paste `docker-compose.yml`, set `JWT_SECRET`, `ENCRYPTION_KEY`, and `POSTGRES_PASSWORD` in the environment variables panel.
 3. Attach your domain (`shop.yourdomain.com`) to service `core` on port `5150` — HTTPS is provisioned automatically.
+
+### Network Security
+
+- **Origins (CORS):** by default only the store's own origin can call the API from a browser. For a
+  frontend on another domain, set `CORS_ALLOW_ORIGINS=https://shop.example.com` (comma separated;
+  `*` allows any origin).
+- **Rate limits:** per address and per minute, 10 sign-ins, 5 registrations, 10 password changes and
+  20 coupon attempts. An e-mail with 20 wrong passwords in 15 minutes is blocked for the rest of
+  that period. Blocked calls get HTTP `429`. `RATE_LIMIT_ENABLED=false` turns the limits off.
+- **Reverse proxy:** the client address is read from `X-Forwarded-For` only when the connection
+  comes from a private network address, as with Caddy, Traefik or Coolify on the same server.
+  Do not publish port `5150` to the internet.
 
 ---
 
@@ -182,3 +199,17 @@ docker run --rm -v oxidstore_storage:/data:ro -v "$PWD":/backup alpine \
 
 With `STORAGE_DIR`, archive that folder instead. Keep a copy of `.env` too: without
 `ENCRYPTION_KEY`, saved plugin credentials cannot be read.
+
+### Restore
+
+On a server with the same `.env` and `docker-compose.yml`, restore into an empty database:
+
+```bash
+docker compose up -d postgres
+docker exec -i oxidstore_postgres psql -U oxidstore -d oxidstore < backup_YYYY-MM-DD.sql
+docker run --rm -v oxidstore_storage:/data -v "$PWD":/backup alpine \
+  tar xzf /backup/storage_YYYY-MM-DD.tar.gz -C /data
+docker compose up -d
+```
+
+Test a restore before you need it.

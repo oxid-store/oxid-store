@@ -20,17 +20,17 @@ Open protocols that any provider accepts, such as SMTP, belong to the core.
 Done when: an existing install upgrades without losing files, no log is reachable over HTTP, and the
 list of routes before and after is identical.
 
-## Phase 2 · Foundations
+## Phase 2 · Foundations (done)
 
-- [ ] CI on every pull request: backend tests, Admin and storefront builds, migrations up and down.
-- [ ] Production deploy guide: generate secrets with shell commands (a `.env` file does not run
+- [x] CI on every pull request: backend tests, Admin and storefront builds, migrations up and down.
+- [x] Production deploy guide: generate secrets with shell commands (a `.env` file does not run
   `$(openssl ...)`), start from production values, back up and restore database, `storage/` and
   `ENCRYPTION_KEY`.
-- [ ] Documentation fixes: the `CHANGE_ME_BASE64` step and the MCP tool count and scopes in the
+- [x] Documentation fixes: the `CHANGE_ME_BASE64` step and the MCP tool count and scopes in the
   README, and `PLUGIN_ENCRYPTION_KEY` in the architecture guide.
-- [ ] Restricted CORS in production and rate limiting, starting with authentication.
-- [ ] Contributor license agreement, changelog and a policy for reporting vulnerabilities.
-- [ ] Confirm how `POST /storefront/carts` treats a client-sent currency, and fix it if needed.
+- [x] Restricted CORS in production and rate limiting, starting with authentication.
+- [x] Contributor license agreement, changelog and a policy for reporting vulnerabilities.
+- [x] Confirm how `POST /storefront/carts` treats a client-sent currency, and fix it if needed.
 
 ## Phase 3 · E-mail and account security
 

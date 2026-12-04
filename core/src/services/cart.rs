@@ -8,15 +8,10 @@ use uuid::Uuid;
 
 use crate::{
     models::{cart_items, carts, product_images, product_variants, products},
-    services::discounts,
+    services::{discounts, store_settings},
 };
 
 const DEFAULT_CART_TTL_DAYS: i64 = 7;
-
-#[derive(Clone, Debug, Deserialize)]
-pub struct CreateCartInput {
-    pub currency: Option<String>,
-}
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct AddCartItemInput {
@@ -67,22 +62,10 @@ pub struct CartView {
     pub updated_at: chrono::DateTime<chrono::FixedOffset>,
 }
 
-pub async fn create_cart(
-    ctx: &AppContext,
-    customer_id: Option<Uuid>,
-    input: Option<CreateCartInput>,
-) -> Result<CartView> {
-    let currency = input
-        .and_then(|i| i.currency)
-        .unwrap_or_else(|| "BRL".to_string())
-        .trim()
-        .to_uppercase();
-
-    if currency.len() != 3 {
-        return Err(Error::BadRequest(
-            "currency must be a 3-letter ISO code (e.g. BRL, USD)".to_string(),
-        ));
-    }
+/// The cart uses the store currency. There is no conversion, so a currency sent by the client is
+/// never used: prices are amounts in the store currency.
+pub async fn create_cart(ctx: &AppContext, customer_id: Option<Uuid>) -> Result<CartView> {
+    let currency = store_settings::get_settings(ctx).await?.default_currency;
 
     let now = Utc::now().fixed_offset();
     let expires_at = (Utc::now() + Duration::days(DEFAULT_CART_TTL_DAYS)).fixed_offset();

@@ -15,6 +15,7 @@ use crate::{
         account,
         audit::{self, AuditActor},
         events::{self, DomainEventInput},
+        rate_limit,
     },
 };
 
@@ -181,16 +182,25 @@ pub async fn login(
     input: LoginInput,
     require_admin: bool,
 ) -> Result<AuthResponse> {
+    let account_key = input.email.trim().to_lowercase();
+    if rate_limit::is_blocked(rate_limit::FAILED_LOGIN, &account_key) {
+        return Err(rate_limit::too_many_requests());
+    }
+    let wrong_credentials = || {
+        rate_limit::record(rate_limit::FAILED_LOGIN, &account_key);
+        Error::Unauthorized("invalid credentials".to_string())
+    };
+
     let user = users::find_by_email(&ctx.db, &input.email)
         .await?
-        .ok_or_else(|| Error::Unauthorized("invalid credentials".to_string()))?;
+        .ok_or_else(wrong_credentials)?;
 
     if !user.is_active {
         return Err(Error::Unauthorized("account is inactive".to_string()));
     }
 
     if !hash::verify_password(&input.password, &user.password_hash) {
-        return Err(Error::Unauthorized("invalid credentials".to_string()));
+        return Err(wrong_credentials());
     }
 
     if require_admin && !user.is_admin_panel_user() {

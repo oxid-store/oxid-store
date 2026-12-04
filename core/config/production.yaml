@@ -26,8 +26,9 @@ server:
   middlewares:
     cors:
       enable: true
-      allow_origins:
-        - "*"
+      # Só a própria loja por padrão. Para um front-end em outro domínio:
+      # CORS_ALLOW_ORIGINS=https://loja.exemplo.com,https://outra.exemplo.com
+      allow_origins: [<% for origin in get_env(name="CORS_ALLOW_ORIGINS", default="") | split(pat=",") %>"<%= origin | trim %>",<% endfor %>]
       allow_headers:
         - Content-Type
         - Authorization

@@ -1,26 +1,18 @@
-use axum::{body::Bytes, extract::Path};
+use axum::extract::Path;
 use loco_rs::prelude::*;
 use uuid::Uuid;
 
 use crate::services::{
     auth::{AuthUser, OptionalAuthUser},
-    cart::{self, AddCartItemInput, ApplyCouponInput, CreateCartInput, UpdateCartItemInput},
+    cart::{self, AddCartItemInput, ApplyCouponInput, UpdateCartItemInput},
 };
 
 pub(crate) async fn create(
     OptionalAuthUser(user): OptionalAuthUser,
     State(ctx): State<AppContext>,
-    body: Bytes,
 ) -> Result<Response> {
-    let input = if body.is_empty() {
-        None
-    } else {
-        let parsed: CreateCartInput = serde_json::from_slice(&body)
-            .map_err(|e| Error::BadRequest(format!("invalid json payload: {e}")))?;
-        Some(parsed)
-    };
     let customer_id = user.map(|u| u.id);
-    let cart = cart::create_cart(&ctx, customer_id, input).await?;
+    let cart = cart::create_cart(&ctx, customer_id).await?;
     format::json(cart)
 }
 

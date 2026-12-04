@@ -13,7 +13,8 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
   [Deploy Guide](./docs/DEPLOY_GUIDE.md#_5-the-storage-folder).
 - **Admin sessions:** everyone signs in to the Admin again. Scripts that used the storefront sign-in
   to call the Admin API must use `/api/v1/admin/auth/login` or an API token.
-- **Themes:** add the `/account/reset-password` page.
+- **Themes:** add the `/account/reset-password` page. Keep the mount element empty and use
+  `/p/{slug}` and `/c/{slug}`. Unknown products and collections now answer `404`.
 - **Database password:** installs that relied on the old default password must set
   `POSTGRES_PASSWORD` in `.env` to the current password.
 - **Checkout API:** `shipping_cents` and `discount_cents` sent by the client are ignored. Send
@@ -30,6 +31,8 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 - E-mail delivery by SMTP or an `email` plugin, and order e-mails.
 - Code on new devices for the Admin, remembered devices and a server command for recovery.
 - Password recovery for customers and admins.
+- Search and AI metadata written into theme pages, `robots.txt`, `sitemap.xml`, `llms.txt`, a
+  product feed and a setting for AI crawlers.
 - Rate limits for sign-in, registration, password change and coupon attempts.
 - CI for pull requests, contributor agreement and security policy.
 

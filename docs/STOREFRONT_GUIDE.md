@@ -110,6 +110,38 @@ by e-mail. A customer token is never accepted by the Admin API, even for an admi
 
 ---
 
+## Search Engines and AI Answer Engines
+
+A theme served by OxidStore stays a static build. On every page request the core writes into its
+`index.html`:
+
+| Page | Written by the core |
+| :--- | :--- |
+| `/` | Title, description, Open Graph, `Organization` data, list of collections and products |
+| `/p/{slug}` | Title and description (`seo_title`, `seo_description`), `Product` data with price and stock, product text |
+| `/c/{slug}` | Title, description, `CollectionPage` data, list of products |
+| `/cart`, `/checkout`, `/account`, `/orders/...` | `noindex` |
+| Any other path | Canonical link and store description; your title is kept |
+
+An unknown product or collection answers `404`.
+
+Rules for theme authors:
+
+- **Use `/p/{slug}` and `/c/{slug}`** for products and collections.
+- **Keep the mount element empty**, `<div id="app"></div>` or `<div id="root"></div>`. The core puts
+  the page text there and your framework replaces it when it starts. Without an empty mount element
+  the text goes into `<noscript>`.
+- Your own Open Graph, Twitter, robots and canonical tags are replaced. Title and description are
+  replaced only when the core has its own.
+
+The core also serves `/robots.txt`, `/sitemap.xml`, `/llms.txt` and `/feeds/products.xml` (RSS 2.0
+in Google Merchant format, one item per variant). A theme file with one of these names is not
+served. Addresses use `APP_HOST`.
+
+**Externally hosted frontends** handle their own SEO with the public API.
+
+---
+
 ## 3. Deploying & Updating Your Custom Storefront
 
 You have **two ways** to deploy and update a custom storefront on an already-running OxidStore instance — without touching your database, orders, plugins, or `/admin`:

@@ -17,7 +17,7 @@ use crate::{
         audit::{self, AuditActor},
         auth,
         email_texts::{self, Language},
-        mail, rate_limit, store_settings,
+        mail, rate_limit, seo, store_settings,
     },
 };
 
@@ -32,16 +32,6 @@ pub struct ForgotPasswordInput {
 pub struct ResetPasswordInput {
     pub token: String,
     pub password: String,
-}
-
-/// Public address of the store, from `APP_HOST`. Never taken from the request.
-fn store_url(ctx: &AppContext) -> String {
-    let host = ctx.config.server.host.trim_end_matches('/');
-    if host == "http://localhost" {
-        format!("{host}:{}", ctx.config.server.port)
-    } else {
-        host.to_string()
-    }
 }
 
 /// Always succeeds from the caller's point of view: it must not tell whether the e-mail exists.
@@ -93,7 +83,7 @@ pub async fn request(
     } else {
         "/account/reset-password"
     };
-    let link = format!("{}{path}?token={token}", store_url(ctx));
+    let link = format!("{}{path}?token={token}", seo::public_url(ctx));
     if deliver {
         let store = store_settings::get_settings(ctx).await?;
         mail::enqueue(

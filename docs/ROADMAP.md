@@ -42,15 +42,15 @@ list of routes before and after is identical.
 - [x] Server command that issues a code when e-mail is down.
 - [x] Password recovery and transactional e-mail for orders.
 
-## Phase 4 · SEO and GEO (search engines and AI answer engines)
+## Phase 4 · SEO and GEO (search engines and AI answer engines) (done)
 
 Themes stay static (Vue or any other stack) and are still uploaded as a `.zip`.
 
-- [ ] The core renders title, description and Open Graph tags into the theme's `index.html`.
-- [ ] Structured data for products and the organization, and page text as HTML matching what
+- [x] The core renders title, description and Open Graph tags into the theme's `index.html`.
+- [x] Structured data for products and the organization, and page text as HTML matching what
   shoppers see.
-- [ ] `sitemap.xml`, `robots.txt`, `llms.txt` and a machine-readable product feed.
-- [ ] Store setting to allow or block AI crawlers.
+- [x] `sitemap.xml`, `robots.txt`, `llms.txt` and a machine-readable product feed.
+- [x] Store setting to allow or block AI crawlers.
 
 Externally hosted frontends handle their own SEO through the public API.
 

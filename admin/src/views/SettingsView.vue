@@ -48,6 +48,7 @@ const storeForm = reactive({
   weight_unit: 'g',
   dimension_unit: 'cm',
   shipping_origin_zip: '',
+  allow_ai_crawlers: true,
 })
 const savingStore = ref(false)
 const store = useFeedback()
@@ -92,6 +93,7 @@ async function loadStoreSettings() {
     storeForm.weight_unit = s.weight_unit
     storeForm.dimension_unit = s.dimension_unit
     storeForm.shipping_origin_zip = s.shipping_origin_zip || ''
+    storeForm.allow_ai_crawlers = s.allow_ai_crawlers
   } catch (err) {
     store.showError(err instanceof Error ? err : t('set.storeLoadFail'))
   }
@@ -115,6 +117,7 @@ async function saveStoreSettings() {
         weight_unit: storeForm.weight_unit,
         dimension_unit: storeForm.dimension_unit,
         shipping_origin_zip: storeForm.shipping_origin_zip,
+        allow_ai_crawlers: storeForm.allow_ai_crawlers,
       }),
     })
     storeForm.accepted_currencies = [...saved.accepted_currencies]
@@ -288,6 +291,17 @@ onMounted(async () => {
                 <span v-if="cur.code === storeForm.default_currency" style="opacity: 0.75">· {{ t('set.defaultTag') }}</span>
               </button>
             </div>
+          </div>
+
+          <div class="field-wrap">
+            <label class="ob-row" style="gap: 8px; font-size: 14px">
+              <input v-model="storeForm.allow_ai_crawlers" type="checkbox" />
+              {{ t('set.allowAi') }}
+            </label>
+            <p class="muted" style="margin: 0; font-size: 13px">{{ t('set.allowAiHint') }}</p>
+            <p class="mono" style="margin: 0; font-size: 12px; display: flex; flex-wrap: wrap; gap: 12px">
+              <a v-for="file in ['/robots.txt', '/sitemap.xml', '/llms.txt', '/feeds/products.xml']" :key="file" :href="file" target="_blank" rel="noopener">{{ file }}</a>
+            </p>
           </div>
 
           <div class="ob-row" style="justify-content: space-between; padding-top: 6px; border-top: 1px solid var(--color-hairline)">

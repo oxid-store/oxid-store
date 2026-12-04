@@ -7,6 +7,7 @@ pub fn register(routes: AppRoutes) -> AppRoutes {
     routes
         .add_route(media())
         .add_route(admin_panel())
+        .add_route(discovery())
         // Catch-all of the storefront theme
         .add_route(storefront())
 }
@@ -25,6 +26,17 @@ fn admin_panel() -> Routes {
     Routes::new()
         .add("/admin", get(handlers::admin_index))
         .add("/admin/{*path}", get(handlers::admin_wildcard))
+}
+
+/// Files read by search engines, AI answer engines and product catalogs
+fn discovery() -> Routes {
+    use crate::controllers::storefront::spa as handlers;
+
+    Routes::new()
+        .add("/robots.txt", get(handlers::robots))
+        .add("/sitemap.xml", get(handlers::sitemap))
+        .add("/llms.txt", get(handlers::llms))
+        .add("/feeds/products.xml", get(handlers::product_feed))
 }
 
 fn storefront() -> Routes {

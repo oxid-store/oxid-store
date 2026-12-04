@@ -29,6 +29,7 @@
 | **AI-Native Administration (MCP)** | Built-in `POST /api/v1/mcp` (JSON-RPC 2.0) endpoint with scoped API tokens (`oxid_mcp_...`), 36 admin tools, and live documentation resources. |
 | **Sandboxed Wasm Plugins (`.oxid`)** | Extend payments, shipping, address lookup, and media storage (S3/R2/MinIO) without recompiling the core — running inside an **Extism** sandbox with **AES-256-GCM** encrypted secrets. |
 | **ACID Checkout & Integer Cents** | Every monetary value is an integer `i64` (cents). Stock reservation uses `SELECT ... FOR UPDATE` with an automatic background reaper for expired orders. |
+| **Search and AI Answer Engines** | Theme pages get titles, Open Graph and structured data from the core, plus `sitemap.xml`, `robots.txt`, `llms.txt` and a product feed. |
 | **Headless-First** | Use the included Vue 3 Storefront out of the box or build your own in Next.js, Nuxt, Astro, Mobile, or any stack via the public REST API. |
 | **Docker-First** | Zero host dependencies. Boot the full stack with `docker compose up` and update directly from GitHub Releases. |
 

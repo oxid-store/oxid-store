@@ -24,6 +24,7 @@ pub struct StoreSettingsDto {
     pub weight_unit: String,
     pub dimension_unit: String,
     pub shipping_origin_zip: Option<String>,
+    pub allow_ai_crawlers: bool,
     pub updated_at: chrono::DateTime<chrono::FixedOffset>,
 }
 
@@ -40,6 +41,7 @@ pub struct UpdateStoreSettingsInput {
     pub weight_unit: Option<String>,
     pub dimension_unit: Option<String>,
     pub shipping_origin_zip: Option<String>,
+    pub allow_ai_crawlers: Option<bool>,
 }
 
 impl From<store_settings::Model> for StoreSettingsDto {
@@ -58,6 +60,7 @@ impl From<store_settings::Model> for StoreSettingsDto {
             weight_unit: m.weight_unit,
             dimension_unit: m.dimension_unit,
             shipping_origin_zip: m.shipping_origin_zip,
+            allow_ai_crawlers: m.allow_ai_crawlers,
             updated_at: m.updated_at,
         }
     }
@@ -85,6 +88,7 @@ async fn ensure_row(ctx: &AppContext) -> Result<store_settings::Model> {
         weight_unit: Set("g".to_string()),
         dimension_unit: Set("cm".to_string()),
         shipping_origin_zip: Set(None),
+        allow_ai_crawlers: Set(true),
         updated_at: Set(now),
     }
     .insert(&ctx.db)
@@ -111,6 +115,7 @@ fn settings_snapshot(dto: &StoreSettingsDto) -> Value {
         "weight_unit": dto.weight_unit,
         "dimension_unit": dto.dimension_unit,
         "shipping_origin_zip": dto.shipping_origin_zip,
+        "allow_ai_crawlers": dto.allow_ai_crawlers,
     })
 }
 
@@ -248,6 +253,10 @@ pub async fn update_settings(
             }
             active.shipping_origin_zip = Set(Some(trimmed));
         }
+    }
+
+    if let Some(allow) = input.allow_ai_crawlers {
+        active.allow_ai_crawlers = Set(allow);
     }
 
     active.updated_at = Set(Utc::now().fixed_offset());

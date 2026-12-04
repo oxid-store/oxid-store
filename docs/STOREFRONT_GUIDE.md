@@ -142,6 +142,39 @@ served. Addresses use `APP_HOST`.
 
 ---
 
+## Your Own Pages (`theme.json`)
+
+A theme can have any page it wants, without the Admin. Declare the ones that should be found by
+search and AI engines:
+
+```json
+{
+  "slug": "my-theme",
+  "name": "My Theme",
+  "version": "1.0.0",
+  "pages": [
+    {
+      "path": "/our-story",
+      "title": "Our story",
+      "description": "Who we are.",
+      "content": "First paragraph.\n\n## A heading\n\n- A list item"
+    }
+  ]
+}
+```
+
+- For each declared path the core writes the title, description and text into the served page, and
+  lists it in `sitemap.xml`.
+- `content` is plain text: blank lines separate paragraphs, `## ` starts a heading, `- ` a list item.
+- `path` uses lowercase letters, numbers and `-`, with up to 3 segments. `/p`, `/c`, `/cart`,
+  `/checkout`, `/account`, `/orders`, `/privacy`, `/terms`, `/admin`, `/api`, `/media` and
+  `/assets` are reserved. Up to 50 pages.
+- Your theme draws the page. The core ignores other fields, so you may add your own. The bundled
+  storefront reads `layout` (`text`, `story`, `faq`, `contact`) and `menu`, so a new page there
+  needs only a new entry in `theme.json`.
+
+---
+
 ## Privacy (LGPD and GDPR)
 
 A theme must:

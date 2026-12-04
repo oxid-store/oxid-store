@@ -12,6 +12,7 @@ use crate::{
         catalog::{self, ListProductsFilter, StorefrontProductDetail, StorefrontVariantDto},
         collections as collection_service, privacy,
         store_settings::{self, StoreSettingsDto},
+        themes::ThemePage,
     },
 };
 
@@ -434,7 +435,7 @@ fn plain_page(base: &str, store: &StoreSettingsDto, path: &str) -> PageMeta {
 }
 
 /// Metadados da rota pedida. As rotas `/p/{slug}` e `/c/{slug}` são o contrato dos temas.
-pub async fn page(ctx: &AppContext, path: &str) -> Result<PageMeta> {
+pub async fn page(ctx: &AppContext, path: &str, theme: &[ThemePage]) -> Result<PageMeta> {
     let base = public_url(ctx);
     let store = store_settings::get_settings(ctx).await?;
     let path = path.trim_matches('/');
@@ -530,10 +531,27 @@ pub async fn page(ctx: &AppContext, path: &str) -> Result<PageMeta> {
                 ..plain_page(&base, &store, "")
             })
         }
-        _ => Ok(PageMeta {
-            description: store.store_description.as_deref().map(|d| summary(d, 160)),
-            ..plain_page(&base, &store, path)
+        _ => Ok(match theme.iter().find(|p| p.path[1..] == *path) {
+            Some(own) => theme_page(&base, &store, own),
+            None => PageMeta {
+                description: store.store_description.as_deref().map(|d| summary(d, 160)),
+                ..plain_page(&base, &store, path)
+            },
         }),
+    }
+}
+
+fn theme_page(base: &str, store: &StoreSettingsDto, own: &ThemePage) -> PageMeta {
+    let description = own.description.as_deref().unwrap_or(&own.content);
+    PageMeta {
+        title: Some(format!("{} · {}", own.title, store.store_name)),
+        description: Some(summary(description, 160)).filter(|d| !d.is_empty()),
+        body: Some(format!(
+            "<h1>{}</h1>{}",
+            escape(&own.title),
+            text_html(&own.content)
+        )),
+        ..plain_page(base, store, &own.path[1..])
     }
 }
 
@@ -580,7 +598,7 @@ pub async fn robots(ctx: &AppContext) -> Result<String> {
     Ok(robots_body(&public_url(ctx), store.allow_ai_crawlers))
 }
 
-pub async fn sitemap(ctx: &AppContext) -> Result<String> {
+pub async fn sitemap(ctx: &AppContext, theme: &[ThemePage]) -> Result<String> {
     let base = public_url(ctx);
     let mut xml = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n",
@@ -593,6 +611,9 @@ pub async fn sitemap(ctx: &AppContext) -> Result<String> {
         ));
     };
     add(format!("{base}/"), None);
+    for own in theme {
+        add(format!("{base}{}", own.path), None);
+    }
     for slug in privacy::PAGE_SLUGS {
         if let Some(page) = privacy::published_page(ctx, slug).await? {
             add(

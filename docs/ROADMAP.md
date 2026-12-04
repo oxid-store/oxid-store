@@ -74,11 +74,31 @@ Externally hosted frontends handle their own SEO through the public API.
   by the core, accepts inbound webhooks and runs scheduled tasks.
 - [x] Shipments, returns and refunds.
 
-## Phase 7 · Later
+## Phase 7 · Complete default storefront
 
-- [ ] Admin user management.
-- [ ] Category tree with images.
-- [ ] CSV import and export.
-- [ ] Taxes.
+- [x] Mega menu, story, FAQ, returns, delivery and contact pages, favorites, recently viewed
+  products and a 404 page.
+- [x] Themes declare their own pages in `theme.json`, with metadata and sitemap entries.
+
+## Phase 8 · AI-first administration
+
+The store owner manages the store by talking to an AI connected through MCP.
+
+- [ ] Catalog import from any spreadsheet: the AI reads the file where it is, maps the columns and
+  sends the rows. The core checks them, shows what would be created, updated or refused, and applies
+  only what was confirmed. Repeating an import does not duplicate products.
+- [ ] Bulk price and stock updates with the same preview and confirmation.
+- [ ] Catalog health check for the AI: missing images, descriptions, GTIN or NCM, and odd prices.
+
+## Phase 9 · Team and developers
+
+- [ ] Several Admin users with roles.
 - [ ] OpenAPI reference and a store owner guide.
+
+## Later
+
+- [ ] Google Drive and other integration plugins.
+- [ ] Category tree with images.
+- [ ] CSV export.
+- [ ] Taxes.
 - [ ] Official server-rendered storefront template.

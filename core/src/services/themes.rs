@@ -28,6 +28,60 @@ pub struct ThemeManifest {
     pub description: Option<String>,
 }
 
+const MAX_PAGES: usize = 50;
+const RESERVED_PATHS: &[&str] = &[
+    "account", "admin", "api", "assets", "c", "cart", "checkout", "media", "orders", "p",
+    "privacy", "terms",
+];
+
+/// Página própria do tema, declarada em `theme.json` para o core descrevê-la aos buscadores.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct ThemePage {
+    pub path: String,
+    pub title: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    /// Texto simples: parágrafos, `## ` para títulos e `- ` para listas.
+    #[serde(default)]
+    pub content: String,
+}
+
+impl ThemePage {
+    fn is_valid(&self) -> bool {
+        let Some(rest) = self.path.strip_prefix('/') else {
+            return false;
+        };
+        let segments: Vec<&str> = rest.split('/').collect();
+        segments.len() <= 3
+            && segments.iter().all(|s| valid_slug(s))
+            && !RESERVED_PATHS.contains(&segments[0])
+            && !self.title.trim().is_empty()
+            && self.title.chars().count() <= 120
+            && self.description.as_ref().is_none_or(|d| d.chars().count() <= 300)
+            && self.content.chars().count() <= 20_000
+    }
+}
+
+/// As páginas válidas do `theme.json`. Uma entrada errada é ignorada: a loja continua abrindo.
+pub fn parse_pages(raw: &[u8]) -> Vec<ThemePage> {
+    let Ok(manifest) = serde_json::from_slice::<serde_json::Value>(raw) else {
+        return Vec::new();
+    };
+    let mut pages: Vec<ThemePage> = Vec::new();
+    for entry in manifest["pages"].as_array().into_iter().flatten() {
+        let Ok(page) = serde_json::from_value::<ThemePage>(entry.clone()) else {
+            continue;
+        };
+        if page.is_valid() && !pages.iter().any(|p| p.path == page.path) {
+            pages.push(page);
+        }
+        if pages.len() == MAX_PAGES {
+            break;
+        }
+    }
+    pages
+}
+
 #[derive(Serialize)]
 pub struct ThemeVersion {
     pub slug: String,
@@ -112,7 +166,7 @@ fn manifest_from_zip(path: &Path) -> Option<ThemeManifest> {
         .min_by_key(|n| n.len())?
         .to_string();
     let mut raw = Vec::new();
-    archive.by_name(&name).ok()?.take(64 * 1024).read_to_end(&mut raw).ok()?;
+    archive.by_name(&name).ok()?.take(2 * 1024 * 1024).read_to_end(&mut raw).ok()?;
     parse_manifest(&raw).ok()
 }
 
@@ -169,6 +223,24 @@ pub fn prune(root: &Path) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn theme_pages_skip_reserved_and_broken_entries() {
+        let raw = br#"{"pages":[
+            {"path":"/nossa-historia","title":"Story"},
+            {"path":"/nossa-historia","title":"Twice"},
+            {"path":"/checkout","title":"Taken"},
+            {"path":"/p/x","title":"Taken"},
+            {"path":"/../etc","title":"Bad"},
+            {"path":"no-slash","title":"Bad"},
+            {"path":"/ok/sub","title":""},
+            {"title":"No path"}
+        ]}"#;
+        let pages = super::parse_pages(raw);
+        assert_eq!(pages.len(), 1);
+        assert_eq!(pages[0].title, "Story");
+        assert!(super::parse_pages(b"not json").is_empty());
+    }
+
     use super::*;
 
     #[test]

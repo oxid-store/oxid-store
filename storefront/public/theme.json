@@ -1,0 +1,43 @@
+{
+  "slug": "oxidstore-default",
+  "name": "OxidStore Default",
+  "version": "1.0.0",
+  "description": "Default storefront bundled with OxidStore.",
+  "pages": [
+    {
+      "path": "/nossa-historia",
+      "title": "Nossa história",
+      "layout": "story",
+      "menu": true,
+      "description": "Quem somos, como escolhemos os produtos e o que você pode esperar da loja.",
+      "content": "Esta loja nasceu para vender com clareza: preço, estoque e prazo à vista antes de você decidir.\n\n## Como escolhemos\n\nCada item do catálogo entra com descrição, fotos e variações conferidas. O estoque mostrado é o estoque disponível.\n\n## O que prometemos\n\n- Preço final antes do pagamento\n- Rastreio na página do pedido\n- Um canal direto para falar com a loja\n\n## Fale com a gente\n\nTem uma dúvida ou uma sugestão? Escreva pela página de contato ou envie uma mensagem dentro do seu pedido."
+    },
+    {
+      "path": "/perguntas-frequentes",
+      "title": "Perguntas frequentes",
+      "layout": "faq",
+      "description": "Respostas sobre pedidos, pagamento, entrega e devolução.",
+      "content": "## Como acompanho meu pedido?\n\nEntre em Minha conta e abra o pedido. O status e o rastreio aparecem ali.\n\n## Quais são as formas de pagamento?\n\nO checkout mostra as formas disponíveis antes de você confirmar a compra.\n\n## Quanto custa o frete?\n\nO valor e o prazo aparecem no checkout depois que você informa o CEP.\n\n## Posso devolver um produto?\n\nSim. Veja a página de trocas e devoluções.\n\n## Como falo com a loja?\n\nPela página de contato ou pelas mensagens dentro do pedido."
+    },
+    {
+      "path": "/trocas-e-devolucoes",
+      "title": "Trocas e devoluções",
+      "description": "Como desistir de uma compra, devolver um produto e receber o reembolso.",
+      "content": "## Desistência\n\nEm compras pela internet você pode desistir em até 7 dias após o recebimento (artigo 49 do Código de Defesa do Consumidor).\n\n## Como pedir\n\n- Entre em Minha conta e abra o pedido entregue\n- Escolha os itens e conte o motivo\n- Acompanhe a resposta da loja na mesma página\n\n## Reembolso\n\nDepois que a loja registra o reembolso, ele aparece na página do pedido."
+    },
+    {
+      "path": "/entregas",
+      "title": "Entregas",
+      "description": "Frete, prazos e rastreio dos pedidos.",
+      "content": "## Frete e prazo\n\nInforme o CEP no checkout para ver as opções, os valores e os prazos.\n\n## Rastreio\n\nQuando o pedido é enviado, a transportadora e o código de rastreio aparecem na página do pedido.\n\n## Problema na entrega\n\nSe algo não chegou como esperado, envie uma mensagem dentro do pedido."
+    },
+    {
+      "path": "/contato",
+      "title": "Contato",
+      "layout": "contact",
+      "menu": true,
+      "description": "Fale com a loja.",
+      "content": "Para assuntos sobre um pedido, use as mensagens dentro dele: a conversa fica junto da compra."
+    }
+  ]
+}

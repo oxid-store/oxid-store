@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import TextBlocks from '../components/TextBlocks.vue'
 import { legalPage, textBlocks, type LegalPage } from '../lib/privacy'
 
 const route = useRoute()
@@ -24,13 +25,7 @@ watch(
     <p v-if="loading" class="text-sm">Carregando...</p>
     <template v-else-if="page">
       <h1 class="text-3xl font-bold tracking-tight text-stone-900">{{ page.title }}</h1>
-      <template v-for="(block, index) in blocks" :key="index">
-        <h2 v-if="block.kind === 'heading'" class="text-lg font-semibold text-stone-900">{{ block.lines[0] }}</h2>
-        <ul v-else-if="block.kind === 'list'" class="list-disc pl-5 space-y-1">
-          <li v-for="(line, i) in block.lines" :key="i">{{ line }}</li>
-        </ul>
-        <p v-else class="whitespace-pre-line leading-relaxed">{{ block.lines[0] }}</p>
-      </template>
+      <TextBlocks :blocks="blocks" />
     </template>
     <p v-else class="text-sm">Esta página ainda não foi publicada pela loja.</p>
   </article>

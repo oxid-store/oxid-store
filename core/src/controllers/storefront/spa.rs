@@ -8,7 +8,7 @@ use axum::{
 use loco_rs::prelude::*;
 use rust_embed::RustEmbed;
 
-use crate::services::seo;
+use crate::services::{seo, themes};
 
 #[derive(RustEmbed)]
 #[folder = "../storefront/dist"]
@@ -75,6 +75,17 @@ fn theme_index() -> Option<Vec<u8>> {
     StorefrontAssets::get("index.html").map(|f| f.data.into_owned())
 }
 
+/// Pages the active theme declares in its `theme.json`.
+fn theme_pages() -> Vec<themes::ThemePage> {
+    let custom = storefront_dir();
+    let raw = if custom.join("index.html").is_file() {
+        std::fs::read(custom.join(themes::THEME_FILE)).ok()
+    } else {
+        StorefrontAssets::get(themes::THEME_FILE).map(|f| f.data.into_owned())
+    };
+    raw.map(|raw| themes::parse_pages(&raw)).unwrap_or_default()
+}
+
 /// A static file of the active theme. `None` means the path is a page.
 fn serve_file(target: &str) -> Option<Response> {
     // 1. Custom Storefront override on disk (storage/themes/index.html)
@@ -113,7 +124,7 @@ async fn serve_page(ctx: &AppContext, path: &str) -> Response {
             .into_response();
     };
     let mut status = StatusCode::OK;
-    let html = match (std::str::from_utf8(&bytes), seo::page(ctx, path).await) {
+    let html = match (std::str::from_utf8(&bytes), seo::page(ctx, path, &theme_pages()).await) {
         (Ok(html), Ok(meta)) => {
             if meta.not_found {
                 status = StatusCode::NOT_FOUND;
@@ -184,7 +195,7 @@ pub(crate) async fn robots(State(ctx): State<AppContext>) -> Result<Response> {
 }
 
 pub(crate) async fn sitemap(State(ctx): State<AppContext>) -> Result<Response> {
-    Ok(document("application/xml; charset=utf-8", seo::sitemap(&ctx).await?))
+    Ok(document("application/xml; charset=utf-8", seo::sitemap(&ctx, &theme_pages()).await?))
 }
 
 pub(crate) async fn llms(State(ctx): State<AppContext>) -> Result<Response> {

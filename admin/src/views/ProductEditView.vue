@@ -613,7 +613,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
                 </select>
                 <button
                   type="button"
-                  class="btn btn--sm"
+                  class="btn"
                   @click="showInlineMfg = !showInlineMfg"
                 >
                   {{ t('pe.newManufacturerBtn') }}
@@ -628,13 +628,13 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
                 />
                 <button
                   type="button"
-                  class="btn btn--primary btn--sm"
+                  class="btn btn--primary"
                   :disabled="creatingMfg || !inlineMfgName.trim()"
                   @click="createManufacturerInline"
                 >
                   {{ t('common.save') }}
                 </button>
-                <button type="button" class="btn btn--ghost btn--sm" @click="showInlineMfg = false">
+                <button type="button" class="btn btn--ghost" @click="showInlineMfg = false">
                   {{ t('common.cancel') }}
                 </button>
               </div>

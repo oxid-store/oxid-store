@@ -460,7 +460,7 @@ onMounted(async () => {
               </option>
             </select>
 
-            <button type="button" class="btn btn--sm" @click="loadDeliveries(deliveriesPage)">
+            <button type="button" class="btn" @click="loadDeliveries(deliveriesPage)">
               {{ t('webhooks.refresh') }}
             </button>
           </div>

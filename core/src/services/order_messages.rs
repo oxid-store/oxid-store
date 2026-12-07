@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use crate::models::{
     order_messages::{self as messages, Column},
-    orders, users,
+    orders, store_settings, users,
 };
 
 const MAX_BODY_CHARS: usize = 2000;
@@ -208,6 +208,11 @@ pub async fn post_message(
         )
         .await?;
     } else {
+        if !customer_messages_enabled(ctx).await? {
+            return Err(Error::BadRequest(
+                "this store is not taking messages about orders right now".to_string(),
+            ));
+        }
         let awaiting = messages::Entity::find()
             .filter(Column::OrderId.eq(order_id))
             .filter(Column::NeedsReply.eq(true))
@@ -231,6 +236,15 @@ pub async fn post_message(
     }
     .insert(&ctx.db)
     .await?)
+}
+
+/// Store setting: when off, customers cannot start or continue a conversation.
+/// A store that never saved its settings keeps the default (on).
+pub async fn customer_messages_enabled(ctx: &AppContext) -> Result<bool> {
+    Ok(store_settings::Entity::find_by_id("default".to_string())
+        .one(&ctx.db)
+        .await?
+        .map_or(true, |s| s.customer_messages_enabled))
 }
 
 async fn find_order(ctx: &AppContext, order_id: Uuid) -> Result<orders::Model> {

@@ -19,6 +19,7 @@ pub struct Model {
     pub shipping_origin_zip: Option<String>,
     pub allow_ai_crawlers: bool,
     pub show_cookie_notice: bool,
+    pub customer_messages_enabled: bool,
     pub tracking_scripts: Json,
     pub updated_at: DateTimeWithTimeZone,
 }

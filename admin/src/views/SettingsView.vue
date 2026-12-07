@@ -49,6 +49,7 @@ const storeForm = reactive({
   dimension_unit: 'cm',
   shipping_origin_zip: '',
   allow_ai_crawlers: true,
+  customer_messages_enabled: true,
 })
 const savingStore = ref(false)
 const store = useFeedback()
@@ -94,6 +95,7 @@ async function loadStoreSettings() {
     storeForm.dimension_unit = s.dimension_unit
     storeForm.shipping_origin_zip = s.shipping_origin_zip || ''
     storeForm.allow_ai_crawlers = s.allow_ai_crawlers
+    storeForm.customer_messages_enabled = s.customer_messages_enabled
   } catch (err) {
     store.showError(err instanceof Error ? err : t('set.storeLoadFail'))
   }
@@ -118,6 +120,7 @@ async function saveStoreSettings() {
         dimension_unit: storeForm.dimension_unit,
         shipping_origin_zip: storeForm.shipping_origin_zip,
         allow_ai_crawlers: storeForm.allow_ai_crawlers,
+        customer_messages_enabled: storeForm.customer_messages_enabled,
       }),
     })
     storeForm.accepted_currencies = [...saved.accepted_currencies]
@@ -302,6 +305,14 @@ onMounted(async () => {
             <p class="mono" style="margin: 0; font-size: 12px; display: flex; flex-wrap: wrap; gap: 12px">
               <a v-for="file in ['/robots.txt', '/sitemap.xml', '/llms.txt', '/feeds/products.xml']" :key="file" :href="file" target="_blank" rel="noopener">{{ file }}</a>
             </p>
+          </div>
+
+          <div class="field-wrap">
+            <label class="ob-row" style="gap: 8px; font-size: 14px">
+              <input v-model="storeForm.customer_messages_enabled" type="checkbox" />
+              {{ t('set.customerMessages') }}
+            </label>
+            <p class="muted" style="margin: 0; font-size: 13px">{{ t('set.customerMessagesHint') }}</p>
           </div>
 
           <div class="ob-row" style="justify-content: space-between; padding-top: 6px; border-top: 1px solid var(--color-hairline)">

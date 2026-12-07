@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { apiRequest, formatCents, type Conversation, type ConversationPage } from '../lib/api'
+import { apiRequest, formatCents, type Conversation, type ConversationPage, type StoreSettings } from '../lib/api'
 import { formatDateTime, statusLabel, t } from '../lib/i18n'
 import { awaitingCount } from '../composables/useInbox'
 import { useFeedback } from '../composables/useFeedback'
@@ -17,6 +17,7 @@ const total = ref(0)
 const conversations = ref<Conversation[]>([])
 const openId = ref<string | null>(null)
 const loading = ref(true)
+const messagesEnabled = ref(true)
 const { error, feedback, showError, clear } = useFeedback()
 
 let seq = 0
@@ -63,7 +64,18 @@ function preview(c: Conversation) {
   return c.messages[c.messages.length - 1]?.body ?? ''
 }
 
-onMounted(load)
+async function loadSetting() {
+  try {
+    messagesEnabled.value = (await apiRequest<StoreSettings>('/api/v1/admin/settings')).customer_messages_enabled
+  } catch {
+    // o aviso é só um lembrete; a caixa de entrada funciona sem ele
+  }
+}
+
+onMounted(() => {
+  load()
+  loadSetting()
+})
 </script>
 
 <template>
@@ -77,6 +89,11 @@ onMounted(load)
     </header>
 
     <FeedbackBar :error="error" :feedback="feedback" />
+
+    <p v-if="!messagesEnabled" class="card muted" role="status" style="margin: 0; font-size: 14px">
+      {{ t('msg.disabledBanner') }}
+      <router-link to="/settings">{{ t('nav.settings') }}</router-link>
+    </p>
 
     <section class="card">
       <div class="tabs" role="tablist" style="margin-bottom: 16px">

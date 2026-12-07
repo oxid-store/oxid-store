@@ -8,6 +8,7 @@ import {
   formatDate,
   getOrder,
   statusMeta,
+  storeSettings,
   type OrderDetail,
 } from '../lib/api'
 import { notify } from '../lib/ui'
@@ -143,7 +144,7 @@ onBeforeUnmount(() => clearInterval(timer))
 
       <OrderAfterSales :key="order.id" :order="order" />
 
-      <OrderChat :key="order.id" :order-id="order.id" />
+      <OrderChat v-if="storeSettings?.customer_messages_enabled !== false" :key="order.id" :order-id="order.id" />
     </template>
   </div>
 </template>

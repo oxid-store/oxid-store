@@ -200,6 +200,7 @@ export interface StoreSettings {
   dimension_unit: string
   shipping_origin_zip?: string | null
   show_cookie_notice?: boolean
+  customer_messages_enabled?: boolean
   tracking_scripts?: import('./privacy').TrackingScript[]
 }
 

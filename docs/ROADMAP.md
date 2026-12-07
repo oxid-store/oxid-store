@@ -103,11 +103,13 @@ The store owner manages the store by talking to an AI connected through MCP.
 Plugins stay in the sandbox and never touch the database. They get a small set of capabilities that
 the core runs for them, and the store owner approves each one when installing or updating.
 
-- [ ] Capabilities in the manifest (`storage`, `read`, `actions`) and `data_version`. The store owner
-  approves them on install; an update that asks for more needs a new approval.
-- [ ] Isolated plugin storage (`plugin_data`) through host functions `store_get`, `store_set`,
-  `store_delete` and `store_list`, with quotas, a call limit and an Audit Log entry per write.
-  The core sets the plugin id; a plugin cannot read another plugin's data.
+- [x] Capability `storage` in the manifest, for `integration` plugins. The store owner approves it
+  on install; an update that adds it needs a new approval.
+- [ ] Capabilities `read` and `actions`, and `data_version`, with the same review.
+- [x] Isolated plugin storage (`plugin_data`) through host functions `store_get`, `store_set`,
+  `store_delete` and `store_list`, with a quota, size limits, a call limit per run and one Audit Log
+  entry for each run that writes. The core sets the plugin id; a plugin cannot read another
+  plugin's data. Example: `oxid-store-plugin-storage-demo`.
 - [ ] Read access through host functions, not SQL: abandoned carts (only customers who accepted
   marketing), then orders and products.
 - [ ] Safe plugin updates: `migrate(from, to)` with a snapshot first, automatic rollback if it fails,

@@ -2,6 +2,15 @@
 
 Planned work, in execution order. Nothing here is available until it appears in the other guides.
 
+## Product rule
+
+The core holds the data, the business rules and the events that every store needs. Anything that
+talks to a specific outside service (carrier, ERP, payment gateway, e-mail vendor) is a plugin.
+Open protocols that any provider accepts, such as SMTP, belong to the core.
+
+OxidStore aims to be a standard e-commerce platform: secure, built to scale, managed with AI, and
+customized only through plugins and storefronts, never by forking the core.
+
 ## Phase 1 · Structure (done)
 
 - [x] **Single `storage` folder** mounted at `/data/storage`, with `media/`, `plugins/`, `themes/`

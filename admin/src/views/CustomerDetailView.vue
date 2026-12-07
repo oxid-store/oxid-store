@@ -5,6 +5,7 @@ import { apiRequest, formatCents, type CustomerDetail, isOwner } from '../lib/ap
 import { formatDateTime, statusLabel, t } from '../lib/i18n'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
+import PluginPanels from '../components/PluginPanels.vue'
 
 const route = useRoute()
 const customer = ref<CustomerDetail | null>(null)
@@ -200,6 +201,8 @@ onMounted(loadCustomer)
           <button type="button" class="btn btn--sm" @click="deletePersonalData">{{ t('customers.delete') }}</button>
         </div>
       </section>
+
+      <PluginPanels slot-name="customer.detail" :context-id="customer.id" />
 
       <section class="card col-12">
         <div class="card__head">

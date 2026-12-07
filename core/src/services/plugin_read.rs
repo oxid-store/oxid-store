@@ -4,6 +4,7 @@
 use chrono::{Duration, Utc};
 use loco_rs::prelude::*;
 use sea_orm::{ConnectionTrait, DatabaseBackend, DatabaseConnection, Statement};
+use uuid::Uuid;
 use serde_json::{json, Value};
 
 /// Recursos que um plugin pode pedir em `capabilities.read`.
@@ -92,4 +93,54 @@ pub async fn abandoned_carts(
             }))
         })
         .collect()
+}
+
+const CUSTOMER_CART_SQL: &str = r#"
+SELECT c.id::text AS cart_id,
+       c.currency AS currency,
+       to_char(GREATEST(c.updated_at, MAX(ci.updated_at)) AT TIME ZONE 'UTC',
+               'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS last_activity_at,
+       COALESCE(SUM(ci.quantity::bigint * ci.unit_price_cents), 0)::bigint AS subtotal_cents,
+       json_agg(json_build_object(
+           'sku', v.sku,
+           'product', p.title,
+           'variant', v.title,
+           'quantity', ci.quantity,
+           'unit_price_cents', ci.unit_price_cents
+       ) ORDER BY ci.created_at) AS items,
+       COALESCE((SELECT k.marketing FROM consent_records k
+                 WHERE k.user_id = c.customer_id
+                 ORDER BY k.created_at DESC LIMIT 1), false) AS marketing_consent
+FROM carts c
+JOIN cart_items ci ON ci.cart_id = c.id
+JOIN product_variants v ON v.id = ci.variant_id
+JOIN products p ON p.id = v.product_id
+WHERE c.customer_id = $1
+GROUP BY c.id
+ORDER BY GREATEST(c.updated_at, MAX(ci.updated_at)) DESC
+LIMIT 1
+"#;
+
+/// O carrinho atual de um cliente, para a equipe da loja ver na tela dele. É dado operacional da
+/// própria loja, então não filtra por marketing; o consentimento vai junto para o plugin decidir
+/// se pode contatar ou exportar. `None` quando o cliente não tem carrinho com itens.
+pub async fn customer_cart(db: &DatabaseConnection, customer_id: Uuid) -> Result<Option<Value>> {
+    let row = db
+        .query_one_raw(Statement::from_sql_and_values(
+            DatabaseBackend::Postgres,
+            CUSTOMER_CART_SQL,
+            [customer_id.into()],
+        ))
+        .await?;
+    row.map(|row| {
+        Ok(json!({
+            "cart_id": row.try_get::<String>("", "cart_id")?,
+            "currency": row.try_get::<String>("", "currency")?,
+            "last_activity_at": row.try_get::<String>("", "last_activity_at")?,
+            "subtotal_cents": row.try_get::<i64>("", "subtotal_cents")?,
+            "items": row.try_get::<Value>("", "items")?,
+            "marketing_consent": row.try_get::<bool>("", "marketing_consent")?,
+        }))
+    })
+    .transpose()
 }

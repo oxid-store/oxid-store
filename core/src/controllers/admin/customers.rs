@@ -25,6 +25,14 @@ pub(crate) async fn get_one(
     format::json(res)
 }
 
+pub(crate) async fn panels(
+    _admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    Path(id): Path<Uuid>,
+) -> Result<Response> {
+    format::json(crate::services::admin_panels::customer_panels(&ctx, id).await?)
+}
+
 pub(crate) async fn update(
     admin: AuthAdmin,
     State(ctx): State<AppContext>,

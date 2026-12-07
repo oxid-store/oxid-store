@@ -298,6 +298,7 @@ fn admin_customers() -> Routes {
         .add("/{id}", get(handlers::get_one))
         .add("/{id}", patch(handlers::update))
         .add("/{id}/toggle", patch(handlers::toggle))
+        .add("/{id}/panels", get(handlers::panels))
         .add("/{id}/export", get(crate::controllers::admin::privacy::export_customer))
         .add(
             "/{id}/anonymize",

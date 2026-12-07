@@ -117,6 +117,7 @@ const ENDPOINTS: &[(&str, &str, Auth, Body, &str)] = &[
     ("GET", "/api/v1/admin/customers/{id}", Auth::Staff, Body::None, "One customer with orders"),
     ("PATCH", "/api/v1/admin/customers/{id}", Auth::Staff, Body::Json(schema::<crate::services::customers::UpdateCustomerInput>), "Update a customer"),
     ("PATCH", "/api/v1/admin/customers/{id}/toggle", Auth::Staff, Body::Json(schema::<crate::services::customers::ToggleCustomerInput>), "Enable or block a customer"),
+    ("GET", "/api/v1/admin/customers/{id}/panels", Auth::Staff, Body::None, "Panels that active plugins draw on the customer screen"),
     ("GET", "/api/v1/admin/customers/{id}/export", Auth::Owner, Body::None, "Export a customer's data"),
     ("POST", "/api/v1/admin/customers/{id}/anonymize", Auth::Owner, Body::None, "Anonymize a customer"),
     ("GET", "/api/v1/admin/pages", Auth::Staff, Body::None, "Legal pages"),

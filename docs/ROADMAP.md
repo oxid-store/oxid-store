@@ -179,6 +179,31 @@ never stores card data.
   changes it.
 - [ ] Notice e-mail before a renewal, and a visible way to cancel.
 
+## Phase 14 · AI chat in the Admin
+
+The store owner talks to an AI inside the Admin, with their own account at the AI provider. The
+chat uses the same tools as the MCP server, so it can do what an MCP client can do, under the same
+scopes and the same audit.
+
+| Core | Plugin |
+| :--- | :--- |
+| Chat screen, conversation history, tool execution and confirmation cards | One `ai` plugin per provider: Claude, OpenAI, Gemini, or any OpenAI-compatible server (local models included) |
+| Scopes, rate limits, spending cap and the Audit Log | The call to the provider's API |
+
+- [ ] Chat screen in the Admin: stream the answer, show each tool call, and keep the history.
+- [ ] Plugin type `ai`: the contract between the core and a provider (messages and tool calls in,
+  answer and tool calls out). Providers are plugins, in line with the product rule above.
+- [ ] The owner's own API key, stored encrypted like other plugin secrets and never sent back to the
+  browser. The core makes the request, not the browser.
+- [ ] Same tools and scopes as MCP. Anything that cannot be undone (delete, refund, bulk change)
+  shows a confirmation card with what will happen, and runs only after the owner accepts it.
+- [ ] Each staff role sees only the tools its role allows. The Audit Log records the AI chat as the
+  actor, with the staff member who asked.
+- [ ] Limits: requests per minute, a monthly spending cap and a maximum number of tool calls per
+  message.
+- [ ] Privacy: the chat can send customer data to the provider, so the screen says so, and a setting
+  keeps personal data (e-mail, document, phone, address) out of what the AI receives.
+
 ## Later
 
 - [ ] Google Drive and other integration plugins.

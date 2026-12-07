@@ -78,6 +78,7 @@ export interface CartItemView {
   available_stock: number
   weight_grams?: number
   image_url?: string | null
+  is_digital?: boolean
 }
 
 export interface CartView {

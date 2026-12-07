@@ -28,6 +28,10 @@ const shippingRates = ref<(ShippingRate & { plugin_slug: string })[]>([])
 const selectedShippingCode = ref<string>('')
 const createdOrder = ref<OrderDetail | null>(null)
 const submitting = ref(false)
+// A cart of only digital products needs no address and no shipping.
+const allDigital = computed(
+  () => !!cart.value && cart.value.items.length > 0 && cart.value.items.every((i) => i.is_digital),
+)
 const simulating = ref(false)
 const lookingUpZip = ref(false)
 const zipFound = ref(false)
@@ -165,7 +169,7 @@ watch(
 )
 
 async function rememberNewAddress() {
-  if (!customer.value || selectedAddressId.value || !rememberAddress.value) return
+  if (allDigital.value || !customer.value || selectedAddressId.value || !rememberAddress.value) return
   const { email: _email, ...fields } = address
   try {
     await saveAddress({ ...fields, label: null, is_default: false })
@@ -187,7 +191,9 @@ async function submitCheckout() {
         customer_email: address.email || null,
         shipping_service_code: selectedShippingCode.value || undefined,
         shipping_plugin_slug: selectedShippingRate.value?.plugin_slug || undefined,
-        shipping_address: {
+        shipping_address: allDigital
+          ? { recipient_name: address.recipient_name }
+          : {
           recipient_name: address.recipient_name,
           phone: address.phone,
           street: address.street,
@@ -360,10 +366,10 @@ async function copyPix() {
       >
         <div class="space-y-4">
           <h2 class="text-sm font-mono uppercase tracking-wider text-stone-400">
-            1. Contato e entrega
+            {{ allDigital ? '1. Contato' : '1. Contato e entrega' }}
           </h2>
 
-          <div v-if="savedAddresses.length > 0" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div v-if="savedAddresses.length > 0 && !allDigital" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label
               v-for="a in savedAddresses"
               :key="a.id"
@@ -398,6 +404,7 @@ async function copyPix() {
               />
             </div>
 
+            <template v-if="!allDigital">
             <div class="sm:col-span-2">
               <div class="flex items-center justify-between mb-1.5">
                 <label class="block text-xs font-mono uppercase text-stone-500">CEP</label>
@@ -467,6 +474,8 @@ async function copyPix() {
               />
             </div>
 
+            </template>
+
             <div>
               <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Destinatário</label>
               <input v-model="address.recipient_name" required maxlength="150" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900" />
@@ -478,7 +487,7 @@ async function copyPix() {
             </div>
           </div>
 
-          <label v-if="customer && !selectedAddressId" class="flex items-center gap-2 text-sm text-stone-700">
+          <label v-if="customer && !selectedAddressId && !allDigital" class="flex items-center gap-2 text-sm text-stone-700">
             <input v-model="rememberAddress" type="checkbox" />
             Salvar este endereço na minha conta
           </label>

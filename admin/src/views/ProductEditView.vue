@@ -17,9 +17,10 @@ import FeedbackBar from '../components/FeedbackBar.vue'
 import MoneyInput from '../components/MoneyInput.vue'
 import MediaPickerModal from '../components/MediaPickerModal.vue'
 import EntityAuditHistory from '../components/EntityAuditHistory.vue'
+import ProductFiles from '../components/ProductFiles.vue'
 import { confirmDanger } from '../lib/confirm'
 
-type Tab = 'general' | 'fiscal' | 'variants' | 'media' | 'history'
+type Tab = 'general' | 'fiscal' | 'variants' | 'media' | 'files' | 'history'
 
 interface VariantForm {
   sku: string
@@ -64,6 +65,7 @@ const form = reactive({
   origin_code: '',
   external_id: '',
   status: 'draft' as 'draft' | 'active' | 'archived',
+  product_type: 'physical' as 'physical' | 'digital',
   description: '',
   seo_title: '',
   seo_description: '',
@@ -131,6 +133,7 @@ const tabs = computed<{ key: Tab; label: string; dirty?: boolean }[]>(() => [
   { key: 'variants', label: t('pe.tabVariants', { count: product.value?.variants.length ?? 0 }), dirty: variantsDirty.value },
   { key: 'fiscal', label: t('pe.tabFiscal'), dirty: tabDirty('fiscal') },
   { key: 'media', label: t('pe.tabMedia', { count: product.value?.images.length ?? 0 }) },
+  ...(product.value?.product_type === 'digital' ? [{ key: 'files' as Tab, label: t('files.tab') }] : []),
   { key: 'history', label: t('pe.tabHistory') },
 ])
 
@@ -186,6 +189,7 @@ function resetGeneral() {
   form.origin_code = p.origin_code || ''
   form.external_id = p.external_id || ''
   form.status = p.status
+  form.product_type = p.product_type
   form.description = p.description || ''
   form.seo_title = p.seo_title || ''
   form.seo_description = p.seo_description || ''
@@ -314,6 +318,7 @@ async function saveProduct(): Promise<boolean> {
         origin_code: form.origin_code,
         external_id: form.external_id,
         status: form.status,
+        product_type: form.product_type,
         description: form.description,
         seo_title: form.seo_title,
         seo_description: form.seo_description,
@@ -648,6 +653,14 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
                 <option value="archived">{{ statusLabel('archived') }}</option>
               </select>
             </div>
+            <div class="field-wrap">
+              <label class="label" for="pe-type">{{ t('files.fieldType') }}</label>
+              <select id="pe-type" v-model="form.product_type" class="field">
+                <option value="physical">{{ t('files.typePhysical') }}</option>
+                <option value="digital">{{ t('files.typeDigital') }}</option>
+              </select>
+              <span class="muted" style="font-size: 12px">{{ t('files.typeHint') }}</span>
+            </div>
           </div>
 
           <div class="field-wrap">
@@ -960,6 +973,10 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
             </div>
           </article>
         </div>
+      </div>
+
+      <div v-if="product.product_type === 'digital'" v-show="activeTab === 'files'" class="ob-page">
+        <ProductFiles :product-id="product.id" />
       </div>
 
       <div v-show="activeTab === 'history'">

@@ -39,6 +39,8 @@ pub struct CartItemView {
     pub available_stock: i32,
     pub weight_grams: i32,
     pub image_url: Option<String>,
+    /// A digital item needs no shipping address.
+    pub is_digital: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
@@ -175,9 +177,14 @@ pub async fn get_cart(ctx: &AppContext, cart_id: Uuid) -> Result<CartView> {
             quantity: item.quantity,
             unit_price_cents: item.unit_price_cents,
             line_total_cents,
-            available_stock: variant.available_stock(),
+            available_stock: if product.product_type == "digital" {
+                super::catalog::UNLIMITED_STOCK
+            } else {
+                variant.available_stock()
+            },
             weight_grams: variant.weight_grams,
             image_url,
+            is_digital: product.product_type == "digital",
         });
     }
 
@@ -286,7 +293,11 @@ pub async fn add_item(
         .as_ref()
         .map_or(input.quantity, |item| item.quantity + input.quantity);
 
-    let available = variant.available_stock();
+    let available = if product.product_type == "digital" {
+        super::catalog::UNLIMITED_STOCK
+    } else {
+        variant.available_stock()
+    };
     if desired_qty > available {
         return Err(Error::BadRequest(format!(
             "insufficient stock for SKU '{}': requested {desired_qty}, available {available}",
@@ -342,7 +353,15 @@ pub async fn update_item_quantity(
         .await?
         .ok_or_else(|| Error::NotFound)?;
 
-    let available = variant.available_stock();
+    let digital = products::Entity::find_by_id(variant.product_id)
+        .one(&ctx.db)
+        .await?
+        .is_some_and(|p| p.product_type == "digital");
+    let available = if digital {
+        super::catalog::UNLIMITED_STOCK
+    } else {
+        variant.available_stock()
+    };
     if input.quantity > available {
         return Err(Error::BadRequest(format!(
             "insufficient stock for SKU '{}': requested {}, available {available}",

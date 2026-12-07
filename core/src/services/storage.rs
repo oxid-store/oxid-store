@@ -3,6 +3,7 @@
 //! ```text
 //! storage/
 //! ├── media/    uploads kept locally (served at `/media`)
+//! ├── private/  files sold with digital products. Never served directly
 //! ├── plugins/  installed Wasm plugins
 //! ├── themes/   uploaded storefront theme and its previous versions
 //! └── logs/     application log files
@@ -20,6 +21,7 @@ use loco_rs::app::AppContext;
 
 const DEFAULT_ROOT: &str = "/data/storage";
 const MEDIA_DIR: &str = "media";
+const PRIVATE_DIR: &str = "private";
 const PLUGINS_DIR: &str = "plugins";
 const THEMES_DIR: &str = "themes";
 const LOGS_DIR: &str = "logs";
@@ -57,6 +59,11 @@ pub fn media_dir(ctx: &AppContext) -> PathBuf {
     root(ctx).join(MEDIA_DIR)
 }
 
+/// Files that must never be reachable by URL, such as the files of digital products.
+pub fn private_dir(ctx: &AppContext) -> PathBuf {
+    root(ctx).join(PRIVATE_DIR)
+}
+
 pub fn plugins_dir(ctx: &AppContext) -> PathBuf {
     setting_path(ctx, "plugins_path")
         .or_else(|| env_path("PLUGINS_PATH"))
@@ -71,7 +78,7 @@ pub fn themes_dir() -> PathBuf {
 pub fn prepare(ctx: &AppContext) -> io::Result<()> {
     let root = root(ctx);
     let (media, plugins, themes) = (media_dir(ctx), plugins_dir(ctx), themes_dir());
-    for dir in [&root, &media, &plugins, &themes, &root.join(LOGS_DIR)] {
+    for dir in [&root, &media, &plugins, &themes, &root.join(LOGS_DIR), &private_dir(ctx)] {
         fs::create_dir_all(dir)?;
     }
 
@@ -80,7 +87,7 @@ pub fn prepare(ctx: &AppContext) -> io::Result<()> {
         &root,
         &media,
         &root.join(".migrated-media"),
-        &[MEDIA_DIR, PLUGINS_DIR, THEMES_DIR, LOGS_DIR, "lost+found"],
+        &[MEDIA_DIR, PLUGINS_DIR, THEMES_DIR, LOGS_DIR, PRIVATE_DIR, "lost+found"],
     )?;
     migrate(
         Path::new(LEGACY_PLUGINS),

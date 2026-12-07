@@ -319,6 +319,14 @@ pub fn extract_dest_zip(shipping_address: &Value) -> Option<String> {
         .map(str::to_string)
 }
 
+/// Produto digital: não há estoque a reservar, baixar ou devolver, nem frete.
+async fn is_digital_product<C: sea_orm::ConnectionTrait>(db: &C, product_id: Uuid) -> Result<bool> {
+    Ok(products::Entity::find_by_id(product_id)
+        .one(db)
+        .await?
+        .is_some_and(|p| p.product_type == "digital"))
+}
+
 /// Resolve o valor de frete em centavos exclusivamente a partir das cotações do servidor.
 /// Sem plugins de frete ativos e sem código enviado, retorna `0`.
 /// Qualquer código desconhecido (ou ausente quando há plugin ativo) retorna `400 BadRequest`.
@@ -407,8 +415,30 @@ pub async fn checkout_from_cart(
     }
     pre_items.sort_by_key(|item| item.variant_id);
 
-    let (shipping_cents, quoted_snapshot) =
-        if plugins::manager::has_active_shipping_plugins(ctx).await? {
+    // Only physical items are shipped. A cart of digital products needs no address and no shipping.
+    let pre_variant_ids: Vec<Uuid> = pre_items.iter().map(|i| i.variant_id).collect();
+    let pre_variants = product_variants::Entity::find()
+        .filter(product_variants::Column::Id.is_in(pre_variant_ids))
+        .all(&ctx.db)
+        .await?;
+    let digital_products: std::collections::HashSet<Uuid> = products::Entity::find()
+        .filter(products::Column::Id.is_in(pre_variants.iter().map(|v| v.product_id).collect::<Vec<_>>()))
+        .filter(products::Column::ProductType.eq("digital"))
+        .all(&ctx.db)
+        .await?
+        .into_iter()
+        .map(|p| p.id)
+        .collect();
+    let digital_variants: std::collections::HashSet<Uuid> = pre_variants
+        .iter()
+        .filter(|v| digital_products.contains(&v.product_id))
+        .map(|v| v.id)
+        .collect();
+    let ships_anything = pre_items.iter().any(|i| !digital_variants.contains(&i.variant_id));
+
+    let (shipping_cents, quoted_snapshot) = if !ships_anything {
+        (select_shipping_cents(false, &[], None, None)?, None)
+    } else if plugins::manager::has_active_shipping_plugins(ctx).await? {
             let dest_zip = extract_dest_zip(&input.shipping_address).ok_or_else(|| {
                 Error::BadRequest(
                     "shipping_address.zip is required to calculate shipping".to_string(),
@@ -425,7 +455,7 @@ pub async fn checkout_from_cart(
 
             let mut shipping_items = Vec::with_capacity(pre_items.len());
             let mut snapshot = Vec::with_capacity(pre_items.len());
-            for item in &pre_items {
+            for item in pre_items.iter().filter(|i| !digital_variants.contains(&i.variant_id)) {
                 let variant = variant_map
                     .get(&item.variant_id)
                     .ok_or_else(|| Error::BadRequest("variant no longer exists".to_string()))?;
@@ -518,6 +548,21 @@ pub async fn checkout_from_cart(
                 "product '{}' is not active",
                 product.title
             )));
+        }
+
+        // A digital product has no stock to reserve: nothing can be oversold.
+        if product.product_type == "digital" {
+            let unit_price_cents = variant.price_cents;
+            subtotal_cents += unit_price_cents * i64::from(item.quantity);
+            snapshots.push((
+                item.variant_id,
+                variant.sku.clone(),
+                format!("{} - {}", product.title, variant.title),
+                item.quantity,
+                unit_price_cents,
+                variant.cost_cents,
+            ));
+            continue;
         }
 
         let available = variant.available_stock();
@@ -874,6 +919,9 @@ pub async fn confirm_payment_by_external_id(
             .one(&txn)
             .await?
         {
+            if is_digital_product(&txn, variant.product_id).await? {
+                continue;
+            }
             let stock_before = variant.stock_quantity;
             let reserved_before = variant.reserved_quantity;
             let new_stock = (stock_before - item.quantity).max(0);
@@ -1066,6 +1114,9 @@ async fn cancel_order(
                 .one(&txn)
                 .await?
             {
+                if is_digital_product(&txn, variant.product_id).await? {
+                    continue;
+                }
                 let stock_qty = variant.stock_quantity;
                 let reserved_before = variant.reserved_quantity;
                 let new_reserved = (reserved_before - item.quantity).max(0);
@@ -1528,10 +1579,17 @@ pub async fn get_dashboard_stats(ctx: &AppContext) -> Result<DashboardStats> {
         }
     }
 
+    let digital_ids: std::collections::HashSet<Uuid> = products::Entity::find()
+        .filter(products::Column::ProductType.eq("digital"))
+        .all(&ctx.db)
+        .await?
+        .into_iter()
+        .map(|p| p.id)
+        .collect();
     let variants = product_variants::Entity::find().all(&ctx.db).await?;
     let low_stock_variants = variants
         .into_iter()
-        .filter(|v| v.available_stock() <= 5)
+        .filter(|v| !digital_ids.contains(&v.product_id) && v.available_stock() <= 5)
         .count() as u64;
 
     Ok(DashboardStats {

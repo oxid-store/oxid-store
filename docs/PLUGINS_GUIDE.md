@@ -217,6 +217,9 @@ extern "ExtismHost" {
 - Only `integration` plugins can use it. Without the capability the functions do not exist, so a
   module that imports them fails to load.
 
+A working example that runs each case (read, write, list, delete and the limits) is
+[`oxid-store-plugin-storage-demo`](https://github.com/oxid-store/oxid-store-plugin-storage-demo).
+
 ## Settings, Secrets and Testing
 
 - `description` (optional, in `manifest.json`) is shown on the plugin page.

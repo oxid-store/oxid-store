@@ -430,6 +430,7 @@ export interface StoreSettings {
   shipping_origin_zip: string | null
   allow_ai_crawlers: boolean
   show_cookie_notice: boolean
+  customer_messages_enabled: boolean
   tracking_scripts: TrackingScript[]
   updated_at: string
 }

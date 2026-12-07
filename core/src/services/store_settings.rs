@@ -73,6 +73,8 @@ pub struct StoreSettingsDto {
     pub shipping_origin_zip: Option<String>,
     pub allow_ai_crawlers: bool,
     pub show_cookie_notice: bool,
+    /// Customers can send messages about their orders.
+    pub customer_messages_enabled: bool,
     pub tracking_scripts: Vec<TrackingScript>,
     pub updated_at: chrono::DateTime<chrono::FixedOffset>,
 }
@@ -92,6 +94,7 @@ pub struct UpdateStoreSettingsInput {
     pub shipping_origin_zip: Option<String>,
     pub allow_ai_crawlers: Option<bool>,
     pub show_cookie_notice: Option<bool>,
+    pub customer_messages_enabled: Option<bool>,
     pub tracking_scripts: Option<Vec<TrackingScript>>,
 }
 
@@ -113,6 +116,7 @@ impl From<store_settings::Model> for StoreSettingsDto {
             shipping_origin_zip: m.shipping_origin_zip,
             allow_ai_crawlers: m.allow_ai_crawlers,
             show_cookie_notice: m.show_cookie_notice,
+            customer_messages_enabled: m.customer_messages_enabled,
             tracking_scripts: serde_json::from_value(m.tracking_scripts).unwrap_or_default(),
             updated_at: m.updated_at,
         }
@@ -143,6 +147,7 @@ async fn ensure_row(ctx: &AppContext) -> Result<store_settings::Model> {
         shipping_origin_zip: Set(None),
         allow_ai_crawlers: Set(true),
         show_cookie_notice: Set(true),
+        customer_messages_enabled: Set(true),
         tracking_scripts: Set(json!([])),
         updated_at: Set(now),
     }
@@ -172,6 +177,7 @@ fn settings_snapshot(dto: &StoreSettingsDto) -> Value {
         "shipping_origin_zip": dto.shipping_origin_zip,
         "allow_ai_crawlers": dto.allow_ai_crawlers,
         "show_cookie_notice": dto.show_cookie_notice,
+        "customer_messages_enabled": dto.customer_messages_enabled,
         "tracking_scripts": dto.tracking_scripts,
     })
 }
@@ -318,6 +324,10 @@ pub async fn update_settings(
 
     if let Some(show) = input.show_cookie_notice {
         active.show_cookie_notice = Set(show);
+    }
+
+    if let Some(enabled) = input.customer_messages_enabled {
+        active.customer_messages_enabled = Set(enabled);
     }
 
     if let Some(scripts) = input.tracking_scripts {

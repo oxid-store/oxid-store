@@ -95,6 +95,28 @@ The store owner manages the store by talking to an AI connected through MCP.
 - [x] Several Admin users with roles.
 - [x] OpenAPI reference and a store owner guide.
 
+## Phase 10 · Plugin data and capabilities
+
+Plugins stay in the sandbox and never touch the database. They get a small set of capabilities that
+the core runs for them, and the store owner approves each one when installing or updating.
+
+- [ ] Capabilities in the manifest (`storage`, `read`, `actions`) and `data_version`. The store owner
+  approves them on install; an update that asks for more needs a new approval.
+- [ ] Isolated plugin storage (`plugin_data`) through host functions `store_get`, `store_set`,
+  `store_delete` and `store_list`, with quotas, a call limit and an Audit Log entry per write.
+  The core sets the plugin id; a plugin cannot read another plugin's data.
+- [ ] Read access through host functions, not SQL: abandoned carts (only customers who accepted
+  marketing), then orders and products.
+- [ ] Safe plugin updates: `migrate(from, to)` with a snapshot first, automatic rollback if it fails,
+  a test call before activating, and a warning when rolling back across a data change.
+- [ ] Approval screen that shows read access and external hosts together, plus an author guide
+  (expand first, remove later).
+- [ ] Example plugin `abandoned-carts`: finds stale carts, keeps a work queue, exports it to a CRM and
+  clears it when the customer is deleted.
+- [ ] Data leaving the store: outbound requests logged by destination and size, and a rule that a
+  plugin with `read` can only reach hosts the owner approved. A reviewed and signed plugin registry
+  comes later, as an extra layer and not the only defense.
+
 ## Later
 
 - [ ] Google Drive and other integration plugins.

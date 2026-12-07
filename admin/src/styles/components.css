@@ -194,9 +194,9 @@ select.field {
   letter-spacing: .1em;
   text-transform: uppercase;
   color: var(--color-text-muted);
-  padding: 12px 8px 12px 0;
+  padding: 12px 14px;
 }
-.table td { padding: 14px 8px 14px 0; border-top: 1px solid var(--color-hairline); }
+.table td { padding: 14px; border-top: 1px solid var(--color-hairline); }
 .table tbody tr:hover td { background: var(--color-surface2); }
 .table td.num, .table th.num { font-family: var(--font-mono); text-align: right; }
 

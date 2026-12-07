@@ -37,6 +37,9 @@ pub(crate) struct HostAccess {
     /// Cota do armazenamento próprio; `None` se o plugin não pediu `storage`.
     pub quota_bytes: Option<i64>,
     pub read_carts: bool,
+    /// Cliente da tela que o plugin está desenhando. Só com ele a função `read_customer_cart`
+    /// existe, e ela só responde sobre este cliente: o plugin não escolhe outro id.
+    pub scope_customer: Option<Uuid>,
 }
 
 /// No máximo, quantas chamadas de armazenamento uma execução faz.
@@ -56,6 +59,7 @@ enum StorageOp {
     Delete,
     List,
     ReadCarts,
+    ReadCustomerCart,
 }
 
 /// Só mensagens que o autor do plugin pode ver: erros de uso. O resto vira um texto genérico.
@@ -71,7 +75,7 @@ fn run_storage_op(state: &mut StorageState, op: StorageOp, input: &str) -> Value
     if state.calls > MAX_STORAGE_CALLS_PER_RUN {
         return json!({ "ok": false, "error": "too many storage calls in one run" });
     }
-    let HostAccess { db, plugin_id, quota_bytes, .. } = state.access.clone();
+    let HostAccess { db, plugin_id, quota_bytes, scope_customer, .. } = state.access.clone();
     let quota_bytes = quota_bytes.unwrap_or(0);
     let outcome: Result<Value> = state.runtime.block_on(async move {
         match op {
@@ -107,6 +111,12 @@ fn run_storage_op(state: &mut StorageState, op: StorageOp, input: &str) -> Value
                 )
                 .await?;
                 Ok(json!({ "ok": true, "carts": carts }))
+            }
+            StorageOp::ReadCustomerCart => {
+                let customer_id = scope_customer
+                    .ok_or_else(|| Error::BadRequest("no customer in this context".into()))?;
+                let cart = plugin_read::customer_cart(&db, customer_id).await?;
+                Ok(json!({ "ok": true, "cart": cart }))
             }
             StorageOp::List => {
                 let items = plugin_data::list(&db, plugin_id, input).await?;
@@ -151,6 +161,9 @@ fn host_functions(data: &UserData<StorageState>) -> Vec<Function> {
         }
         if access.read_carts {
             ops.push(("read_carts", StorageOp::ReadCarts));
+            if access.scope_customer.is_some() {
+                ops.push(("read_customer_cart", StorageOp::ReadCustomerCart));
+            }
         }
     }
     ops

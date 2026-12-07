@@ -37,9 +37,9 @@ const MAX_ACTIONS: usize = 50;
 const MAX_ATTEMPTS: i32 = 5;
 const JOB_LIST: u64 = 50;
 
-struct Integration {
-    model: plugins_model::Model,
-    manifest: PluginManifest,
+pub(crate) struct Integration {
+    pub(crate) model: plugins_model::Model,
+    pub(crate) manifest: PluginManifest,
     spec: IntegrationSpec,
 }
 
@@ -56,7 +56,7 @@ fn as_integration(model: plugins_model::Model) -> Result<Integration> {
     })
 }
 
-async fn active<C: sea_orm::ConnectionTrait>(db: &C) -> Result<Vec<Integration>> {
+pub(crate) async fn active<C: sea_orm::ConnectionTrait>(db: &C) -> Result<Vec<Integration>> {
     plugins_model::Entity::find()
         .filter(plugins_model::Column::PluginType.eq("integration"))
         .filter(plugins_model::Column::IsActive.eq(true))
@@ -341,6 +341,7 @@ async fn call(
         slug: plugin.model.slug.clone(),
         quota_bytes,
         read_carts,
+        scope_customer: None,
     });
     let output = wasm_host::call_extism_json_with_host(
         manager::plugins_base_path(ctx)

@@ -87,10 +87,11 @@ pub struct IntegrationSpec {
 }
 
 impl IntegrationSpec {
-    fn validate(&self) -> Result<()> {
+    /// `has_panels`: um plugin que só desenha painéis no Admin não precisa de evento nem webhook.
+    fn validate(&self, has_panels: bool) -> Result<()> {
         let bad = |message: String| Err(Error::BadRequest(message));
-        if self.events.is_empty() && !self.webhooks && self.schedule_minutes.is_none() {
-            return bad("integration needs events, webhooks or schedule_minutes".into());
+        if !has_panels && self.events.is_empty() && !self.webhooks && self.schedule_minutes.is_none() {
+            return bad("integration needs events, webhooks, schedule_minutes or admin_panels".into());
         }
         if let Some(unknown) = self
             .events
@@ -135,6 +136,19 @@ pub struct CapabilitySpec {
     /// Dados da loja que o plugin lê por funções do núcleo (hoje só `carts`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub read: Vec<String>,
+    /// Painéis que o plugin desenha nas telas do Admin, em lugares fixos.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub admin_panels: Vec<AdminPanelSpec>,
+}
+
+/// Onde um plugin pode pôr um painel. Cada lugar é revisado pelo lojista.
+pub const ADMIN_PANEL_SLOTS: [&str; 1] = ["customer.detail"];
+const MAX_ADMIN_PANELS: usize = 3;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct AdminPanelSpec {
+    pub slot: String,
+    pub title: String,
 }
 
 impl CapabilitySpec {
@@ -145,6 +159,26 @@ impl CapabilitySpec {
                     "capabilities.storage.max_kb must be between 1 and {}",
                     plugin_data::MAX_QUOTA_KB
                 )));
+            }
+        }
+        if self.admin_panels.len() > MAX_ADMIN_PANELS {
+            return Err(Error::BadRequest(format!(
+                "capabilities.admin_panels allows at most {MAX_ADMIN_PANELS} panels"
+            )));
+        }
+        for panel in &self.admin_panels {
+            if !ADMIN_PANEL_SLOTS.contains(&panel.slot.as_str()) {
+                return Err(Error::BadRequest(format!(
+                    "capabilities.admin_panels: unknown slot '{}'. Allowed: {}",
+                    panel.slot,
+                    ADMIN_PANEL_SLOTS.join(", ")
+                )));
+            }
+            let chars = panel.title.trim().chars().count();
+            if !(1..=60).contains(&chars) {
+                return Err(Error::BadRequest(
+                    "capabilities.admin_panels: title must have 1 to 60 characters".into(),
+                ));
             }
         }
         for resource in &self.read {
@@ -212,6 +246,7 @@ impl PluginManifest {
             return required_exports(&self.plugin_type).to_vec();
         };
         [
+            (!self.admin_panels().is_empty(), "admin_panel"),
             (!spec.events.is_empty(), "on_event"),
             (spec.webhooks, "on_webhook"),
             (spec.schedule_minutes.is_some(), "on_schedule"),
@@ -237,6 +272,9 @@ impl PluginManifest {
         if self.storage_quota_bytes().is_some() {
             grants.push("capability:storage".to_string());
         }
+        for panel in self.admin_panels() {
+            grants.push(format!("admin_panel:{}", panel.slot));
+        }
         for resource in self.read_resources() {
             grants.push(format!("capability:read:{resource}"));
         }
@@ -258,6 +296,17 @@ impl PluginManifest {
         list
     }
 
+    /// Painéis de Admin que o plugin declarou; vazio se não é `integration`.
+    pub fn admin_panels(&self) -> Vec<&AdminPanelSpec> {
+        if self.plugin_type != "integration" {
+            return Vec::new();
+        }
+        self.capabilities
+            .as_ref()
+            .map(|c| c.admin_panels.iter().collect())
+            .unwrap_or_default()
+    }
+
     /// Funções do núcleo que o módulo pode importar, segundo o que o lojista aprovou.
     pub fn host_function_names(&self) -> Vec<&'static str> {
         let mut names = Vec::new();
@@ -265,7 +314,7 @@ impl PluginManifest {
             names.extend(["store_get", "store_set", "store_delete", "store_list"]);
         }
         if self.read_resources().contains(&"carts") {
-            names.push("read_carts");
+            names.extend(["read_carts", "read_customer_cart"]);
         }
         names
     }
@@ -444,13 +493,17 @@ pub fn parse_plugin_zip(bytes: Vec<u8>) -> Result<ExtractedPluginPackage> {
     }
 
     if manifest.plugin_type == "integration" {
+        let has_panels = manifest
+            .capabilities
+            .as_ref()
+            .is_some_and(|c| !c.admin_panels.is_empty());
         manifest
             .integration
             .as_ref()
             .ok_or_else(|| {
                 Error::BadRequest("integration plugins need the 'integration' section".to_string())
             })?
-            .validate()?;
+            .validate(has_panels)?;
         if let Some(capabilities) = &manifest.capabilities {
             capabilities.validate()?;
         }
@@ -539,10 +592,10 @@ mod tests {
     #[test]
     fn storage_size_is_bounded() {
         for kb in [0, plugin_data::MAX_QUOTA_KB + 1] {
-            let spec = CapabilitySpec { storage: Some(StorageSpec { max_kb: kb }), read: vec![] };
+            let spec = CapabilitySpec { storage: Some(StorageSpec { max_kb: kb }), ..Default::default() };
             assert!(spec.validate().is_err(), "{kb}");
         }
-        let ok = CapabilitySpec { storage: Some(StorageSpec { max_kb: 512 }), read: vec![] };
+        let ok = CapabilitySpec { storage: Some(StorageSpec { max_kb: 512 }), ..Default::default() };
         assert!(ok.validate().is_ok());
     }
 
@@ -581,7 +634,7 @@ mod tests {
         let m = integration_with(json!({ "read": ["carts", "carts"] }));
         assert_eq!(m.read_resources(), vec!["carts"]);
         assert!(m.grants().contains(&"capability:read:carts".to_string()));
-        assert_eq!(m.host_function_names(), vec!["read_carts"]);
+        assert_eq!(m.host_function_names(), vec!["read_carts", "read_customer_cart"]);
 
         let none = integration_with(json!({}));
         assert!(none.read_resources().is_empty());
@@ -590,9 +643,9 @@ mod tests {
 
     #[test]
     fn unknown_read_resource_is_refused() {
-        let spec = CapabilitySpec { storage: None, read: vec!["users".into()] };
+        let spec = CapabilitySpec { read: vec!["users".into()], ..Default::default() };
         assert!(spec.validate().is_err());
-        let ok = CapabilitySpec { storage: None, read: vec!["carts".into()] };
+        let ok = CapabilitySpec { read: vec!["carts".into()], ..Default::default() };
         assert!(ok.validate().is_ok());
     }
 
@@ -605,5 +658,12 @@ mod tests {
         .unwrap();
         assert!(payment.read_resources().is_empty());
         assert!(payment.host_function_names().is_empty());
+    }
+
+    #[test]
+    fn panel_only_integration_is_valid() {
+        let empty = IntegrationSpec::default();
+        assert!(empty.validate(false).is_err());
+        assert!(empty.validate(true).is_ok());
     }
 }

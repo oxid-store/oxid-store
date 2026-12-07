@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import IntegrationGrants from './IntegrationGrants.vue'
+import PluginAccess from './PluginAccess.vue'
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import type { PluginInspection } from '../lib/api'
 import { t } from '../lib/i18n'
@@ -72,6 +73,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </span>
       </div>
       <IntegrationGrants :manifest="inspection.manifest" :new-grants="inspection.installed ? inspection.new_permissions : []" />
+
+      <PluginAccess :manifest="inspection.manifest" :new-grants="inspection.installed ? inspection.new_permissions : []" />
 
       <p v-if="inspection.data_change" class="muted" style="margin: 0; font-size: 13px">
         {{ t(inspection.data_change.to > inspection.data_change.from ? 'plugins.dataUpgrade' : 'plugins.dataDowngrade', inspection.data_change) }}

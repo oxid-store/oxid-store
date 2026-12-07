@@ -260,6 +260,12 @@ export interface PluginManifest {
     actions: string[]
     order_details: boolean
   }
+  capabilities?: {
+    storage?: { max_kb: number }
+    read?: string[]
+    admin_panels?: { slot: string; title: string }[]
+  }
+  data_version?: number
   agents_md?: string
   permissions: string[]
   config_schema: PluginConfigField[]

@@ -275,6 +275,32 @@ Rules the core applies, not the plugin:
 Read access plus an external host in `permissions` lets a plugin send this data out. The owner sees
 both grants together, so approve them only for a plugin you trust.
 
+## Writing a Plugin the Owner Can Trust
+
+The owner approves your plugin from a review screen. It lists, in plain words, what the plugin can
+see, what it can keep, where it shows up in the Admin, and which outside hosts it may contact. When
+a plugin both **reads customer data** and is **allowed an outside host**, the screen shows a warning,
+because that combination is how data can leave the store. Write your manifest so the review is short
+and honest.
+
+- **Ask for the least.** Request only the events, actions, `read` resources and hosts you use today.
+  Every extra grant is a line the owner has to read, and an update that adds one needs a new
+  approval and turns the plugin off until it gets it.
+- **Do not ask for a host you do not need.** A plugin that reads data and has no host cannot send it
+  out, and the review says so. If you need a host, name only that host.
+- **Expand first, remove later.** Add a new field or format while still reading the old one, and
+  drop the old one in a later version. Keep `data_version` low: raise it only when the stored format
+  really changes, and make `migrate` safe to run again.
+- **Keep the plugin's own data small and removable.** Delete a customer's entries when you receive
+  `customer.deleted`, and drop entries you no longer need, so a store owner can answer a privacy
+  request without asking you.
+- **Never log what you read or the config.** Messages can hold sign-in codes, and cart data holds
+  names and e-mails.
+- **A cookie choice is not permission to contact.** `read_carts` only filters by the customer's
+  cookie choice. If your plugin messages customers, the store owner needs their own legal basis.
+- **Say it in the README.** List each grant and why you need it, so the owner can compare it with
+  what the review screen shows.
+
 ## Settings, Secrets and Testing
 
 - `description` (optional, in `manifest.json`) is shown on the plugin page.

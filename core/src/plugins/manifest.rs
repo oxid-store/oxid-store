@@ -117,6 +117,17 @@ impl IntegrationSpec {
     }
 }
 
+fn default_data_version() -> u32 {
+    1
+}
+
+fn is_first_data_version(v: &u32) -> bool {
+    *v == 1
+}
+
+/// Maior `data_version` aceito.
+pub const MAX_DATA_VERSION: u32 = 1000;
+
 /// Quanto armazenamento próprio o plugin pede. O lojista aprova ao instalar.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct StorageSpec {
@@ -218,6 +229,11 @@ pub struct PluginManifest {
     /// Capacidades extras (armazenamento próprio). Só plugins `integration` podem usar.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capabilities: Option<CapabilitySpec>,
+    /// Formato dos dados guardados pelo plugin. Sobe quando uma versão muda esse formato; acima
+    /// de 1 o plugin precisa exportar `migrate`. Fica fora do JSON enquanto for 1, para que o
+    /// conteúdo (e o hash) dos pacotes antigos não mude.
+    #[serde(default = "default_data_version", skip_serializing_if = "is_first_data_version")]
+    pub data_version: u32,
     /// Conteúdo do `AGENTS.md` opcional do pacote: instruções para quem integra o plugin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agents_md: Option<String>,
@@ -247,6 +263,7 @@ impl PluginManifest {
         };
         [
             (!self.admin_panels().is_empty(), "admin_panel"),
+            (self.data_version > 1, "migrate"),
             (!spec.events.is_empty(), "on_event"),
             (spec.webhooks, "on_webhook"),
             (spec.schedule_minutes.is_some(), "on_schedule"),
@@ -507,6 +524,16 @@ pub fn parse_plugin_zip(bytes: Vec<u8>) -> Result<ExtractedPluginPackage> {
         if let Some(capabilities) = &manifest.capabilities {
             capabilities.validate()?;
         }
+        if !(1..=MAX_DATA_VERSION).contains(&manifest.data_version) {
+            return Err(Error::BadRequest(format!(
+                "data_version must be between 1 and {MAX_DATA_VERSION}"
+            )));
+        }
+        if manifest.data_version > 1 && manifest.storage_quota_bytes().is_none() {
+            return Err(Error::BadRequest(
+                "data_version above 1 needs capabilities.storage".into(),
+            ));
+        }
     } else {
         manifest.integration = None;
         manifest.capabilities = None;
@@ -665,5 +692,21 @@ mod tests {
         let empty = IntegrationSpec::default();
         assert!(empty.validate(false).is_err());
         assert!(empty.validate(true).is_ok());
+    }
+
+    #[test]
+    fn data_version_defaults_to_one_and_stays_out_of_old_manifests() {
+        let m = integration_with(json!({ "storage": {} }));
+        assert_eq!(m.data_version, 1);
+        assert!(serde_json::to_value(&m).unwrap().get("data_version").is_none());
+        assert!(!m.required_exports().contains(&"migrate"));
+    }
+
+    #[test]
+    fn data_version_above_one_needs_migrate() {
+        let mut m = integration_with(json!({ "storage": {} }));
+        m.data_version = 2;
+        assert!(m.required_exports().contains(&"migrate"));
+        assert_eq!(serde_json::to_value(&m).unwrap()["data_version"], 2);
     }
 }

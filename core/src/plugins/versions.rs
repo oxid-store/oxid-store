@@ -14,7 +14,7 @@ use uuid::Uuid;
 use crate::{
     models::{plugin_versions, plugins},
     plugins::{
-        crypto,
+        crypto, data_migration,
         manager::{self, PluginView},
         manifest::PluginManifest,
     },
@@ -58,6 +58,22 @@ pub async fn find(ctx: &AppContext, plugin_id: Uuid, version: &str) -> Result<Op
         .filter(plugin_versions::Column::Version.eq(version))
         .one(&ctx.db)
         .await?)
+}
+
+/// Lê o `plugin.wasm` guardado de uma versão do histórico.
+pub async fn load_wasm(ctx: &AppContext, slug: &str, version: &str) -> Result<Vec<u8>> {
+    tokio::fs::read(version_dir(ctx, slug, version).join("plugin.wasm"))
+        .await
+        .map_err(|e| io_error("read stored plugin.wasm", e))
+}
+
+/// Tira uma versão do histórico (linha e arquivos), por exemplo uma que falhou ao migrar.
+pub async fn forget(ctx: &AppContext, plugin_id: Uuid, slug: &str, version: &str) -> Result<()> {
+    if let Some(row) = find(ctx, plugin_id, version).await? {
+        plugin_versions::Entity::delete_by_id(row.id).exec(&ctx.db).await?;
+    }
+    let _ = tokio::fs::remove_dir_all(version_dir(ctx, slug, version)).await;
+    Ok(())
 }
 
 /// Guarda a versão no histórico. Não altera uma versão já registrada.
@@ -161,6 +177,7 @@ pub async fn activate(
     ctx: &AppContext,
     slug: &str,
     version: &str,
+    restore_data: bool,
     actor: &AuditActor,
 ) -> Result<PluginView> {
     let plugin = manager::find_plugin(ctx, slug).await?;
@@ -189,7 +206,7 @@ pub async fn activate(
     let prev_active = plugin.is_active;
 
     snapshot_config(ctx, &plugin).await?;
-    let view = manager::apply_version(ctx, Some(plugin), &next, &wasm, config).await?;
+    let view = data_migration::apply_with_data(ctx, Some(plugin), &next, &wasm, config, restore_data, actor).await?;
 
     let diff = audit::diff_objects(
         &json!({ "version": prev_version, "is_active": prev_active }),

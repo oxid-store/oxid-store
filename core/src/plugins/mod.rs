@@ -1,4 +1,5 @@
 pub mod crypto;
+pub mod data_migration;
 pub mod local_storage;
 pub mod manager;
 pub mod manifest;

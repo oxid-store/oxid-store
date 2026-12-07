@@ -73,6 +73,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       </div>
       <IntegrationGrants :manifest="inspection.manifest" :new-grants="inspection.installed ? inspection.new_permissions : []" />
 
+      <p v-if="inspection.data_change" class="muted" style="margin: 0; font-size: 13px">
+        {{ t(inspection.data_change.to > inspection.data_change.from ? 'plugins.dataUpgrade' : 'plugins.dataDowngrade', inspection.data_change) }}
+      </p>
+
       <div v-if="inspection.required_exports.length > 0" class="ob-row" style="flex-wrap: wrap">
         <span class="label">{{ t('plugins.exports') }}</span>
         <span v-for="name in inspection.required_exports" :key="name" class="tag">

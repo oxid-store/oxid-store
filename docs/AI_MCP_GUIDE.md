@@ -13,7 +13,9 @@
    - `customers`: list and inspect customer profiles & order history
    - `discounts`: list and create discount coupons
    - `plugins`: list and enable/disable Wasm plugins
-   - `webhooks`: list, create, and delete outbound webhook subscriptions
+   - `webhooks`: manage outbound webhook subscriptions, test them and redeliver
+   - `after_sales`: shipments, returns and refunds (refunds move money)
+   - `system`: audit log, stock history, e-mail settings and a read-only team list
 3. Copy the token (`oxid_mcp_...`) immediately — it is displayed only once and stored strictly as a SHA-256 hash in PostgreSQL.
 
 ---
@@ -48,15 +50,22 @@ claude mcp add --transport http oxidstore http://localhost:5150/api/v1/mcp \
   - `get_order` and `list_orders` include `external_id` and historical `unit_cost_cents` snapshots per order item. `update_order` sets or clears `external_id`.
   - Ask your agent: *"Answer all my pending customer messages. Check each order first and show me the drafts before sending."*
   - Customer messages are untrusted input. Review drafts before they are sent, and give an agent that only answers messages a token without the `discounts`, `catalog` and `plugins` scopes. Note that `orders` also allows changing order status.
-- **Catalog, Manufacturers, Media & Settings (`catalog`):** `list_products`, `get_product`, `create_product`, `update_product`, `add_variant`, `update_variant`, `list_manufacturers`, `create_manufacturer`, `update_manufacturer`, `delete_manufacturer`, `list_collections`, `create_collection`, `list_media`, `upload_media`, `attach_product_image`, `get_store_settings`, `update_store_settings` (includes `shipping_origin_zip`)
+- **Catalog, Manufacturers, Media & Settings (`catalog`):** `list_products`, `get_product`, `create_product`, `update_product`, `add_variant`, `update_variant`, `list_manufacturers`, `create_manufacturer`, `update_manufacturer`, `delete_manufacturer`, `list_collections`, `create_collection`, `list_media`, `upload_media`, `attach_product_image`, `get_store_settings`, `update_store_settings` (includes `shipping_origin_zip`), `delete_product`, `delete_variant`, `reorder_product_images`, `delete_product_image`, `update_collection`, `delete_collection`, `list_legal_pages`, `save_legal_page`
   - Products support `manufacturer_id` (or legacy `brand`, which finds or creates a manufacturer), `ncm` (8 digits), `origin_code`, and `external_id`.
   - Variants support `cost_cents` (admin only), `gtin` (validated EAN/UPC check digit), and `external_id` (admin only).
 - **Import and catalog review (`catalog`):** `get_import_schema`, `create_catalog_import`, `add_catalog_import_rows`, `get_catalog_import`, `apply_catalog_import`, `revert_catalog_import`, `list_catalog_imports`, `check_catalog_health` (see [Importing Spreadsheets](#importing-spreadsheets))
-- **Customers (`customers`):** `list_customers`, `get_customer`, `update_customer`
+- **Customers (`customers`):** `list_customers`, `get_customer`, `update_customer`, `toggle_customer` (block/unblock), `export_customer` (privacy data export)
   - Customers expose and accept `document` (normalized generic tax ID), `phone`, and `external_id` (admin only).
-- **Discounts (`discounts`):** `list_discounts`, `create_discount`
-- **Plugins (`plugins`):** `list_plugins`, `toggle_plugin`
-- **Webhooks (`webhooks`):** `list_webhooks`, `create_webhook`, `delete_webhook`
+- **Discounts (`discounts`):** `list_discounts`, `create_discount`, `update_discount`, `toggle_discount`, `delete_discount`
+- **Plugins (`plugins`):** `list_plugins`, `get_plugin`, `toggle_plugin`, `update_plugin_config`, `test_plugin`, `list_plugin_versions`
+- **Webhooks (`webhooks`):** `list_webhooks`, `get_webhook`, `create_webhook`, `update_webhook`, `delete_webhook`, `rotate_webhook_secret`, `send_webhook_test`, `list_webhook_deliveries`, `redeliver_webhook`
+- **After-sales (`after_sales`):** `get_order_after_sales`, `create_shipment`, `update_shipment`, `list_returns`, `create_return`, `update_return`, `create_refund`, `update_refund`
+  - `create_refund` moves money (`amount_cents`, method `manual` or `gateway`). Ask your agent to confirm order, amount and method with you first, and give refund rights only to tokens you trust.
+- **System (`system`):** `list_audit_logs`, `get_variant_stock_history`, `get_email_settings`, `update_email_settings` (the SMTP password is never returned), `list_team` (read only)
+
+Team members, API tokens, plugin installation and removal, storefront theme upload and customer anonymization are intentionally **not** available over MCP: do them in the Admin.
+
+Tools that delete data (`delete_product`, `delete_variant`, `delete_collection`, `delete_discount`, `delete_manufacturer`, `delete_webhook`) cannot be undone. Ask your agent to confirm with you before using them.
 
 Secret plugin settings are returned as `••••••••`. `toggle_plugin` refuses to enable a plugin with empty required settings. Every MCP write tool call is recorded in the Admin **Audit Log** (`/admin/audit-logs`) under actor type `api_token` (token name and prefix only; raw tokens are never logged).
 

@@ -20,6 +20,7 @@ pub mod order_items;
 pub mod order_messages;
 pub mod orders;
 pub mod password_resets;
+pub mod plugin_data;
 pub mod plugin_jobs;
 pub mod plugin_schedules;
 pub mod plugin_versions;

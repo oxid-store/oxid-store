@@ -2,102 +2,6 @@
 
 Planned work, in execution order. Nothing here is available until it appears in the other guides.
 
-## Product rule
-
-The core holds the data, the business rules and the events that every store needs. Anything that
-talks to a specific outside service (carrier, ERP, payment gateway, e-mail vendor) is a plugin.
-Open protocols that any provider accepts, such as SMTP, belong to the core.
-
-OxidStore aims to be a standard e-commerce platform: secure, built to scale, managed with AI, and
-customized only through plugins and storefronts, never by forking the core.
-
-## Phase 1 · Structure (done)
-
-- [x] **Single `storage` folder** mounted at `/data/storage`, with `media/`, `plugins/`, `themes/`
-  and `logs/`. `/media` serves only `media/`. Files from the old volumes are copied on first start,
-  without deleting the source.
-- [x] **Log files** with rotation in `storage/logs/`, in addition to the console.
-- [x] **Route files:** `core/src/routes/api.rs` and `web.rs`. Controllers keep only handlers. URLs do
-  not change.
-
-Done when: an existing install upgrades without losing files, no log is reachable over HTTP, and the
-list of routes before and after is identical.
-
-## Phase 2 · Foundations (done)
-
-- [x] CI on every pull request: backend tests, Admin and storefront builds, migrations up and down.
-- [x] Production deploy guide: generate secrets with shell commands (a `.env` file does not run
-  `$(openssl ...)`), start from production values, back up and restore database, `storage/` and
-  `ENCRYPTION_KEY`.
-- [x] Documentation fixes: the `CHANGE_ME_BASE64` step and the MCP tool count and scopes in the
-  README, and `PLUGIN_ENCRYPTION_KEY` in the architecture guide.
-- [x] Restricted CORS in production and rate limiting, starting with authentication.
-- [x] Contributor license agreement, changelog and a policy for reporting vulnerabilities.
-- [x] Confirm how `POST /storefront/carts` treats a client-sent currency, and fix it if needed.
-
-## Phase 3 · E-mail and account security (done)
-
-- [x] SMTP delivery in the core, configured in the Admin, plus an `email` plugin type for vendor APIs.
-- [x] Admin sign-in code on a new device: 6 digits, 10 minutes, 5 attempts, stored hashed.
-- [x] "Remember this device" for 30 days, with a list to revoke devices.
-- [x] The code appears in the log in development. In production only with
-  `ADMIN_LOGIN_CODE_IN_LOG=true` (off by default, with a warning in the Admin).
-- [x] Server command that issues a code when e-mail is down.
-- [x] Password recovery and transactional e-mail for orders.
-
-## Phase 4 · SEO and GEO (search engines and AI answer engines) (done)
-
-Themes stay static (Vue or any other stack) and are still uploaded as a `.zip`.
-
-- [x] The core renders title, description and Open Graph tags into the theme's `index.html`.
-- [x] Structured data for products and the organization, and page text as HTML matching what
-  shoppers see.
-- [x] `sitemap.xml`, `robots.txt`, `llms.txt` and a machine-readable product feed.
-- [x] Store setting to allow or block AI crawlers.
-
-Externally hosted frontends handle their own SEO through the public API.
-
-## Phase 5 · Privacy (LGPD and GDPR) (done)
-
-- [x] Cookie notice in the default storefront and the sample, with accept, reject and preferences.
-  Analytics scripts load only after consent, and consent is recorded.
-- [x] Privacy policy and terms pages editable in the Admin.
-- [x] Customers can download their data and delete their account. Orders are anonymized, not
-  deleted, because of tax record obligations.
-
-## Phase 6 · After-sales and integrations
-
-| Core | Plugin |
-| :--- | :--- |
-| Shipment on the order: carrier, tracking code, link and status, editable by hand | Labels and tracking updates (carrier) |
-| Return request, reason, approval and restocking | Reverse logistics (carrier) |
-| Refund record | Money refund (payment gateway) |
-
-- [x] `integration` plugin type: receives domain events, returns a limited set of actions validated
-  by the core, accepts inbound webhooks and runs scheduled tasks.
-- [x] Shipments, returns and refunds.
-
-## Phase 7 · Complete default storefront
-
-- [x] Mega menu, story, FAQ, returns, delivery and contact pages, favorites, recently viewed
-  products and a 404 page.
-- [x] Themes declare their own pages in `theme.json`, with metadata and sitemap entries.
-
-## Phase 8 · AI-first administration (done)
-
-The store owner manages the store by talking to an AI connected through MCP.
-
-- [x] Catalog import from any spreadsheet: the AI reads the file where it is, maps the columns and
-  sends the rows. The core checks them, shows what would be created, updated or refused, and applies
-  only what was confirmed. Repeating an import does not duplicate products.
-- [x] Bulk price and stock updates with the same preview and confirmation.
-- [x] Catalog health check for the AI: missing images, descriptions, GTIN or NCM, and odd prices.
-
-## Phase 9 · Team and developers (done)
-
-- [x] Several Admin users with roles.
-- [x] OpenAPI reference and a store owner guide.
-
 ## Phase 10 · Plugin data and capabilities
 
 Plugins stay in the sandbox and never touch the database. They get a small set of capabilities that
@@ -128,13 +32,7 @@ the core runs for them, and the store owner approves each one when installing or
   plugin with `read` can only reach hosts the owner approved. A reviewed and signed plugin registry
   comes later, as an extra layer and not the only defense.
 
-## Phase 11 · Several instances
-
-- [ ] Run more than one core instance behind a load balancer: plugin files in shared storage, the
-  job queue and cache in Valkey, and background workers that do not run twice.
-- [ ] Load test checkout and stock reservation, and publish the numbers.
-
-## Phase 12 · Digital products
+## Phase 11 · Digital products
 
 Sell files and access without shipping: e-books, courses, software, templates and license keys.
 
@@ -153,7 +51,7 @@ Sell files and access without shipping: e-books, courses, software, templates an
 - [ ] Abuse limits on downloads, and privacy rules: files and links are removed or anonymized with
   the customer's data.
 
-## Phase 13 · Subscriptions
+## Phase 12 · Subscriptions
 
 The core manages the subscription. A payment plugin only charges and reports the result. The core
 never stores card data.
@@ -179,7 +77,7 @@ never stores card data.
   changes it.
 - [ ] Notice e-mail before a renewal, and a visible way to cancel.
 
-## Phase 14 · AI chat in the Admin
+## Phase 13 · AI chat in the Admin
 
 The store owner talks to an AI inside the Admin, with their own account at the AI provider. The
 chat uses the same tools as the MCP server, so it can do what an MCP client can do, under the same
@@ -203,6 +101,30 @@ scopes and the same audit.
   message.
 - [ ] Privacy: the chat can send customer data to the provider, so the screen says so, and a setting
   keeps personal data (e-mail, document, phone, address) out of what the AI receives.
+
+## Phase 14 · Asaas payment plugin
+
+The first store to go live is the owner's own, and it charges through Asaas. This plugin is the
+first real payment gateway and proves the `payment` contract in production. It lives in its own
+repository, `oxid-store/oxid-store-plugin-asaas`.
+
+- [ ] Plugin of type `payment` for Asaas: Pix, boleto and credit card, created from the checkout
+  with the customer's name and CPF or CNPJ.
+- [ ] Asaas webhook: the plugin checks the access token Asaas sends, and the core marks the order
+  paid, overdue or refunded. Repeated notifications do not change an order twice.
+- [ ] Settings in the Admin: API key (secret), sandbox or production, and the webhook token.
+- [ ] Refunds from the order screen go through the plugin.
+- [ ] Recurring charges for subscriptions (`charge_subscription`) once Phase 12 defines the contract.
+- [ ] Test the full flow in the Asaas sandbox: Pix paid, boleto paid, card refused, webhook sent
+  twice, and a refund.
+
+Done when the owner's store takes a real order through Asaas.
+
+## Phase 15 · Several instances
+
+- [ ] Run more than one core instance behind a load balancer: plugin files in shared storage, the
+  job queue and cache in Valkey, and background workers that do not run twice.
+- [ ] Load test checkout and stock reservation, and publish the numbers.
 
 ## Later
 

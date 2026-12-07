@@ -128,13 +128,7 @@ the core runs for them, and the store owner approves each one when installing or
   plugin with `read` can only reach hosts the owner approved. A reviewed and signed plugin registry
   comes later, as an extra layer and not the only defense.
 
-## Phase 11 · Several instances
-
-- [ ] Run more than one core instance behind a load balancer: plugin files in shared storage, the
-  job queue and cache in Valkey, and background workers that do not run twice.
-- [ ] Load test checkout and stock reservation, and publish the numbers.
-
-## Phase 12 · Digital products
+## Phase 11 · Digital products
 
 Sell files and access without shipping: e-books, courses, software, templates and license keys.
 
@@ -153,7 +147,7 @@ Sell files and access without shipping: e-books, courses, software, templates an
 - [ ] Abuse limits on downloads, and privacy rules: files and links are removed or anonymized with
   the customer's data.
 
-## Phase 13 · Subscriptions
+## Phase 12 · Subscriptions
 
 The core manages the subscription. A payment plugin only charges and reports the result. The core
 never stores card data.
@@ -178,6 +172,55 @@ never stores card data.
 - [ ] Price changes apply to new subscribers, and existing ones keep their price until the owner
   changes it.
 - [ ] Notice e-mail before a renewal, and a visible way to cancel.
+
+## Phase 13 · AI chat in the Admin
+
+The store owner talks to an AI inside the Admin, with their own account at the AI provider. The
+chat uses the same tools as the MCP server, so it can do what an MCP client can do, under the same
+scopes and the same audit.
+
+| Core | Plugin |
+| :--- | :--- |
+| Chat screen, conversation history, tool execution and confirmation cards | One `ai` plugin per provider: Claude, OpenAI, Gemini, or any OpenAI-compatible server (local models included) |
+| Scopes, rate limits, spending cap and the Audit Log | The call to the provider's API |
+
+- [ ] Chat screen in the Admin: stream the answer, show each tool call, and keep the history.
+- [ ] Plugin type `ai`: the contract between the core and a provider (messages and tool calls in,
+  answer and tool calls out). Providers are plugins, in line with the product rule above.
+- [ ] The owner's own API key, stored encrypted like other plugin secrets and never sent back to the
+  browser. The core makes the request, not the browser.
+- [ ] Same tools and scopes as MCP. Anything that cannot be undone (delete, refund, bulk change)
+  shows a confirmation card with what will happen, and runs only after the owner accepts it.
+- [ ] Each staff role sees only the tools its role allows. The Audit Log records the AI chat as the
+  actor, with the staff member who asked.
+- [ ] Limits: requests per minute, a monthly spending cap and a maximum number of tool calls per
+  message.
+- [ ] Privacy: the chat can send customer data to the provider, so the screen says so, and a setting
+  keeps personal data (e-mail, document, phone, address) out of what the AI receives.
+
+## Phase 14 · Asaas payment plugin
+
+The first store to go live is the owner's own, and it charges through Asaas. This plugin is the
+first real payment gateway and proves the `payment` contract in production. It lives in its own
+repository, `oxid-store/oxid-store-plugin-asaas`.
+
+- [ ] Plugin of type `payment` for Asaas: Pix, boleto and credit card, created from the checkout
+  with the customer's name and CPF or CNPJ.
+- [ ] Asaas webhook: the plugin checks the access token Asaas sends, and the core marks the order
+  paid, overdue or refunded. Repeated notifications do not change an order twice.
+- [ ] Settings in the Admin: API key (secret), sandbox or production, and the webhook token.
+- [ ] Refunds from the order screen go through the plugin.
+- [ ] Recurring charges for subscriptions (`charge_subscription`) once Phase 12 defines the contract.
+- [ ] Test the full flow in the Asaas sandbox: Pix paid, boleto paid, card refused, webhook sent
+  twice, and a refund.
+
+Done when the owner's store takes a real order through Asaas.
+
+## Phase 15 · Several instances
+
+- [ ] Run more than one core instance behind a load balancer: plugin files in shared storage, the
+  job queue and cache in Valkey, and background workers that do not run twice.
+- [ ] Load test checkout and stock reservation, and publish the numbers.
 
 ## Later
 

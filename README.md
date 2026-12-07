@@ -82,7 +82,7 @@ docker compose --profile auto-update up -d
 
 ## AI-Native Administration (Built-in MCP)
 
-1. Open `/admin/ai` in the Admin panel and generate an `oxid_mcp_...` token with the scopes you need (`catalog`, `orders`, `customers`, `discounts`, `plugins`, `webhooks`).
+1. Open `/admin/ai` in the Admin panel and generate an `oxid_mcp_...` token with the scopes you need (`catalog`, `orders`, `customers`, `discounts`, `plugins`, `webhooks`, `after_sales`, `system`).
 2. Point your MCP client to `http://localhost:5150/api/v1/mcp` with `Authorization: Bearer oxid_mcp_...`.
 3. Manage your store directly from the terminal:
    - *"List all draft products, rewrite their descriptions and SEO metadata for conversion, and publish those that have stock."*

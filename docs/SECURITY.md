@@ -79,7 +79,7 @@ Every third-party plugin executes inside an isolated **Extism WebAssembly sandbo
 - **Session Tokens:** Signed **JWT HS512** using a Base64-encoded `JWT_SECRET` (24h expiration in production).
 - **MCP API Tokens (`oxid_mcp_...`):**
   - Generated with cryptographically secure randomness, displayed **only once** at creation, and stored in PostgreSQL exclusively as **SHA-256 hashes**.
-  - Enforced **least-privilege scopes** per tool (`catalog`, `orders`, `customers`, `discounts`, `plugins`, `webhooks`). Revoke any token immediately at `/admin/ai`.
+  - Enforced **least-privilege scopes** per tool (`catalog`, `orders`, `customers`, `discounts`, `plugins`, `webhooks`, `after_sales`, `system`). Revoke any token immediately at `/admin/ai`.
   - Destructive bulk operations (like deleting products or wiping data) are intentionally excluded from default MCP tools.
 
 ---

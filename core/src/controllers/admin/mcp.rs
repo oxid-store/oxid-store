@@ -9,20 +9,27 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::{
-    plugins::manager as plugin_manager,
+    models::users,
+    plugins::{manager as plugin_manager, versions as plugin_versions},
     services::{
         api_tokens::{self, CreateApiTokenInput},
-        audit::{self, AuditActor},
+        audit::{self, AuditActor, ListAuditLogsFilter, StockHistoryFilter},
         auth::AuthAdminOnly,
+        after_sales::{
+            self, RefundInput, ReturnInput, ShipmentInput, UpdateRefundInput, UpdateReturnInput,
+        },
+        mail::{self, UpdateEmailSettingsInput},
+        privacy::{self, LegalPageInput},
+        team,
         catalog_health, catalog_import,
         catalog::{
             self, CreateProductInput, CreateVariantInput, ListProductsFilter, UpdateProductInput,
             UpdateVariantInput,
         },
         checkout::{self, ListOrdersFilter, UpdateOrderInput},
-        collections::{self, CreateCollectionInput},
+        collections::{self, CreateCollectionInput, UpdateCollectionInput},
         customers::{self, ListCustomersFilter, UpdateCustomerInput},
-        discounts::{self, CreateDiscountInput},
+        discounts::{self, CreateDiscountInput, UpdateDiscountInput},
         manufacturers::{
             self, CreateManufacturerInput, ListManufacturersFilter, UpdateManufacturerInput,
         },
@@ -30,7 +37,7 @@ use crate::{
         media_import::{self, ImportTarget, UploadMediaArgs},
         order_messages::{self, ListConversationsFilter, NewMessageInput, ResolveInput},
         store_settings::{self, UpdateStoreSettingsInput},
-        webhooks::{self, CreateWebhookInput},
+        webhooks::{self, CreateWebhookInput, ListDeliveriesFilter, UpdateWebhookInput},
     },
 };
 
@@ -92,6 +99,22 @@ fn tool_def(name: &str, scope: &str, description: &str, schema: Value) -> (Strin
             "inputSchema": schema,
         }),
     )
+}
+
+fn uuid_prop() -> Value {
+    json!({ "type": "string", "format": "uuid" })
+}
+
+fn id_schema(key: &str) -> Value {
+    json!({ "type": "object", "required": [key], "properties": { key: uuid_prop() } })
+}
+
+fn obj(required: &[&str], properties: Value) -> Value {
+    json!({ "type": "object", "required": required, "properties": properties })
+}
+
+fn parse_args<T: serde::de::DeserializeOwned>(args: Value) -> Result<T> {
+    serde_json::from_value(args).map_err(|e| Error::BadRequest(format!("invalid args: {e}")))
 }
 
 fn all_tools() -> Vec<(String, Value)> {
@@ -658,6 +681,331 @@ fn all_tools() -> Vec<(String, Value)> {
                 "properties": { "id": { "type": "string", "format": "uuid" } }
             }),
         ),
+
+        tool_def(
+            "delete_product",
+            "catalog",
+            "Permanently deletes a product with its variants and images. Cannot be undone: confirm with the store owner first. Prefer update_product with status 'draft' to hide it.",
+            id_schema("id"),
+        ),
+        tool_def(
+            "delete_variant",
+            "catalog",
+            "Permanently deletes one variant (SKU) of a product. Cannot be undone: confirm with the store owner first.",
+            obj(&["product_id", "variant_id"], json!({ "product_id": uuid_prop(), "variant_id": uuid_prop() })),
+        ),
+        tool_def(
+            "reorder_product_images",
+            "catalog",
+            "Sets the order of a product's images. 'image_ids' lists the image UUIDs in the desired order (first = main image).",
+            obj(&["product_id", "image_ids"], json!({
+                "product_id": uuid_prop(),
+                "image_ids": { "type": "array", "items": uuid_prop() }
+            })),
+        ),
+        tool_def(
+            "delete_product_image",
+            "catalog",
+            "Removes one image from a product (the media library file is kept).",
+            obj(&["product_id", "image_id"], json!({ "product_id": uuid_prop(), "image_id": uuid_prop() })),
+        ),
+        tool_def(
+            "update_collection",
+            "catalog",
+            "Updates a collection (name, slug, description, position). Only the fields sent change.",
+            obj(&["id"], json!({
+                "id": uuid_prop(),
+                "name": { "type": "string" },
+                "slug": { "type": "string" },
+                "description": { "type": "string" },
+                "position": { "type": "integer" }
+            })),
+        ),
+        tool_def(
+            "delete_collection",
+            "catalog",
+            "Deletes a collection. Its products are kept. Confirm with the store owner first.",
+            id_schema("id"),
+        ),
+        tool_def(
+            "list_legal_pages",
+            "catalog",
+            "Lists the storefront legal pages (privacy policy, terms, ...) with title, content and publish state.",
+            json!({ "type": "object", "properties": {} }),
+        ),
+        tool_def(
+            "save_legal_page",
+            "catalog",
+            "Creates or replaces a legal page by slug (for example 'privacy-policy'). Show the text to the store owner before saving: it is public.",
+            obj(&["slug", "title", "content"], json!({
+                "slug": { "type": "string" },
+                "title": { "type": "string" },
+                "content": { "type": "string", "description": "Page body (Markdown)." }
+            })),
+        ),
+        tool_def(
+            "update_discount",
+            "discounts",
+            "Replaces a coupon's settings. Send every field (code, name, discount_type, value, ...): omitted optional limits are cleared. 'value' for fixed_amount is in cents.",
+            obj(&["id", "code", "name", "discount_type", "value"], json!({
+                "id": uuid_prop(),
+                "code": { "type": "string" },
+                "name": { "type": "string" },
+                "discount_type": { "type": "string", "enum": ["percentage", "fixed_amount"] },
+                "value": { "type": "integer" },
+                "min_order_cents": { "type": "integer" },
+                "max_uses": { "type": "integer" },
+                "starts_at": { "type": "string", "format": "date-time" },
+                "ends_at": { "type": "string", "format": "date-time" },
+                "is_active": { "type": "boolean" }
+            })),
+        ),
+        tool_def(
+            "toggle_discount",
+            "discounts",
+            "Activates or deactivates a coupon without changing anything else.",
+            obj(&["id", "is_active"], json!({ "id": uuid_prop(), "is_active": { "type": "boolean" } })),
+        ),
+        tool_def(
+            "delete_discount",
+            "discounts",
+            "Deletes a coupon. Cannot be undone: confirm with the store owner first. Prefer toggle_discount to stop it.",
+            id_schema("id"),
+        ),
+        tool_def(
+            "toggle_customer",
+            "customers",
+            "Blocks (is_active=false) or unblocks a customer account.",
+            obj(&["id", "is_active"], json!({ "id": uuid_prop(), "is_active": { "type": "boolean" } })),
+        ),
+        tool_def(
+            "export_customer",
+            "customers",
+            "Returns all personal data stored for a customer (privacy data export). Sensitive: only on the store owner's request.",
+            id_schema("id"),
+        ),
+        tool_def(
+            "get_order_after_sales",
+            "after_sales",
+            "Shipments, returns and refunds of an order, with the refundable balance.",
+            obj(&["order_id"], json!({ "order_id": uuid_prop() })),
+        ),
+        tool_def(
+            "create_shipment",
+            "after_sales",
+            "Registers a shipment for an order (carrier, tracking code/URL, status). The customer may be notified by e-mail.",
+            obj(&["order_id"], json!({
+                "order_id": uuid_prop(),
+                "carrier": { "type": "string" },
+                "tracking_code": { "type": "string" },
+                "tracking_url": { "type": "string" },
+                "status": { "type": "string" },
+                "external_id": { "type": "string" }
+            })),
+        ),
+        tool_def(
+            "update_shipment",
+            "after_sales",
+            "Updates a shipment (tracking, status). Send the full shipment fields.",
+            obj(&["id"], json!({
+                "id": uuid_prop(),
+                "carrier": { "type": "string" },
+                "tracking_code": { "type": "string" },
+                "tracking_url": { "type": "string" },
+                "status": { "type": "string" },
+                "external_id": { "type": "string" }
+            })),
+        ),
+        tool_def(
+            "list_returns",
+            "after_sales",
+            "Lists return requests, optionally filtered by status.",
+            json!({ "type": "object", "properties": { "status": { "type": "string" } } }),
+        ),
+        tool_def(
+            "create_return",
+            "after_sales",
+            "Opens a return for an order on the customer's behalf.",
+            obj(&["order_id", "reason", "items"], json!({
+                "order_id": uuid_prop(),
+                "reason": { "type": "string" },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "required": ["order_item_id", "quantity"],
+                        "properties": { "order_item_id": uuid_prop(), "quantity": { "type": "integer" } }
+                    }
+                }
+            })),
+        ),
+        tool_def(
+            "update_return",
+            "after_sales",
+            "Approves, rejects or progresses a return (status, store_note, return_code, return_url). 'restock' puts items back in stock, only for a received return and only once.",
+            obj(&["id"], json!({
+                "id": uuid_prop(),
+                "status": { "type": "string" },
+                "store_note": { "type": "string" },
+                "return_code": { "type": "string" },
+                "return_url": { "type": "string" },
+                "restock": { "type": "boolean", "default": false }
+            })),
+        ),
+        tool_def(
+            "create_refund",
+            "after_sales",
+            "MOVES MONEY. Creates a refund for an order. method 'manual' only records a refund the store already paid; 'gateway' asks the payment plugin to refund. Always confirm the order, amount (integer cents) and method with the store owner before calling.",
+            obj(&["order_id", "amount_cents", "method"], json!({
+                "order_id": uuid_prop(),
+                "amount_cents": { "type": "integer" },
+                "return_id": uuid_prop(),
+                "method": { "type": "string", "enum": ["manual", "gateway"] },
+                "note": { "type": "string" }
+            })),
+        ),
+        tool_def(
+            "update_refund",
+            "after_sales",
+            "Updates a refund status (for example to mark a pending refund as completed or failed).",
+            obj(&["id", "status"], json!({
+                "id": uuid_prop(),
+                "status": { "type": "string" },
+                "note": { "type": "string" }
+            })),
+        ),
+        tool_def(
+            "get_webhook",
+            "webhooks",
+            "Returns one outbound webhook subscription by UUID.",
+            id_schema("id"),
+        ),
+        tool_def(
+            "update_webhook",
+            "webhooks",
+            "Updates a webhook (url, events, description, is_active). Only the fields sent change.",
+            obj(&["id"], json!({
+                "id": uuid_prop(),
+                "url": { "type": "string", "format": "uri" },
+                "events": { "type": "array", "items": { "type": "string" } },
+                "description": { "type": "string" },
+                "is_active": { "type": "boolean" }
+            })),
+        ),
+        tool_def(
+            "rotate_webhook_secret",
+            "webhooks",
+            "Generates a new signing secret for a webhook. The new secret is returned once; the receiver must be updated.",
+            id_schema("id"),
+        ),
+        tool_def(
+            "send_webhook_test",
+            "webhooks",
+            "Sends a test event to a webhook and returns the delivery.",
+            id_schema("id"),
+        ),
+        tool_def(
+            "list_webhook_deliveries",
+            "webhooks",
+            "Lists webhook deliveries (status, attempts, response), newest first.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "subscription_id": uuid_prop(),
+                    "status": { "type": "string" },
+                    "event_type": { "type": "string" },
+                    "page": { "type": "integer" },
+                    "per_page": { "type": "integer" }
+                }
+            }),
+        ),
+        tool_def(
+            "redeliver_webhook",
+            "webhooks",
+            "Sends a past webhook delivery again by delivery UUID.",
+            obj(&["delivery_id"], json!({ "delivery_id": uuid_prop() })),
+        ),
+        tool_def(
+            "get_plugin",
+            "plugins",
+            "Returns one plugin with its manifest and settings (secrets masked).",
+            obj(&["slug"], json!({ "slug": { "type": "string" } })),
+        ),
+        tool_def(
+            "update_plugin_config",
+            "plugins",
+            "Saves a plugin's settings. 'config' is the full settings object. Masked secrets ('••••••••') keep their saved value.",
+            obj(&["slug", "config"], json!({ "slug": { "type": "string" }, "config": { "type": "object" } })),
+        ),
+        tool_def(
+            "test_plugin",
+            "plugins",
+            "Runs a plugin's test call (address lookup or shipping rates) with 'input' (for example {\"zip\":\"01001000\"}).",
+            obj(&["slug"], json!({ "slug": { "type": "string" }, "input": { "type": "object" } })),
+        ),
+        tool_def(
+            "list_plugin_versions",
+            "plugins",
+            "Lists installed versions of a plugin.",
+            obj(&["slug"], json!({ "slug": { "type": "string" } })),
+        ),
+        tool_def(
+            "list_audit_logs",
+            "system",
+            "Searches the audit log: who changed what and when. Filter by entity_type, entity_id, actor, action prefix and date range.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "entity_type": { "type": "string" },
+                    "entity_id": { "type": "string" },
+                    "actor": { "type": "string" },
+                    "actor_type": { "type": "string" },
+                    "action": { "type": "string" },
+                    "from": { "type": "string" },
+                    "to": { "type": "string" },
+                    "page": { "type": "integer" },
+                    "per_page": { "type": "integer" }
+                }
+            }),
+        ),
+        tool_def(
+            "get_variant_stock_history",
+            "system",
+            "Stock movements of one variant (sales, adjustments, returns) with before/after quantities.",
+            obj(&["variant_id"], json!({
+                "variant_id": uuid_prop(),
+                "page": { "type": "integer" },
+                "per_page": { "type": "integer" }
+            })),
+        ),
+        tool_def(
+            "get_email_settings",
+            "system",
+            "Returns the store's e-mail (SMTP) settings. The password is never returned.",
+            json!({ "type": "object", "properties": {} }),
+        ),
+        tool_def(
+            "update_email_settings",
+            "system",
+            "Saves the store's e-mail (SMTP) settings. Send all fields; an empty or missing smtp_password keeps the saved one.",
+            obj(&["enabled", "smtp_port", "smtp_security", "order_emails"], json!({
+                "enabled": { "type": "boolean" },
+                "smtp_host": { "type": "string" },
+                "smtp_port": { "type": "integer" },
+                "smtp_security": { "type": "string" },
+                "smtp_username": { "type": "string" },
+                "smtp_password": { "type": "string" },
+                "from_email": { "type": "string" },
+                "from_name": { "type": "string" },
+                "order_emails": { "type": "boolean" }
+            })),
+        ),
+        tool_def(
+            "list_team",
+            "system",
+            "Lists the store team (read only). Team changes are only available in the Admin.",
+            json!({ "type": "object", "properties": {} }),
+        ),
     ]
 }
 
@@ -696,11 +1044,30 @@ fn required_scope_for_tool(name: &str) -> Option<&'static str> {
         | "upload_media"
         | "attach_product_image"
         | "get_store_settings"
-        | "update_store_settings" => Some("catalog"),
-        "list_customers" | "get_customer" | "update_customer" => Some("customers"),
-        "list_discounts" | "create_discount" => Some("discounts"),
-        "list_plugins" | "toggle_plugin" => Some("plugins"),
-        "list_webhooks" | "create_webhook" | "delete_webhook" => Some("webhooks"),
+        | "update_store_settings"
+        | "delete_product"
+        | "delete_variant"
+        | "reorder_product_images"
+        | "delete_product_image"
+        | "update_collection"
+        | "delete_collection"
+        | "list_legal_pages"
+        | "save_legal_page" => Some("catalog"),
+        "list_customers" | "get_customer" | "update_customer" | "toggle_customer"
+        | "export_customer" => Some("customers"),
+        "list_discounts" | "create_discount" | "update_discount" | "toggle_discount"
+        | "delete_discount" => Some("discounts"),
+        "list_plugins" | "toggle_plugin" | "get_plugin" | "update_plugin_config" | "test_plugin"
+        | "list_plugin_versions" => Some("plugins"),
+        "list_webhooks" | "create_webhook" | "delete_webhook" | "get_webhook" | "update_webhook"
+        | "rotate_webhook_secret" | "send_webhook_test" | "list_webhook_deliveries"
+        | "redeliver_webhook" => Some("webhooks"),
+        "get_order_after_sales" | "create_shipment" | "update_shipment" | "list_returns"
+        | "create_return" | "update_return" | "create_refund" | "update_refund" => {
+            Some("after_sales")
+        }
+        "list_audit_logs" | "get_variant_stock_history" | "get_email_settings"
+        | "update_email_settings" | "list_team" => Some("system"),
         _ => None,
     }
 }
@@ -722,6 +1089,12 @@ async fn read_doc_file(filename: &str, fallback: &str) -> String {
 fn uuid_arg(args: &Value, key: &str) -> Result<Uuid> {
     serde_json::from_value(args[key].clone())
         .map_err(|_| Error::BadRequest(format!("valid UUID '{key}' is required")))
+}
+
+fn slug_arg(args: &Value) -> Result<&str> {
+    args["slug"]
+        .as_str()
+        .ok_or_else(|| Error::BadRequest("'slug' is required".to_string()))
 }
 
 fn import_id(args: &Value) -> Result<Uuid> {
@@ -998,6 +1371,202 @@ async fn execute_tool(
             webhooks::delete_subscription(ctx, id).await?;
             Ok(json!({ "deleted": true, "id": id }))
         }
+        "delete_product" => {
+            let id = uuid_arg(&args, "id")?;
+            catalog::delete_product(ctx, id, actor).await?;
+            Ok(json!({ "deleted": true, "id": id }))
+        }
+        "delete_variant" => {
+            let product_id = uuid_arg(&args, "product_id")?;
+            let variant_id = uuid_arg(&args, "variant_id")?;
+            catalog::delete_variant(ctx, product_id, variant_id, actor).await?;
+            Ok(json!({ "deleted": true, "id": variant_id }))
+        }
+        "reorder_product_images" => {
+            let product_id = uuid_arg(&args, "product_id")?;
+            let image_ids: Vec<Uuid> = parse_args(args["image_ids"].clone())?;
+            Ok(serde_json::to_value(
+                catalog::reorder_product_images(ctx, product_id, image_ids).await?,
+            )?)
+        }
+        "delete_product_image" => {
+            let product_id = uuid_arg(&args, "product_id")?;
+            let image_id = uuid_arg(&args, "image_id")?;
+            catalog::delete_product_image(ctx, product_id, image_id).await?;
+            Ok(json!({ "deleted": true, "id": image_id }))
+        }
+        "update_collection" => {
+            let id = uuid_arg(&args, "id")?;
+            let input: UpdateCollectionInput = parse_args(args)?;
+            Ok(serde_json::to_value(
+                collections::update_collection(ctx, id, input, actor).await?,
+            )?)
+        }
+        "delete_collection" => {
+            let id = uuid_arg(&args, "id")?;
+            collections::delete_collection(ctx, id, actor).await?;
+            Ok(json!({ "deleted": true, "id": id }))
+        }
+        "list_legal_pages" => Ok(serde_json::to_value(privacy::all_pages(ctx).await?)?),
+        "save_legal_page" => {
+            let slug = args["slug"]
+                .as_str()
+                .ok_or_else(|| Error::BadRequest("'slug' is required".to_string()))?
+                .to_string();
+            let input: LegalPageInput = parse_args(args)?;
+            Ok(serde_json::to_value(
+                privacy::save_page(ctx, &slug, input, actor).await?,
+            )?)
+        }
+        "update_discount" => {
+            let id = uuid_arg(&args, "id")?;
+            let input: UpdateDiscountInput = parse_args(args)?;
+            Ok(serde_json::to_value(
+                discounts::update_discount(ctx, id, input, actor).await?,
+            )?)
+        }
+        "toggle_discount" => {
+            let id = uuid_arg(&args, "id")?;
+            let is_active = args["is_active"]
+                .as_bool()
+                .ok_or_else(|| Error::BadRequest("'is_active' boolean is required".to_string()))?;
+            Ok(serde_json::to_value(
+                discounts::toggle_discount(ctx, id, is_active, actor).await?,
+            )?)
+        }
+        "delete_discount" => {
+            let id = uuid_arg(&args, "id")?;
+            discounts::delete_discount(ctx, id, actor).await?;
+            Ok(json!({ "deleted": true, "id": id }))
+        }
+        "toggle_customer" => {
+            let id = uuid_arg(&args, "id")?;
+            let is_active = args["is_active"]
+                .as_bool()
+                .ok_or_else(|| Error::BadRequest("'is_active' boolean is required".to_string()))?;
+            Ok(serde_json::to_value(
+                customers::toggle_customer(ctx, id, is_active, actor).await?,
+            )?)
+        }
+        "export_customer" => {
+            let id = uuid_arg(&args, "id")?;
+            let user = users::find_by_id(&ctx.db, id)
+                .await?
+                .filter(|u| u.role == "customer")
+                .ok_or(Error::NotFound)?;
+            privacy::export(ctx, &user).await
+        }
+        "get_order_after_sales" => Ok(serde_json::to_value(
+            after_sales::overview(ctx, uuid_arg(&args, "order_id")?).await?,
+        )?),
+        "create_shipment" => {
+            let order_id = uuid_arg(&args, "order_id")?;
+            let input: ShipmentInput = parse_args(args)?;
+            Ok(serde_json::to_value(
+                after_sales::save_shipment(ctx, order_id, None, input, actor).await?,
+            )?)
+        }
+        "update_shipment" => {
+            let id = uuid_arg(&args, "id")?;
+            let input: ShipmentInput = parse_args(args)?;
+            Ok(serde_json::to_value(
+                after_sales::update_shipment(ctx, id, input, actor).await?,
+            )?)
+        }
+        "list_returns" => Ok(serde_json::to_value(
+            after_sales::list_returns(ctx, args["status"].as_str().map(ToString::to_string))
+                .await?,
+        )?),
+        "create_return" => {
+            let order_id = uuid_arg(&args, "order_id")?;
+            let input: ReturnInput = parse_args(args)?;
+            Ok(serde_json::to_value(
+                after_sales::request_return(ctx, order_id, None, input, actor).await?,
+            )?)
+        }
+        "update_return" => {
+            let id = uuid_arg(&args, "id")?;
+            let input: UpdateReturnInput = parse_args(args)?;
+            Ok(serde_json::to_value(
+                after_sales::update_return(ctx, id, input, actor).await?,
+            )?)
+        }
+        "create_refund" => {
+            let order_id = uuid_arg(&args, "order_id")?;
+            let input: RefundInput = parse_args(args)?;
+            Ok(serde_json::to_value(
+                after_sales::create_refund(ctx, order_id, input, actor).await?,
+            )?)
+        }
+        "update_refund" => {
+            let id = uuid_arg(&args, "id")?;
+            let input: UpdateRefundInput = parse_args(args)?;
+            Ok(serde_json::to_value(
+                after_sales::update_refund(ctx, id, input, actor).await?,
+            )?)
+        }
+        "get_webhook" => Ok(serde_json::to_value(
+            webhooks::get_subscription(ctx, uuid_arg(&args, "id")?).await?,
+        )?),
+        "update_webhook" => {
+            let id = uuid_arg(&args, "id")?;
+            let input: UpdateWebhookInput = parse_args(args)?;
+            Ok(serde_json::to_value(
+                webhooks::update_subscription(ctx, id, input).await?,
+            )?)
+        }
+        "rotate_webhook_secret" => Ok(serde_json::to_value(
+            webhooks::rotate_secret(ctx, uuid_arg(&args, "id")?).await?,
+        )?),
+        "send_webhook_test" => Ok(serde_json::to_value(
+            webhooks::send_test_event(ctx, uuid_arg(&args, "id")?).await?,
+        )?),
+        "list_webhook_deliveries" => {
+            let filter: ListDeliveriesFilter = parse_args(args)?;
+            Ok(serde_json::to_value(
+                webhooks::list_deliveries(ctx, filter).await?,
+            )?)
+        }
+        "redeliver_webhook" => Ok(serde_json::to_value(
+            webhooks::redeliver(ctx, uuid_arg(&args, "delivery_id")?).await?,
+        )?),
+        "get_plugin" => Ok(serde_json::to_value(
+            plugin_manager::get_plugin_detail(ctx, slug_arg(&args)?).await?,
+        )?),
+        "update_plugin_config" => {
+            let config = args["config"].clone();
+            Ok(serde_json::to_value(
+                plugin_manager::update_plugin_config(ctx, slug_arg(&args)?, config, actor).await?,
+            )?)
+        }
+        "test_plugin" => {
+            let input = args.get("input").cloned().unwrap_or_else(|| json!({}));
+            Ok(serde_json::to_value(
+                plugin_manager::test_plugin(ctx, slug_arg(&args)?, input).await?,
+            )?)
+        }
+        "list_plugin_versions" => Ok(serde_json::to_value(
+            plugin_versions::list(ctx, slug_arg(&args)?).await?,
+        )?),
+        "list_audit_logs" => {
+            let filter: ListAuditLogsFilter = parse_args(args)?;
+            Ok(serde_json::to_value(audit::list_audit_logs(ctx, filter).await?)?)
+        }
+        "get_variant_stock_history" => {
+            let variant_id = uuid_arg(&args, "variant_id")?;
+            let filter: StockHistoryFilter = parse_args(args)?;
+            Ok(serde_json::to_value(
+                audit::list_variant_stock_history(ctx, variant_id, filter).await?,
+            )?)
+        }
+        "get_email_settings" => Ok(serde_json::to_value(mail::get_settings(ctx).await?)?),
+        "update_email_settings" => {
+            let input: UpdateEmailSettingsInput = parse_args(args)?;
+            Ok(serde_json::to_value(
+                mail::update_settings(ctx, input, actor).await?,
+            )?)
+        }
+        "list_team" => Ok(serde_json::to_value(team::list(ctx).await?)?),
         other => Err(Error::BadRequest(format!("unknown MCP tool '{other}'"))),
     }
 }
@@ -1291,4 +1860,27 @@ pub(crate) async fn revoke_token(
     )
     .await?;
     format::empty()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_tool_has_a_scope_that_matches_its_definition() {
+        let mut seen = std::collections::HashSet::new();
+        for (scope, def) in all_tools() {
+            let name = def["name"].as_str().expect("tool name");
+            assert!(seen.insert(name.to_string()), "duplicate tool {name}");
+            assert_eq!(
+                required_scope_for_tool(name),
+                Some(scope.as_str()),
+                "scope mismatch for {name}"
+            );
+            assert!(
+                api_tokens::ALL_SCOPES.contains(&scope.as_str()),
+                "unknown scope {scope} on {name}"
+            );
+        }
+    }
 }

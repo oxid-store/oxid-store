@@ -34,7 +34,7 @@ flowchart LR
 
 ### 3. Authentication & Authorization
 - **Users & Admins:** Passwords hashed with **Argon2id** and **JWT HS512** tokens (`JWT_SECRET` in Base64).
-- **MCP & Automation:** Dedicated API tokens prefixed with `oxid_mcp_...`, stored in PostgreSQL strictly as **SHA-256** hashes with granular scopes (`catalog`, `orders`, `customers`, `discounts`, `plugins`, `webhooks`).
+- **MCP & Automation:** Dedicated API tokens prefixed with `oxid_mcp_...`, stored in PostgreSQL strictly as **SHA-256** hashes with granular scopes (`catalog`, `orders`, `customers`, `discounts`, `plugins`, `webhooks`, `after_sales`, `system`).
 
 ### 4. WebAssembly Plugin Engine (`.oxid`)
 - Plugin versions are recorded in `plugin_versions` with a copy under `{plugins}/{slug}/versions/`; themes keep their history in `storage/themes/`.

@@ -24,6 +24,7 @@ pub mod order_emails;
 pub mod order_messages;
 pub mod password_reset;
 pub mod plugin_data;
+pub mod plugin_read;
 pub mod privacy;
 pub mod rate_limit;
 pub mod seo;

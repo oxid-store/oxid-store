@@ -220,6 +220,36 @@ extern "ExtismHost" {
 A working example that runs each case (read, write, list, delete and the limits) is
 [`oxid-store-plugin-storage-demo`](https://github.com/oxid-store/oxid-store-plugin-storage-demo).
 
+## Reading Store Data (`integration` plugins)
+
+A plugin never gets SQL or a database connection. It asks for a **read capability** in the
+manifest, the store owner approves it on install, and the core exposes a host function that returns
+a ready-made view of the data.
+
+```json
+"capabilities": { "read": ["carts"] }
+```
+
+| Resource | Host function | What it returns |
+| :--- | :--- | :--- |
+| `carts` | `read_carts` | Abandoned carts of customers who accepted marketing |
+
+`read_carts` takes `{"idle_minutes": 60, "limit": 50}` (both optional; 1 to 43200 minutes and 1 to
+100 carts) and returns `{"ok": true, "carts": [...]}`. Each cart has `cart_id`, `customer` (`id`,
+`name`, `email`), `currency`, `last_activity_at`, `subtotal_cents` and `items` (`sku`, `product`,
+`variant`, `quantity`, `unit_price_cents`), newest activity first.
+
+Rules the core applies, not the plugin:
+
+- Only customers whose **latest** cookie choice accepted marketing. A customer who withdrew consent
+  disappears from the list.
+- Only active customer accounts with items in the cart. Deleted accounts never appear.
+- Reading counts toward the same limit of 500 host calls per run as storage.
+- The grant shows as `capability:read:carts`. An update that adds a resource needs a new approval.
+
+Read access plus an external host in `permissions` lets a plugin send this data out. The owner sees
+both grants together, so approve them only for a plugin you trust.
+
 ## Settings, Secrets and Testing
 
 - `description` (optional, in `manifest.json`) is shown on the plugin page.

@@ -6,6 +6,7 @@ import type { SortOrder } from '../lib/orderStatus'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
 import SortTh from '../components/SortTh.vue'
+import { confirmDanger } from '../lib/confirm'
 
 const collections = ref<CollectionModel[]>([])
 const loading = ref(true)
@@ -131,7 +132,7 @@ async function move(col: CollectionModel, delta: -1 | 1) {
 }
 
 async function removeCollection(col: CollectionModel) {
-  if (!confirm(t('collections.confirmDelete', { name: col.name }))) return
+  if (!await confirmDanger(t('collections.confirmDelete', { name: col.name }))) return
   clear()
   try {
     await apiRequest(`/api/v1/admin/collections/${col.id}`, { method: 'DELETE' })

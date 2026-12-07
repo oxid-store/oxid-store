@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { apiRequest, type PluginVersion } from '../lib/api'
 import { formatDateTime, t } from '../lib/i18n'
+import { confirmDialog } from '../lib/confirm'
 
 const props = defineProps<{ slug: string }>()
 const emit = defineEmits<{ (e: 'changed', version: string): void }>()
@@ -22,7 +23,7 @@ async function load() {
 }
 
 async function activate(version: string, restoreData = false) {
-  if (!restoreData && !confirm(t('plugins.confirmRollback', { version }))) return
+  if (!restoreData && !await confirmDialog(t('plugins.confirmRollback', { version }))) return
   busy.value = version
   failure.value = ''
   try {
@@ -37,7 +38,7 @@ async function activate(version: string, restoreData = false) {
     // Voltar para um formato de dados mais antigo troca os dados atuais pela cópia: pede confirmação.
     if (!restoreData && message.includes('Confirm to restore the earlier copy')) {
       busy.value = ''
-      if (confirm(`${message}\n\n${t('plugins.confirmDataRestore')}`)) {
+      if (await confirmDialog(`${message}\n\n${t('plugins.confirmDataRestore')}`)) {
         await activate(version, true)
       }
       return

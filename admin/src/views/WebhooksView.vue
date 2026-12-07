@@ -11,6 +11,7 @@ import { formatDateTime, t } from '../lib/i18n'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
 import PagerBar from '../components/PagerBar.vue'
+import { confirmDanger } from '../lib/confirm'
 
 const DOMAIN_EVENTS = [
   'order.created',
@@ -174,7 +175,7 @@ async function sendTest(sub: WebhookSubscriptionView) {
 }
 
 async function rotateSecret(sub: WebhookSubscriptionView) {
-  if (!confirm(t('webhooks.confirmRotate', { url: sub.url }))) return
+  if (!await confirmDanger(t('webhooks.confirmRotate', { url: sub.url }))) return
   clear()
   busyId.value = sub.id
   try {
@@ -193,7 +194,7 @@ async function rotateSecret(sub: WebhookSubscriptionView) {
 }
 
 async function deleteWebhook(sub: WebhookSubscriptionView) {
-  if (!confirm(t('webhooks.confirmDelete', { url: sub.url }))) return
+  if (!await confirmDanger(t('webhooks.confirmDelete', { url: sub.url }))) return
   clear()
   busyId.value = sub.id
   try {

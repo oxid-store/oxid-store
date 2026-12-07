@@ -702,6 +702,8 @@ const messages: Record<Locale, Record<string, string>> = {
     'media.pickerClose': 'Fechar',
     'media.attached': 'Imagem vinculada ao produto.',
     // Views: orders, customers, collections, discounts, media (shared helpers)
+    'confirm.title': 'Confirmar',
+    'confirm.ok': 'Confirmar',
     'common.cancel': 'Cancelar',
     'sort.by': 'Ordenar por {column}',
     'sort.ascending': 'Ordem crescente',
@@ -1582,6 +1584,8 @@ const messages: Record<Locale, Record<string, string>> = {
     'media.pickerClose': 'Close',
     'media.attached': 'Image attached to product.',
     // Views: orders, customers, collections, discounts, media (shared helpers)
+    'confirm.title': 'Confirm',
+    'confirm.ok': 'Confirm',
     'common.cancel': 'Cancel',
     'sort.by': 'Sort by {column}',
     'sort.ascending': 'Ascending order',
@@ -2462,6 +2466,8 @@ const messages: Record<Locale, Record<string, string>> = {
     'media.pickerClose': 'Cerrar',
     'media.attached': 'Imagen vinculada al producto.',
     // Views: orders, customers, collections, discounts, media (shared helpers)
+    'confirm.title': 'Confirmar',
+    'confirm.ok': 'Confirmar',
     'common.cancel': 'Cancelar',
     'sort.by': 'Ordenar por {column}',
     'sort.ascending': 'Orden ascendente',

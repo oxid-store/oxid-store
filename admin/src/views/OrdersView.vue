@@ -98,7 +98,7 @@ watch(search, () => {
 async function changeStatus(row: AdminOrder, event: Event) {
   const select = event.target as HTMLSelectElement
   const status = select.value
-  if (!confirmStatusChange(row.status, status)) {
+  if (!(await confirmStatusChange(row.status, status))) {
     select.value = row.status
     return
   }

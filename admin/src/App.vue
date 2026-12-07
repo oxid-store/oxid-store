@@ -5,6 +5,7 @@ import NavIcon, { type NavIconName } from './components/NavIcon.vue'
 import { clearToken, isOwner, loadCurrentUser } from './lib/api'
 import { AVAILABLE_LOCALES, currentLocale, setLocale, t } from './lib/i18n'
 import { awaitingCount, refreshAwaitingCount } from './composables/useInbox'
+import ConfirmHost from './components/ConfirmHost.vue'
 
 const RAIL_COLLAPSED_KEY = 'oxidstore_rail_collapsed'
 const GROUPS_COLLAPSED_KEY = 'oxidstore_groups_collapsed'
@@ -311,6 +312,8 @@ function logout() {
       <router-view />
     </main>
   </div>
+
+  <ConfirmHost />
 </template>
 
 <style scoped>

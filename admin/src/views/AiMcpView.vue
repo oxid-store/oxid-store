@@ -4,6 +4,7 @@ import { apiRequest, type ApiTokenView, type CreatedApiToken } from '../lib/api'
 import { formatDateTime, t } from '../lib/i18n'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
+import { confirmDanger } from '../lib/confirm'
 
 const ALL_SCOPES = ['catalog', 'orders', 'customers', 'discounts', 'plugins', 'webhooks', 'after_sales', 'system'] as const
 
@@ -92,7 +93,7 @@ async function createToken() {
 }
 
 async function revokeToken(tok: ApiTokenView) {
-  if (!confirm(t('ai.confirmRevoke', { name: tok.name }))) return
+  if (!await confirmDanger(t('ai.confirmRevoke', { name: tok.name }))) return
   clear()
   try {
     await apiRequest(`/api/v1/admin/ai/tokens/${tok.id}`, { method: 'DELETE' })

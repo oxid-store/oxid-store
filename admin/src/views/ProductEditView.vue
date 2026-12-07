@@ -17,6 +17,7 @@ import FeedbackBar from '../components/FeedbackBar.vue'
 import MoneyInput from '../components/MoneyInput.vue'
 import MediaPickerModal from '../components/MediaPickerModal.vue'
 import EntityAuditHistory from '../components/EntityAuditHistory.vue'
+import { confirmDanger } from '../lib/confirm'
 
 type Tab = 'general' | 'fiscal' | 'variants' | 'media' | 'history'
 
@@ -155,15 +156,15 @@ async function saveAll() {
   }
 }
 
-function discardAll() {
-  if (!confirm(t('pe.confirmDiscard'))) return
+async function discardAll() {
+  if (!await confirmDanger(t('pe.confirmDiscard'))) return
   resetGeneral()
   resetVariants()
   clear()
 }
 
-onBeforeRouteLeave(() => {
-  if (anyDirty.value && !confirm(t('ax.unsaved'))) return false
+onBeforeRouteLeave(async () => {
+  if (anyDirty.value && !await confirmDanger(t('ax.unsaved'))) return false
   return true
 })
 
@@ -412,7 +413,7 @@ async function addVariant() {
 }
 
 async function deleteVariant(variantId: string) {
-  if (!product.value || !confirm(t('pe.confirmSkuDelete'))) return
+  if (!product.value || !await confirmDanger(t('pe.confirmSkuDelete'))) return
   clear()
   try {
     await apiRequest(`/api/v1/admin/products/${product.value.id}/variants/${variantId}`, {

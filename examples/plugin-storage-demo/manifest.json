@@ -1,0 +1,28 @@
+{
+  "slug": "storage-demo",
+  "name": "Storage Demo (Wasm Example)",
+  "version": "0.1.0",
+  "author": "OxidStore",
+  "description": "Shows the plugin storage: store, read, list and delete data, and what happens at the limits.",
+  "type": "integration",
+  "category": "other",
+  "permissions": [],
+  "integration": {
+    "events": ["order.paid"],
+    "webhooks": true,
+    "actions": []
+  },
+  "capabilities": {
+    "storage": { "max_kb": 256 }
+  },
+  "config_schema": [
+    {
+      "key": "webhook_secret",
+      "label": "Webhook secret",
+      "type": "password",
+      "required": true,
+      "secret": true,
+      "description": "Sent by the caller in the x-demo-secret header"
+    }
+  ]
+}

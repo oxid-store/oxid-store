@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use zip::ZipArchive;
 
-use crate::services::{events, plugin_data, versioning};
+use crate::services::{events, plugin_data, plugin_read, versioning};
 
 const ALLOWED_TYPES: [&str; 7] = [
     "payment",
@@ -132,6 +132,9 @@ fn default_storage_kb() -> u32 {
 pub struct CapabilitySpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storage: Option<StorageSpec>,
+    /// Dados da loja que o plugin lê por funções do núcleo (hoje só `carts`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub read: Vec<String>,
 }
 
 impl CapabilitySpec {
@@ -141,6 +144,14 @@ impl CapabilitySpec {
                 return Err(Error::BadRequest(format!(
                     "capabilities.storage.max_kb must be between 1 and {}",
                     plugin_data::MAX_QUOTA_KB
+                )));
+            }
+        }
+        for resource in &self.read {
+            if !plugin_read::READ_RESOURCES.contains(&resource.as_str()) {
+                return Err(Error::BadRequest(format!(
+                    "capabilities.read: unknown resource '{resource}'. Allowed: {}",
+                    plugin_read::READ_RESOURCES.join(", ")
                 )));
             }
         }
@@ -226,7 +237,37 @@ impl PluginManifest {
         if self.storage_quota_bytes().is_some() {
             grants.push("capability:storage".to_string());
         }
+        for resource in self.read_resources() {
+            grants.push(format!("capability:read:{resource}"));
+        }
         grants
+    }
+
+    /// Recursos que o plugin lê do núcleo; vazio se não pediu ou se não é `integration`.
+    pub fn read_resources(&self) -> Vec<&str> {
+        if self.plugin_type != "integration" {
+            return Vec::new();
+        }
+        let mut list: Vec<&str> = self
+            .capabilities
+            .as_ref()
+            .map(|c| c.read.iter().map(String::as_str).collect())
+            .unwrap_or_default();
+        list.sort_unstable();
+        list.dedup();
+        list
+    }
+
+    /// Funções do núcleo que o módulo pode importar, segundo o que o lojista aprovou.
+    pub fn host_function_names(&self) -> Vec<&'static str> {
+        let mut names = Vec::new();
+        if self.storage_quota_bytes().is_some() {
+            names.extend(["store_get", "store_set", "store_delete", "store_list"]);
+        }
+        if self.read_resources().contains(&"carts") {
+            names.push("read_carts");
+        }
+        names
     }
 
     /// Cota de armazenamento própria, em bytes; `None` se o plugin não pediu.
@@ -498,10 +539,10 @@ mod tests {
     #[test]
     fn storage_size_is_bounded() {
         for kb in [0, plugin_data::MAX_QUOTA_KB + 1] {
-            let spec = CapabilitySpec { storage: Some(StorageSpec { max_kb: kb }) };
+            let spec = CapabilitySpec { storage: Some(StorageSpec { max_kb: kb }), read: vec![] };
             assert!(spec.validate().is_err(), "{kb}");
         }
-        let ok = CapabilitySpec { storage: Some(StorageSpec { max_kb: 512 }) };
+        let ok = CapabilitySpec { storage: Some(StorageSpec { max_kb: 512 }), read: vec![] };
         assert!(ok.validate().is_ok());
     }
 
@@ -533,5 +574,36 @@ mod tests {
     fn reports_missing_required_fields() {
         let missing = manifest().missing_required(&json!({ "token": " ", "sandbox": false }));
         assert_eq!(missing, vec!["token".to_string()]);
+    }
+
+    #[test]
+    fn read_is_a_reviewed_grant_per_resource() {
+        let m = integration_with(json!({ "read": ["carts", "carts"] }));
+        assert_eq!(m.read_resources(), vec!["carts"]);
+        assert!(m.grants().contains(&"capability:read:carts".to_string()));
+        assert_eq!(m.host_function_names(), vec!["read_carts"]);
+
+        let none = integration_with(json!({}));
+        assert!(none.read_resources().is_empty());
+        assert!(none.host_function_names().is_empty());
+    }
+
+    #[test]
+    fn unknown_read_resource_is_refused() {
+        let spec = CapabilitySpec { storage: None, read: vec!["users".into()] };
+        assert!(spec.validate().is_err());
+        let ok = CapabilitySpec { storage: None, read: vec!["carts".into()] };
+        assert!(ok.validate().is_ok());
+    }
+
+    #[test]
+    fn only_integration_plugins_get_read() {
+        let payment: PluginManifest = serde_json::from_value(json!({
+            "slug": "x", "name": "X", "version": "1", "type": "payment",
+            "capabilities": { "read": ["carts"] }
+        }))
+        .unwrap();
+        assert!(payment.read_resources().is_empty());
+        assert!(payment.host_function_names().is_empty());
     }
 }

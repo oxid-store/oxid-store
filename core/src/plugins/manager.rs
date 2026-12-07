@@ -152,7 +152,7 @@ pub async fn inspect_plugin_package(ctx: &AppContext, zip_bytes: Vec<u8>) -> Res
     let missing_exports = wasm_host::missing_exports(
         pkg.wasm_bytes,
         required.clone(),
-        pkg.manifest.storage_quota_bytes().is_some(),
+        pkg.manifest.host_function_names(),
     )
     .await?;
 
@@ -218,7 +218,7 @@ pub async fn install_plugin_package(
     let missing = wasm_host::missing_exports(
         pkg.wasm_bytes.clone(),
         next.required_exports(),
-        next.storage_quota_bytes().is_some(),
+        next.host_function_names(),
     )
     .await?;
     if !missing.is_empty() {
@@ -415,7 +415,7 @@ pub async fn get_plugin_detail(ctx: &AppContext, slug: &str) -> Result<PluginDet
     let missing_exports = wasm_host::missing_exports(
         wasm,
         required.clone(),
-        plugin.manifest.storage_quota_bytes().is_some(),
+        plugin.manifest.host_function_names(),
     )
     .await?;
 

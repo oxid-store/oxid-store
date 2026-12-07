@@ -333,16 +333,16 @@ async fn call(
     mut input: Value,
 ) -> Result<PluginOutput> {
     input["config"] = crypto::decrypt_config(&plugin.model.config_encrypted)?;
-    let storage = plugin
-        .manifest
-        .storage_quota_bytes()
-        .map(|quota_bytes| wasm_host::StorageAccess {
-            db: ctx.db.clone(),
-            plugin_id: plugin.model.id,
-            slug: plugin.model.slug.clone(),
-            quota_bytes,
-        });
-    let output = wasm_host::call_extism_json_with_storage(
+    let quota_bytes = plugin.manifest.storage_quota_bytes();
+    let read_carts = plugin.manifest.read_resources().contains(&"carts");
+    let storage = (quota_bytes.is_some() || read_carts).then(|| wasm_host::HostAccess {
+        db: ctx.db.clone(),
+        plugin_id: plugin.model.id,
+        slug: plugin.model.slug.clone(),
+        quota_bytes,
+        read_carts,
+    });
+    let output = wasm_host::call_extism_json_with_host(
         manager::plugins_base_path(ctx)
             .join(&plugin.model.slug)
             .join("plugin.wasm"),

@@ -2,6 +2,9 @@
 import { computed, onMounted, ref } from 'vue'
 import HeroSlider from '../components/HeroSlider.vue'
 import ProductCard from '../components/ProductCard.vue'
+import ProductShelf from '../components/ProductShelf.vue'
+import { recent } from '../lib/saved'
+import { loadThemePages, themePages } from '../lib/theme'
 import {
   cheapestVariant,
   collections,
@@ -47,7 +50,12 @@ async function loadProducts(collectionSlug = '') {
   }
 }
 
-onMounted(() => loadProducts())
+const story = computed(() => themePages.value.find((page) => page.layout === 'story'))
+
+onMounted(() => {
+  loadProducts()
+  loadThemePages()
+})
 </script>
 
 <template>
@@ -213,6 +221,21 @@ onMounted(() => loadProducts())
           </router-link>
         </div>
       </template>
+    </section>
+
+    <section v-if="recent.length" class="space-y-6">
+      <h2 class="text-2xl font-bold tracking-tight text-stone-900">Vistos recentemente</h2>
+      <ProductShelf :slugs="recent.slice(0, 3)" />
+    </section>
+
+    <section v-if="story" class="grid md:grid-cols-12 gap-6 items-end rounded-3xl bg-white border border-stone-200 p-8 sm:p-12">
+      <div class="md:col-span-8 space-y-3">
+        <h2 class="text-3xl font-bold tracking-tight text-stone-900">{{ story.title }}</h2>
+        <p class="text-stone-600 max-w-xl">{{ story.description }}</p>
+      </div>
+      <div class="md:col-span-4 md:text-right">
+        <router-link :to="story.path" class="inline-block rounded-xl bg-stone-900 text-white px-6 py-3 text-sm font-semibold">Conhecer a loja</router-link>
+      </div>
     </section>
 
     <!-- Editorial Dual Feature Banners -->

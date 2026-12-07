@@ -45,7 +45,7 @@ Every third-party plugin executes inside an isolated **Extism WebAssembly sandbo
 
 ### Version History
 - Plugin rollback verifies the stored files against the recorded hash.
-- Theme history lives in `.oxid-versions/` inside the storefront volume and is never served over HTTP.
+- Theme history lives in `.oxid-versions/` inside `storage/themes/` and is never served over HTTP.
 
 ### Rules for Payment Plugin Authors (Webhooks)
 - **Always verify webhook signatures inside `handle_webhook`!** The Core passes raw `headers` and raw `body` bytes + your encrypted `config` (containing your webhook signing secret) to your Wasm plugin. Verify HMAC-SHA256 / Stripe-Signature / MercadoPago signature before returning `WebhookAction::MarkPaid`.
@@ -60,6 +60,19 @@ Every third-party plugin executes inside an isolated **Extism WebAssembly sandbo
 
 ---
 
+### Integration Plugins
+
+- Declared events, actions and data access are shown at installation. Asking for more requires a
+  new review.
+- Plugins return actions from a closed list. The core validates each one, limits them to 50 per
+  call and records the plugin as the author in the audit log.
+- No action moves money or approves a return.
+- `order_details` shares customer e-mail and address with the plugin, which may send them to the
+  domains in `permissions`. Install only plugins you trust and name them in your privacy policy.
+- The inbound webhook address is public; the plugin must verify the sender.
+
+---
+
 ## 3. Authentication, Passwords & AI MCP Tokens
 
 - **Password Hashing:** User and Admin passwords are hashed with **Argon2id**.
@@ -68,6 +81,47 @@ Every third-party plugin executes inside an isolated **Extism WebAssembly sandbo
   - Generated with cryptographically secure randomness, displayed **only once** at creation, and stored in PostgreSQL exclusively as **SHA-256 hashes**.
   - Enforced **least-privilege scopes** per tool (`catalog`, `orders`, `customers`, `discounts`, `plugins`, `webhooks`). Revoke any token immediately at `/admin/ai`.
   - Destructive bulk operations (like deleting products or wiping data) are intentionally excluded from default MCP tools.
+
+---
+
+### Team Roles
+
+- Two roles: `admin` (everything) and `operator` (catalog, orders, customers, coupons, media).
+  Installing or configuring plugins, themes, store settings, legal pages, AI tokens, webhooks,
+  e-mail, refunds, import apply and undo, customer data export and deletion, the audit log and the
+  team require `admin`; operators receive `403`.
+- Changing a member's role, access or password ends their sessions and forgets their devices. An
+  admin cannot change their own role or access, so the store keeps at least one admin.
+- AI tokens belong to the store, not to a person: review them when someone leaves.
+
+### Admin Sign-in and Password Recovery
+
+- The Admin API accepts only tokens issued by the Admin sign-in; a storefront token of an admin user
+  is refused.
+- Sign-in codes are stored hashed (Argon2id), expire in 10 minutes, accept 5 attempts, and are
+  limited to 5 per admin every 15 minutes.
+- Remembered devices and reset links are stored only as SHA-256 hashes. A password reset raises the
+  user's token version, which ends sessions and forgets devices.
+- "Forgot password" answers the same whether or not the e-mail exists.
+- The audit log records that a code was issued, used, and a device remembered or revoked, never the
+  code itself.
+
+---
+
+### Page Metadata
+
+Catalog text written into the storefront HTML is escaped, structured data cannot close its `<script>`
+tag, and public addresses come from `APP_HOST`, never from the request.
+
+---
+
+### Personal Data
+
+- Account deletion needs the password and anonymizes in one transaction, including copies in the event
+  queue, webhook deliveries and audit log. `customer.deleted` tells integrations to do the same.
+- Only orders linked to the account are exported or anonymized. Guest orders are not matched by e-mail,
+  because e-mail addresses are not verified.
+- Tracking scripts must be `https` and accept only `data-*` attributes.
 
 ---
 

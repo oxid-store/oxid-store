@@ -20,11 +20,10 @@ RUN cargo binstall -y cargo-watch loco-cli sea-orm-cli
 
 WORKDIR /app/core
 
-RUN mkdir -p /data/storage /data/plugins
+RUN mkdir -p /data/storage
 
 ENV LOCO_ENV=development \
     STORAGE_PATH=/data/storage \
-    PLUGINS_PATH=/data/plugins \
     RUST_LOG=info,oxidstore=debug
 
 EXPOSE 5150

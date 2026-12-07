@@ -1,4 +1,4 @@
-use std::{collections::HashMap, path::PathBuf};
+use std::collections::HashMap;
 
 use chrono::Utc;
 use loco_rs::prelude::*;
@@ -314,7 +314,7 @@ impl From<PaginatedProducts> for PaginatedStorefrontProducts {
     }
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct ListProductsFilter {
     pub status: Option<String>,
     pub search: Option<String>,
@@ -324,7 +324,7 @@ pub struct ListProductsFilter {
     pub per_page: Option<u64>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct CreateProductInput {
     pub title: String,
     pub slug: Option<String>,
@@ -341,7 +341,7 @@ pub struct CreateProductInput {
     pub collection_ids: Option<Vec<Uuid>>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct UpdateProductInput {
     pub title: Option<String>,
     pub slug: Option<String>,
@@ -359,7 +359,7 @@ pub struct UpdateProductInput {
     pub collection_ids: Option<Vec<Uuid>>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct CreateVariantInput {
     pub sku: String,
     pub title: String,
@@ -377,7 +377,7 @@ pub struct CreateVariantInput {
     pub attributes: Option<Value>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct UpdateVariantInput {
     pub sku: Option<String>,
     pub title: Option<String>,
@@ -394,17 +394,8 @@ pub struct UpdateVariantInput {
     pub height_cm: Option<i32>,
     pub image_url: Option<String>,
     pub attributes: Option<Value>,
-    /// Motivo opcional da alteração de estoque (padrão `manual_adjustment`).
+    /// Optional reason for the stock change (default `manual_adjustment`).
     pub stock_reason: Option<String>,
-}
-
-pub fn storage_base_path(ctx: &AppContext) -> PathBuf {
-    if let Some(settings) = &ctx.config.settings {
-        if let Some(path) = settings.get("storage_path").and_then(|v| v.as_str()) {
-            return PathBuf::from(path);
-        }
-    }
-    PathBuf::from(std::env::var("STORAGE_PATH").unwrap_or_else(|_| "/data/storage".to_string()))
 }
 
 pub fn slugify(input: &str) -> String {
@@ -1654,7 +1645,7 @@ pub async fn delete_product_image(
         .await?;
 
     if let Some(rel_path) = image.url.strip_prefix("/media/") {
-        let file_path = storage_base_path(ctx).join(rel_path);
+        let file_path = crate::services::storage::media_dir(ctx).join(rel_path);
         let _ = tokio::fs::remove_file(file_path).await;
     }
 

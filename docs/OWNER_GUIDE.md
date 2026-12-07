@@ -1,0 +1,97 @@
+# Store Owner Guide
+
+Day-to-day use of an OxidStore shop. To install it, follow the
+[Deploy Guide](./DEPLOY_GUIDE.md). Everything below happens in the Admin, at `/admin`.
+
+## First Day
+
+1. **Sign in.** The Admin may ask for a code sent by e-mail on a new device.
+2. **Security & e-mail:** configure SMTP and send a test. Sign-in codes, password reset links and
+   order updates depend on it.
+3. **Settings:** store name, currency, language, shipping origin ZIP and analytics scripts.
+4. **Privacy:** review the privacy policy and terms. The defaults are a starting point, not legal
+   advice.
+5. **Plugins:** install what you need for payment and shipping, fill in their settings and enable
+   them. Read what each plugin asks to access before enabling it.
+6. **Storefront:** keep the bundled theme or upload your own.
+7. Place a test order from start to finish before announcing the store.
+
+## Catalog
+
+- A **product** has one or more **variants**. Price and stock belong to the variant, identified by
+  its SKU.
+- Only **active** products show in the store. Drafts are yours to review.
+- **Collections** group products for menus and the home page. **Media** keeps your images.
+- Fill in images, description, weight and dimensions (shipping quotes use them), and NCM and GTIN
+  if your invoices need them.
+
+### From a Spreadsheet
+
+Connect an AI under **AI / MCP** and ask it to import your file. It shows a preview, you confirm,
+and new products arrive as drafts. **Imports** lists every run and can undo it. See
+[Importing Spreadsheets](./AI_MCP_GUIDE.md#importing-spreadsheets).
+
+## Orders
+
+1. A new order waits for payment. Payment plugins confirm it; otherwise change the status yourself.
+2. Pack it and add a **shipment** with carrier and tracking code. The customer sees it in their
+   account.
+3. Answer questions under **Messages**.
+
+### Returns and Refunds
+
+The customer asks for a return from the order page, or you open one. Approve or reject it, mark it
+received and choose whether the items go back to stock. Then record the **refund**: `manual` when
+you send the money yourself, `gateway` when the payment plugin supports it. Only admins refund.
+
+## Customers and Privacy
+
+Customers can download their data and delete their account on their own. Admins can do both for
+them from the customer page. Deleting anonymizes orders and keeps them for tax records. It cannot be
+undone.
+
+## Your Team
+
+**Team** adds people with their own e-mail and password. Do not share one account.
+
+| | Admin | Operator |
+| :--- | :--- | :--- |
+| Catalog, media, collections, coupons | Yes | Yes |
+| Orders, shipments, returns, messages, customers | Yes | Yes |
+| Preview imports | Yes | Yes |
+| Apply or undo imports, refunds, customer data export and deletion | Yes | No |
+| Plugins, theme, store settings, legal pages, e-mail, updates | Yes | No |
+| AI tokens, webhooks, audit log, team | Yes | No |
+
+Operators can still view some of these through the API, but cannot change them. Give a new person an
+initial password and ask them to change it under **Security & e-mail → My password**. Blocking
+someone or changing their role or password signs them out at once.
+
+AI tokens are not tied to the person who created them. Review the list under **AI / MCP** when
+someone leaves.
+
+## Working With an AI
+
+Create one token per assistant, with only the scopes it needs, and revoke what you no longer use.
+Useful requests:
+
+- *"Check my catalog and tell me what is missing."*
+- *"Raise the price of every mug by 5%. Show me the preview first."*
+- *"Which orders are paid and not shipped?"*
+- *"Draft answers to the open customer messages. Do not send before I read them."*
+
+The **Audit Log** shows what each token changed.
+
+## Backups and Updates
+
+Back up the database, the storage folder and `.env`, and test a restore. Read the changelog before
+updating. Commands are in [Updating & Backups](./DEPLOY_GUIDE.md#_6-updating-backups).
+
+## When Something Goes Wrong
+
+| Problem | What to do |
+| :--- | :--- |
+| No sign-in code arrives | Issue one on the server: see [When e-mail is down](./DEPLOY_GUIDE.md#when-e-mail-is-down). |
+| Forgot your password | Use **Forgot password** on the sign-in page. |
+| An integration stopped | Open the plugin page and read its recent jobs. |
+| A product is missing from the store | Check that it is active, not a draft. |

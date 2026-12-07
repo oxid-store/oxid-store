@@ -1,0 +1,38 @@
+{
+  "slug": "hello-integration",
+  "name": "Hello Integration (Wasm Example)",
+  "version": "0.1.0",
+  "author": "OxidStore",
+  "description": "Prepares a shipment for paid orders and accepts carrier updates by webhook.",
+  "type": "integration",
+  "category": "other",
+  "permissions": [],
+  "integration": {
+    "events": [
+      "order.paid"
+    ],
+    "webhooks": true,
+    "schedule_minutes": 60,
+    "actions": [
+      "upsert_shipment"
+    ],
+    "order_details": true
+  },
+  "config_schema": [
+    {
+      "key": "carrier",
+      "label": "Carrier name",
+      "type": "text",
+      "required": true,
+      "default": "Hello Carrier"
+    },
+    {
+      "key": "webhook_secret",
+      "label": "Webhook secret",
+      "type": "password",
+      "required": true,
+      "secret": true,
+      "description": "Sent by the caller in the x-hello-secret header"
+    }
+  ]
+}

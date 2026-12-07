@@ -21,12 +21,12 @@ use crate::{
     },
 };
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
 pub struct ListManufacturersFilter {
     pub search: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct CreateManufacturerInput {
     pub name: String,
     pub slug: Option<String>,
@@ -35,7 +35,7 @@ pub struct CreateManufacturerInput {
     pub external_id: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct UpdateManufacturerInput {
     pub name: Option<String>,
     pub slug: Option<String>,

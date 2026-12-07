@@ -1,12 +1,16 @@
 <script setup lang="ts">
 // Inline stroke icons for the sidebar, so the admin needs no icon dependency.
 const PATHS = {
+  security: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4',
+  privacy: 'M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3M12 15v2',
   dashboard: 'M3 3h8v8H3zM13 3h8v5h-8zM13 12h8v9h-8zM3 15h8v6H3z',
   products: 'M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8',
   collections: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',
   manufacturers: 'M3 21V10l6 4v-4l6 4V4h6v17zM7 18h2M13 18h2',
   media: 'M3 4h18v16H3zM3 16l5-5 5 5 3-3 5 5M15.5 8.5h.01',
   orders: 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4',
+  imports: 'M12 3v12M7 10l5 5 5-5M4 19h16',
+  returns: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
   messages: 'M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
   customers: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',
   discounts: 'M3 3h8l10 10-8 8L3 11zM7.5 7.5h.01',

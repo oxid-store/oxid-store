@@ -8,58 +8,58 @@ The core holds the data, the business rules and the events that every store need
 talks to a specific outside service (carrier, ERP, payment gateway, e-mail vendor) is a plugin.
 Open protocols that any provider accepts, such as SMTP, belong to the core.
 
-## Phase 1 · Structure
+## Phase 1 · Structure (done)
 
-- [ ] **Single `storage` folder** mounted at `/data/storage`, with `media/`, `plugins/`, `themes/`
+- [x] **Single `storage` folder** mounted at `/data/storage`, with `media/`, `plugins/`, `themes/`
   and `logs/`. `/media` serves only `media/`. Files from the old volumes are copied on first start,
   without deleting the source.
-- [ ] **Log files** with rotation in `storage/logs/`, in addition to the console.
-- [ ] **Route files:** `core/src/routes/api.rs` and `web.rs`. Controllers keep only handlers. URLs do
+- [x] **Log files** with rotation in `storage/logs/`, in addition to the console.
+- [x] **Route files:** `core/src/routes/api.rs` and `web.rs`. Controllers keep only handlers. URLs do
   not change.
 
 Done when: an existing install upgrades without losing files, no log is reachable over HTTP, and the
 list of routes before and after is identical.
 
-## Phase 2 · Foundations
+## Phase 2 · Foundations (done)
 
-- [ ] CI on every pull request: backend tests, Admin and storefront builds, migrations up and down.
-- [ ] Production deploy guide: generate secrets with shell commands (a `.env` file does not run
+- [x] CI on every pull request: backend tests, Admin and storefront builds, migrations up and down.
+- [x] Production deploy guide: generate secrets with shell commands (a `.env` file does not run
   `$(openssl ...)`), start from production values, back up and restore database, `storage/` and
   `ENCRYPTION_KEY`.
-- [ ] Documentation fixes: the `CHANGE_ME_BASE64` step and the MCP tool count and scopes in the
+- [x] Documentation fixes: the `CHANGE_ME_BASE64` step and the MCP tool count and scopes in the
   README, and `PLUGIN_ENCRYPTION_KEY` in the architecture guide.
-- [ ] Restricted CORS in production and rate limiting, starting with authentication.
-- [ ] Contributor license agreement, changelog and a policy for reporting vulnerabilities.
-- [ ] Confirm how `POST /storefront/carts` treats a client-sent currency, and fix it if needed.
+- [x] Restricted CORS in production and rate limiting, starting with authentication.
+- [x] Contributor license agreement, changelog and a policy for reporting vulnerabilities.
+- [x] Confirm how `POST /storefront/carts` treats a client-sent currency, and fix it if needed.
 
-## Phase 3 · E-mail and account security
+## Phase 3 · E-mail and account security (done)
 
-- [ ] SMTP delivery in the core, configured in the Admin, plus an `email` plugin type for vendor APIs.
-- [ ] Admin sign-in code on a new device: 6 digits, 10 minutes, 5 attempts, stored hashed.
-- [ ] "Remember this device" for 30 days, with a list to revoke devices.
-- [ ] The code appears in the log in development. In production only with
+- [x] SMTP delivery in the core, configured in the Admin, plus an `email` plugin type for vendor APIs.
+- [x] Admin sign-in code on a new device: 6 digits, 10 minutes, 5 attempts, stored hashed.
+- [x] "Remember this device" for 30 days, with a list to revoke devices.
+- [x] The code appears in the log in development. In production only with
   `ADMIN_LOGIN_CODE_IN_LOG=true` (off by default, with a warning in the Admin).
-- [ ] Server command that issues a code when e-mail is down.
-- [ ] Password recovery and transactional e-mail for orders.
+- [x] Server command that issues a code when e-mail is down.
+- [x] Password recovery and transactional e-mail for orders.
 
-## Phase 4 · SEO and GEO (search engines and AI answer engines)
+## Phase 4 · SEO and GEO (search engines and AI answer engines) (done)
 
 Themes stay static (Vue or any other stack) and are still uploaded as a `.zip`.
 
-- [ ] The core renders title, description and Open Graph tags into the theme's `index.html`.
-- [ ] Structured data for products and the organization, and page text as HTML matching what
+- [x] The core renders title, description and Open Graph tags into the theme's `index.html`.
+- [x] Structured data for products and the organization, and page text as HTML matching what
   shoppers see.
-- [ ] `sitemap.xml`, `robots.txt`, `llms.txt` and a machine-readable product feed.
-- [ ] Store setting to allow or block AI crawlers.
+- [x] `sitemap.xml`, `robots.txt`, `llms.txt` and a machine-readable product feed.
+- [x] Store setting to allow or block AI crawlers.
 
 Externally hosted frontends handle their own SEO through the public API.
 
-## Phase 5 · Privacy (LGPD and GDPR)
+## Phase 5 · Privacy (LGPD and GDPR) (done)
 
-- [ ] Cookie notice in the default storefront and the sample, with accept, reject and preferences.
+- [x] Cookie notice in the default storefront and the sample, with accept, reject and preferences.
   Analytics scripts load only after consent, and consent is recorded.
-- [ ] Privacy policy and terms pages editable in the Admin.
-- [ ] Customers can download their data and delete their account. Orders are anonymized, not
+- [x] Privacy policy and terms pages editable in the Admin.
+- [x] Customers can download their data and delete their account. Orders are anonymized, not
   deleted, because of tax record obligations.
 
 ## Phase 6 · After-sales and integrations
@@ -70,15 +70,35 @@ Externally hosted frontends handle their own SEO through the public API.
 | Return request, reason, approval and restocking | Reverse logistics (carrier) |
 | Refund record | Money refund (payment gateway) |
 
-- [ ] `integration` plugin type: receives domain events, returns a limited set of actions validated
+- [x] `integration` plugin type: receives domain events, returns a limited set of actions validated
   by the core, accepts inbound webhooks and runs scheduled tasks.
-- [ ] Shipments, returns and refunds.
+- [x] Shipments, returns and refunds.
 
-## Phase 7 · Later
+## Phase 7 · Complete default storefront
 
-- [ ] Admin user management.
+- [x] Mega menu, story, FAQ, returns, delivery and contact pages, favorites, recently viewed
+  products and a 404 page.
+- [x] Themes declare their own pages in `theme.json`, with metadata and sitemap entries.
+
+## Phase 8 · AI-first administration (done)
+
+The store owner manages the store by talking to an AI connected through MCP.
+
+- [x] Catalog import from any spreadsheet: the AI reads the file where it is, maps the columns and
+  sends the rows. The core checks them, shows what would be created, updated or refused, and applies
+  only what was confirmed. Repeating an import does not duplicate products.
+- [x] Bulk price and stock updates with the same preview and confirmation.
+- [x] Catalog health check for the AI: missing images, descriptions, GTIN or NCM, and odd prices.
+
+## Phase 9 · Team and developers (done)
+
+- [x] Several Admin users with roles.
+- [x] OpenAPI reference and a store owner guide.
+
+## Later
+
+- [ ] Google Drive and other integration plugins.
 - [ ] Category tree with images.
-- [ ] CSV import and export.
+- [ ] CSV export.
 - [ ] Taxes.
-- [ ] OpenAPI reference and a store owner guide.
 - [ ] Official server-rendered storefront template.

@@ -13,7 +13,7 @@ use crate::{
     plugins::{
         crypto,
         local_storage::LocalStorageProvider,
-        manifest::{default_category, parse_plugin_zip, required_exports, PluginManifest},
+        manifest::{default_category, parse_plugin_zip, PluginManifest},
         versions,
         pix_mock::PixMockProvider,
         traits::{AddressLookup, PaymentProvider, ShippingItem, ShippingProvider, ShippingRate, StorageProvider},
@@ -21,7 +21,7 @@ use crate::{
     },
     services::{
         audit::{self, AuditActor},
-        catalog, store_settings, versioning,
+        storage, store_settings, versioning,
     },
 };
 
@@ -44,12 +44,12 @@ pub struct PluginView {
     pub updated_at: chrono::DateTime<chrono::FixedOffset>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct TogglePluginInput {
     pub is_active: bool,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct ShippingRatesInput {
     #[serde(default)]
     pub origin_zip: Option<String>,
@@ -65,12 +65,7 @@ pub struct PluginShippingQuote {
 }
 
 pub fn plugins_base_path(ctx: &AppContext) -> PathBuf {
-    if let Some(settings) = &ctx.config.settings {
-        if let Some(path) = settings.get("plugins_path").and_then(|v| v.as_str()) {
-            return PathBuf::from(path);
-        }
-    }
-    PathBuf::from(std::env::var("PLUGINS_PATH").unwrap_or_else(|_| "/data/plugins".to_string()))
+    storage::plugins_dir(ctx)
 }
 
 /// Lê um manifest salvo, completando campos que versões antigas não tinham.
@@ -139,12 +134,11 @@ fn needs_reactivation(old: &plugins_model::Model, new: &PluginManifest) -> bool 
 fn added_permissions(old: Option<&plugins_model::Model>, new: &PluginManifest) -> Vec<String> {
     let known: Vec<String> = old
         .and_then(|m| serde_json::from_value::<PluginManifest>(m.manifest.clone()).ok())
-        .map(|m| m.permissions)
+        .map(|m| m.grants())
         .unwrap_or_default();
-    new.permissions
-        .iter()
+    new.grants()
+        .into_iter()
         .filter(|p| !known.contains(p))
-        .cloned()
         .collect()
 }
 
@@ -152,10 +146,10 @@ fn added_permissions(old: Option<&plugins_model::Model>, new: &PluginManifest) -
 pub async fn inspect_plugin_package(ctx: &AppContext, zip_bytes: Vec<u8>) -> Result<PluginInspection> {
     let sha256 = format!("{:x}", Sha256::digest(&zip_bytes));
     let pkg = parse_plugin_zip(zip_bytes)?;
-    let required = required_exports(&pkg.manifest.plugin_type);
+    let required = pkg.manifest.required_exports();
     let wasm_size = pkg.wasm_bytes.len();
     let content = versions::content_hash(&pkg.manifest, &pkg.wasm_bytes)?;
-    let missing_exports = wasm_host::missing_exports(pkg.wasm_bytes, required).await?;
+    let missing_exports = wasm_host::missing_exports(pkg.wasm_bytes, required.clone()).await?;
 
     let existing = plugins_model::Entity::find()
         .filter(plugins_model::Column::Slug.eq(&pkg.manifest.slug))
@@ -204,7 +198,7 @@ pub async fn inspect_plugin_package(ctx: &AppContext, zip_bytes: Vec<u8>) -> Res
     })
 }
 
-/// Instala ou atualiza um pacote `.zip`/`.oxid` em `/data/plugins/{slug}` e registra no banco.
+/// Instala ou atualiza um pacote `.zip`/`.oxid` em `storage/plugins/{slug}` e registra no banco.
 pub async fn install_plugin_package(
     ctx: &AppContext,
     zip_bytes: Vec<u8>,
@@ -216,7 +210,7 @@ pub async fn install_plugin_package(
     if let Some(reason) = versioning::incompatibility(next.min_oxidstore_version.as_deref()) {
         return Err(Error::BadRequest(reason));
     }
-    let missing = wasm_host::missing_exports(pkg.wasm_bytes.clone(), required_exports(&next.plugin_type))
+    let missing = wasm_host::missing_exports(pkg.wasm_bytes.clone(), next.required_exports())
         .await?;
     if !missing.is_empty() {
         return Err(Error::BadRequest(format!(
@@ -366,7 +360,7 @@ pub async fn list_plugins(ctx: &AppContext) -> Result<Vec<PluginView>> {
 /// Espelha a escolha de `resolve_active_storage_provider` e `lookup_address`:
 /// entre os ativos do tipo, vale o atualizado por último.
 fn mark_in_use(views: &mut [PluginView]) {
-    for kind in ["storage", "address"] {
+    for kind in ["storage", "address", "email"] {
         let current = views
             .iter()
             .enumerate()
@@ -408,8 +402,8 @@ pub async fn get_plugin_detail(ctx: &AppContext, slug: &str) -> Result<PluginDet
         .map_err(|e| Error::string(&format!("failed to read plugin.wasm: {e}")))?;
     let wasm_size = wasm.len();
     let sha256 = format!("{:x}", Sha256::digest(&wasm));
-    let required = required_exports(&plugin.plugin_type);
-    let missing_exports = wasm_host::missing_exports(wasm, required).await?;
+    let required = plugin.manifest.required_exports();
+    let missing_exports = wasm_host::missing_exports(wasm, required.clone()).await?;
 
     Ok(PluginDetail {
         plugin,
@@ -606,7 +600,7 @@ pub struct PublicPaymentMethod {
     pub is_native: bool,
 }
 
-fn mock_payments_enabled() -> bool {
+pub(crate) fn mock_payments_enabled() -> bool {
     let is_prod = std::env::var("LOCO_ENV")
         .map(|v| v.eq_ignore_ascii_case("production"))
         .unwrap_or(false);
@@ -843,6 +837,43 @@ pub async fn lookup_address(ctx: &AppContext, zip: &str) -> Result<AddressLookup
         .ok_or_else(|| Error::NotFound)
 }
 
+/// The `email` plugin that delivers the store's messages, if one is active.
+pub async fn active_email_plugin(ctx: &AppContext) -> Result<Option<plugins_model::Model>> {
+    Ok(plugins_model::Entity::find()
+        .filter(plugins_model::Column::PluginType.eq("email"))
+        .filter(plugins_model::Column::IsActive.eq(true))
+        .order_by_desc(plugins_model::Column::UpdatedAt)
+        .one(&ctx.db)
+        .await?)
+}
+
+/// Calls `send_email`. The saved settings go in `config`.
+pub async fn send_with_email_plugin(
+    ctx: &AppContext,
+    model: &plugins_model::Model,
+    mut message: Value,
+) -> Result<()> {
+    let manifest = parse_manifest(model.manifest.clone())?;
+    let config = crypto::decrypt_config(&model.config_encrypted)?;
+    let allowed_hosts = storage_allowed_hosts(&manifest, &config);
+    message["config"] = config;
+    let output = wasm_host::call_extism_json(
+        plugins_base_path(ctx).join(&model.slug).join("plugin.wasm"),
+        allowed_hosts,
+        "send_email".to_string(),
+        message,
+    )
+    .await?;
+    if output.get("ok").and_then(Value::as_bool) != Some(true) {
+        let reason = output
+            .get("error")
+            .and_then(Value::as_str)
+            .unwrap_or("the plugin did not confirm the delivery");
+        return Err(Error::BadRequest(format!("e-mail not sent: {reason}")));
+    }
+    Ok(())
+}
+
 fn extract_host_from_url(url: &str) -> Option<String> {
     let without_scheme = url
         .trim()
@@ -901,7 +932,7 @@ pub async fn resolve_active_storage_provider(
 
     Ok((
         Box::new(LocalStorageProvider {
-            base_path: catalog::storage_base_path(ctx),
+            base_path: storage::media_dir(ctx),
         }),
         "local-storage".to_string(),
         json!({}),
@@ -916,7 +947,7 @@ pub async fn resolve_storage_provider_by_slug(
     if slug == "local-storage" {
         return Ok((
             Box::new(LocalStorageProvider {
-                base_path: catalog::storage_base_path(ctx),
+                base_path: storage::media_dir(ctx),
             }),
             json!({}),
         ));

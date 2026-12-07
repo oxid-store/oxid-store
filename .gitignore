@@ -15,6 +15,7 @@
 /docs/.vitepress/cache/
 
 # Environment & local data
+/storage/
 .env
 .env.local
 .DS_Store

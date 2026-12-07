@@ -40,7 +40,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:-b3hpZHN0b3JlX2Rldl9qd3Rfc2VjcmV0X2NoYW5nZV9pbl9wcm9k}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-dev_encryption_key_32_bytes_minimum!}
       STORAGE_PATH: /data/storage
-      PLUGINS_PATH: /data/plugins
+      ADMIN_LOGIN_CODE: ${ADMIN_LOGIN_CODE:-auto}
       RUST_LOG: ${RUST_LOG:-info,oxidstore=debug,sea_orm=info}
       GITHUB_REPO: ${GITHUB_REPO:-oxid-store/oxid-store}
       UPDATE_WEBHOOK_URL: ${UPDATE_WEBHOOK_URL:-}
@@ -57,8 +57,9 @@ services:
       - oxidstore_cargo_git:/usr/local/cargo/git
       - oxidstore_target:/app/core/target
       # Volumes persistentes de dados da loja
-      - oxidstore_storage:/data/storage
-      - oxidstore_plugins:/data/plugins
+      - ${STORAGE_DIR:-oxidstore_storage}:/data/storage
+      # Volume of the previous layout: copied into the storage folder on first start.
+      - oxidstore_plugins:/data/plugins:ro
     networks:
       - oxidstore_dev_net
 

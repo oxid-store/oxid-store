@@ -69,7 +69,7 @@ RUN useradd --create-home --shell /bin/bash --uid 10001 oxidstore
 WORKDIR /app
 
 # Diretórios de volumes persistentes (storage e plugins Wasm)
-RUN mkdir -p /data/storage /data/plugins \
+RUN mkdir -p /data/storage/media /data/storage/plugins /data/storage/themes /data/storage/logs \
     && chown -R oxidstore:oxidstore /app /data
 
 COPY --from=builder --chown=oxidstore:oxidstore /app/core/target/release/oxidstore-cli /app/oxidstore
@@ -81,7 +81,6 @@ USER oxidstore
 ENV LOCO_ENV=production \
     APP_PORT=5150 \
     STORAGE_PATH=/data/storage \
-    PLUGINS_PATH=/data/plugins \
     RUST_LOG=info
 
 EXPOSE 5150

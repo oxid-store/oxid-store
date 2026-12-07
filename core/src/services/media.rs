@@ -13,15 +13,15 @@ use crate::{models::media_assets, plugins::manager};
 
 const ALLOWED_IMAGE_EXTS: [&str; 6] = ["jpg", "jpeg", "png", "webp", "gif", "avif"];
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct ListMediaFilter {
     pub page: Option<u64>,
     pub per_page: Option<u64>,
-    /// Busca parcial (sem diferenciar maiúsculas) no nome do arquivo.
+    /// Partial, case insensitive search on the file name.
     pub search: Option<String>,
-    /// created_at (padrão), size_bytes, filename.
+    /// created_at (default), size_bytes, filename.
     pub sort: Option<String>,
-    /// `asc` ou `desc` (padrão `desc`).
+    /// `asc` or `desc` (default `desc`).
     pub order: Option<String>,
 }
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import IntegrationGrants from './IntegrationGrants.vue'
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import type { PluginInspection } from '../lib/api'
 import { t } from '../lib/i18n'
@@ -70,6 +71,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           {{ host }}<template v-if="inspection.installed && inspection.new_permissions.includes(host)"> · {{ t('plugins.newPerm') }}</template>
         </span>
       </div>
+      <IntegrationGrants :manifest="inspection.manifest" :new-grants="inspection.installed ? inspection.new_permissions : []" />
 
       <div v-if="inspection.required_exports.length > 0" class="ob-row" style="flex-wrap: wrap">
         <span class="label">{{ t('plugins.exports') }}</span>

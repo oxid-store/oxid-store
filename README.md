@@ -26,9 +26,11 @@
 | Feature | Description |
 | :--- | :--- |
 | **Single Binary + Embedded SPAs** | The Rust core serves the REST API (`/api/v1`), **Admin** (`/admin`), and **Storefront** (`/`) embedded via `rust-embed`. |
-| **AI-Native Administration (MCP)** | Built-in `POST /api/v1/mcp` (JSON-RPC 2.0) endpoint with scoped API tokens (`oxid_mcp_...`), 22 admin tools, and live documentation resources. |
+| **AI-Native Administration (MCP)** | Built-in `POST /api/v1/mcp` (JSON-RPC 2.0) endpoint with scoped API tokens (`oxid_mcp_...`), 44 admin tools, and live documentation resources. |
 | **Sandboxed Wasm Plugins (`.oxid`)** | Extend payments, shipping, address lookup, and media storage (S3/R2/MinIO) without recompiling the core — running inside an **Extism** sandbox with **AES-256-GCM** encrypted secrets. |
+| **After-sales** | Shipment tracking, return requests with restocking and refund records, extended by `integration` plugins for carriers and ERPs. |
 | **ACID Checkout & Integer Cents** | Every monetary value is an integer `i64` (cents). Stock reservation uses `SELECT ... FOR UPDATE` with an automatic background reaper for expired orders. |
+| **Search and AI Answer Engines** | Theme pages get titles, Open Graph and structured data from the core, plus `sitemap.xml`, `robots.txt`, `llms.txt` and a product feed. |
 | **Headless-First** | Use the included Vue 3 Storefront out of the box or build your own in Next.js, Nuxt, Astro, Mobile, or any stack via the public REST API. |
 | **Docker-First** | Zero host dependencies. Boot the full stack with `docker compose up` and update directly from GitHub Releases. |
 
@@ -44,9 +46,7 @@ git clone https://github.com/oxid-store/oxid-store.git
 cd oxid-store
 
 # 2. Configure environment variables
-cp .env.example .env
-# Generate a Base64-encoded JWT_SECRET:
-# sed -i "s|CHANGE_ME_BASE64|$(openssl rand -base64 32)|" .env
+cp .env.example .env   # development values; for production follow the Deploy Guide
 
 # 3. Start the development stack (Core + PostgreSQL 17)
 docker compose -f docker-compose.dev.yml up -d
@@ -82,7 +82,7 @@ docker compose --profile auto-update up -d
 
 ## AI-Native Administration (Built-in MCP)
 
-1. Open `/admin/ai` in the Admin panel and generate an `oxid_mcp_...` token with the scopes you need (`catalog`, `orders`, `customers`, `discounts`, `plugins`).
+1. Open `/admin/ai` in the Admin panel and generate an `oxid_mcp_...` token with the scopes you need (`catalog`, `orders`, `customers`, `discounts`, `plugins`, `webhooks`).
 2. Point your MCP client to `http://localhost:5150/api/v1/mcp` with `Authorization: Bearer oxid_mcp_...`.
 3. Manage your store directly from the terminal:
    - *"List all draft products, rewrite their descriptions and SEO metadata for conversion, and publish those that have stock."*
@@ -90,6 +90,13 @@ docker compose --profile auto-update up -d
    - *"Attach the matching image from the media library to product X and set the variant image for the black SKU."*
 
 Read the full guide in [docs/AI_MCP_GUIDE.md](./docs/AI_MCP_GUIDE.md).
+
+---
+
+## Contributing and Security
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md), the [Contributor License Agreement](./CLA.md),
+[SECURITY.md](./SECURITY.md) and the [CHANGELOG](./CHANGELOG.md).
 
 ---
 
@@ -117,7 +124,8 @@ oxid-store/
 │   ├── config/             # Environment YAML configs
 │   ├── migration/          # SeaORM migrations (PostgreSQL 17)
 │   └── src/
-│       ├── controllers/    # Admin API, Storefront API, Webhooks, MCP & SPAs
+│       ├── routes/         # Every route: api.rs (/api) and web.rs (media, Admin, storefront)
+│       ├── controllers/    # HTTP handlers for those routes
 │       ├── models/         # SeaORM entities
 │       ├── plugins/        # Traits & WebAssembly Host (Extism)
 │       └── services/       # Business logic (catalog, checkout, media, settings)

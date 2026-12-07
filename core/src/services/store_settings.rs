@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use chrono::Utc;
 use loco_rs::prelude::*;
 use sea_orm::{ActiveModelTrait, EntityTrait, Set};
@@ -10,6 +12,51 @@ use crate::{
 };
 
 const DEFAULT_ID: &str = "default";
+
+const MAX_SCRIPTS: usize = 10;
+
+/// Analytics or marketing script. The theme loads it only after consent for its category.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct TrackingScript {
+    /// `analytics` or `marketing`.
+    pub category: String,
+    pub src: String,
+    /// `data-*` attributes of the tag, such as `data-domain`.
+    #[serde(default)]
+    pub attributes: BTreeMap<String, String>,
+}
+
+fn validate_scripts(scripts: &[TrackingScript]) -> Result<()> {
+    let bad = |message: &str| Err(Error::BadRequest(message.to_string()));
+    if scripts.len() > MAX_SCRIPTS {
+        return bad("at most 10 tracking scripts");
+    }
+    for script in scripts {
+        if !matches!(script.category.as_str(), "analytics" | "marketing") {
+            return bad("script category must be analytics or marketing");
+        }
+        let src = &script.src;
+        if !src.starts_with("https://")
+            || src.len() > 500
+            || src.chars().any(|c| c.is_whitespace() || c.is_control() || "\"'<>".contains(c))
+        {
+            return bad("script src must be an https:// address");
+        }
+        let valid_attributes = script.attributes.len() <= 10
+            && script.attributes.iter().all(|(name, value)| {
+                name.strip_prefix("data-").is_some_and(|rest| {
+                    !rest.is_empty()
+                        && rest
+                            .chars()
+                            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+                }) && value.len() <= 200
+            });
+        if !valid_attributes {
+            return bad("script attributes must be data-* names with short values");
+        }
+    }
+    Ok(())
+}
 
 #[derive(Clone, Debug, Serialize)]
 pub struct StoreSettingsDto {
@@ -24,10 +71,13 @@ pub struct StoreSettingsDto {
     pub weight_unit: String,
     pub dimension_unit: String,
     pub shipping_origin_zip: Option<String>,
+    pub allow_ai_crawlers: bool,
+    pub show_cookie_notice: bool,
+    pub tracking_scripts: Vec<TrackingScript>,
     pub updated_at: chrono::DateTime<chrono::FixedOffset>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct UpdateStoreSettingsInput {
     pub store_name: Option<String>,
     pub store_description: Option<String>,
@@ -40,6 +90,9 @@ pub struct UpdateStoreSettingsInput {
     pub weight_unit: Option<String>,
     pub dimension_unit: Option<String>,
     pub shipping_origin_zip: Option<String>,
+    pub allow_ai_crawlers: Option<bool>,
+    pub show_cookie_notice: Option<bool>,
+    pub tracking_scripts: Option<Vec<TrackingScript>>,
 }
 
 impl From<store_settings::Model> for StoreSettingsDto {
@@ -58,6 +111,9 @@ impl From<store_settings::Model> for StoreSettingsDto {
             weight_unit: m.weight_unit,
             dimension_unit: m.dimension_unit,
             shipping_origin_zip: m.shipping_origin_zip,
+            allow_ai_crawlers: m.allow_ai_crawlers,
+            show_cookie_notice: m.show_cookie_notice,
+            tracking_scripts: serde_json::from_value(m.tracking_scripts).unwrap_or_default(),
             updated_at: m.updated_at,
         }
     }
@@ -85,6 +141,9 @@ async fn ensure_row(ctx: &AppContext) -> Result<store_settings::Model> {
         weight_unit: Set("g".to_string()),
         dimension_unit: Set("cm".to_string()),
         shipping_origin_zip: Set(None),
+        allow_ai_crawlers: Set(true),
+        show_cookie_notice: Set(true),
+        tracking_scripts: Set(json!([])),
         updated_at: Set(now),
     }
     .insert(&ctx.db)
@@ -111,6 +170,9 @@ fn settings_snapshot(dto: &StoreSettingsDto) -> Value {
         "weight_unit": dto.weight_unit,
         "dimension_unit": dto.dimension_unit,
         "shipping_origin_zip": dto.shipping_origin_zip,
+        "allow_ai_crawlers": dto.allow_ai_crawlers,
+        "show_cookie_notice": dto.show_cookie_notice,
+        "tracking_scripts": dto.tracking_scripts,
     })
 }
 
@@ -250,6 +312,19 @@ pub async fn update_settings(
         }
     }
 
+    if let Some(allow) = input.allow_ai_crawlers {
+        active.allow_ai_crawlers = Set(allow);
+    }
+
+    if let Some(show) = input.show_cookie_notice {
+        active.show_cookie_notice = Set(show);
+    }
+
+    if let Some(scripts) = input.tracking_scripts {
+        validate_scripts(&scripts)?;
+        active.tracking_scripts = Set(json!(scripts));
+    }
+
     active.updated_at = Set(Utc::now().fixed_offset());
     let updated = active.update(&ctx.db).await?;
     let dto: StoreSettingsDto = updated.into();
@@ -268,4 +343,31 @@ pub async fn update_settings(
     }
 
     Ok(dto)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn script(category: &str, src: &str, attribute: &str) -> TrackingScript {
+        TrackingScript {
+            category: category.into(),
+            src: src.into(),
+            attributes: BTreeMap::from([(attribute.into(), "x".into())]),
+        }
+    }
+
+    #[test]
+    fn tracking_scripts_are_https_with_data_attributes() {
+        let ok = script("analytics", "https://stats.example/a.js", "data-domain");
+        assert!(validate_scripts(&[ok]).is_ok());
+        for bad in [
+            script("necessary", "https://s.example/a.js", "data-a"),
+            script("analytics", "http://s.example/a.js", "data-a"),
+            script("analytics", "javascript:alert(1)", "data-a"),
+            script("marketing", "https://s.example/a.js", "onload"),
+        ] {
+            assert!(validate_scripts(&[bad.clone()]).is_err(), "{bad:?}");
+        }
+    }
 }

@@ -9,7 +9,7 @@ use crate::services::{
     },
 };
 
-async fn list(
+pub(crate) async fn list(
     _admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Query(filter): Query<ListManufacturersFilter>,
@@ -18,7 +18,7 @@ async fn list(
     format::json(items)
 }
 
-async fn get_one(
+pub(crate) async fn get_one(
     _admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -27,7 +27,7 @@ async fn get_one(
     format::json(item)
 }
 
-async fn create(
+pub(crate) async fn create(
     admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Json(input): Json<CreateManufacturerInput>,
@@ -36,7 +36,7 @@ async fn create(
     format::json(item)
 }
 
-async fn update(
+pub(crate) async fn update(
     admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -46,21 +46,11 @@ async fn update(
     format::json(item)
 }
 
-async fn remove(
+pub(crate) async fn remove(
     admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
 ) -> Result<Response> {
     manufacturers::delete_manufacturer(&ctx, id, &admin.audit_actor()).await?;
     format::empty()
-}
-
-pub fn routes() -> Routes {
-    Routes::new()
-        .prefix("/api/v1/admin/manufacturers")
-        .add("/", get(list))
-        .add("/", post(create))
-        .add("/{id}", get(get_one))
-        .add("/{id}", put(update))
-        .add("/{id}", delete(remove))
 }

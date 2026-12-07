@@ -6,7 +6,7 @@ use crate::services::{
     collections, manufacturers,
 };
 
-async fn list(
+pub(crate) async fn list(
     State(ctx): State<AppContext>,
     Query(filter): Query<ListProductsFilter>,
 ) -> Result<Response> {
@@ -14,7 +14,7 @@ async fn list(
     format::json(result)
 }
 
-async fn get_by_slug(
+pub(crate) async fn get_by_slug(
     State(ctx): State<AppContext>,
     Path(slug): Path<String>,
 ) -> Result<Response> {
@@ -22,21 +22,12 @@ async fn get_by_slug(
     format::json(product)
 }
 
-async fn list_collections(State(ctx): State<AppContext>) -> Result<Response> {
+pub(crate) async fn list_collections(State(ctx): State<AppContext>) -> Result<Response> {
     let items = collections::list_collections(&ctx).await?;
     format::json(items)
 }
 
-async fn list_manufacturers(State(ctx): State<AppContext>) -> Result<Response> {
+pub(crate) async fn list_manufacturers(State(ctx): State<AppContext>) -> Result<Response> {
     let items = manufacturers::list_storefront_manufacturers(&ctx).await?;
     format::json(items)
-}
-
-pub fn routes() -> Routes {
-    Routes::new()
-        .prefix("/api/v1/storefront")
-        .add("/collections", get(list_collections))
-        .add("/manufacturers", get(list_manufacturers))
-        .add("/products", get(list))
-        .add("/products/{slug}", get(get_by_slug))
 }

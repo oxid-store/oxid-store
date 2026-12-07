@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use crate::plugins::traits::{StorageProvider, StoredObject};
 
-/// Provider nativo que armazena mídia no volume Docker `/data/storage` e expõe em `/media/{key}`.
+/// Provider nativo que armazena mídia em `storage/media` e expõe em `/media/{key}`.
 pub struct LocalStorageProvider {
     pub base_path: PathBuf,
 }

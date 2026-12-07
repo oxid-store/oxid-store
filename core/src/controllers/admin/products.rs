@@ -11,7 +11,7 @@ use crate::services::{
     },
 };
 
-async fn list(
+pub(crate) async fn list(
     _admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Query(filter): Query<ListProductsFilter>,
@@ -20,7 +20,7 @@ async fn list(
     format::json(result)
 }
 
-async fn create(
+pub(crate) async fn create(
     admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Json(input): Json<CreateProductInput>,
@@ -29,7 +29,7 @@ async fn create(
     format::json(product)
 }
 
-async fn get_one(
+pub(crate) async fn get_one(
     _admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -38,7 +38,7 @@ async fn get_one(
     format::json(product)
 }
 
-async fn update(
+pub(crate) async fn update(
     admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -48,7 +48,7 @@ async fn update(
     format::json(product)
 }
 
-async fn remove(
+pub(crate) async fn remove(
     admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -57,7 +57,7 @@ async fn remove(
     format::empty()
 }
 
-async fn create_variant(
+pub(crate) async fn create_variant(
     admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -67,7 +67,7 @@ async fn create_variant(
     format::json(variant)
 }
 
-async fn update_variant(
+pub(crate) async fn update_variant(
     admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path((id, variant_id)): Path<(Uuid, Uuid)>,
@@ -78,7 +78,7 @@ async fn update_variant(
     format::json(variant)
 }
 
-async fn delete_variant(
+pub(crate) async fn delete_variant(
     admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path((id, variant_id)): Path<(Uuid, Uuid)>,
@@ -87,7 +87,7 @@ async fn delete_variant(
     format::empty()
 }
 
-async fn upload_image(
+pub(crate) async fn upload_image(
     _admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -131,13 +131,13 @@ async fn upload_image(
     format::json(image)
 }
 
-#[derive(Deserialize)]
-struct AttachMediaInput {
+#[derive(Deserialize, schemars::JsonSchema)]
+pub(crate) struct AttachMediaInput {
     media_id: Uuid,
     position: Option<i32>,
 }
 
-async fn attach_image(
+pub(crate) async fn attach_image(
     _admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -149,12 +149,12 @@ async fn attach_image(
     format::json(image)
 }
 
-#[derive(Deserialize)]
-struct ReorderImagesInput {
+#[derive(Deserialize, schemars::JsonSchema)]
+pub(crate) struct ReorderImagesInput {
     image_ids: Vec<Uuid>,
 }
 
-async fn reorder_images(
+pub(crate) async fn reorder_images(
     _admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
@@ -164,28 +164,11 @@ async fn reorder_images(
     format::json(images)
 }
 
-async fn delete_image(
+pub(crate) async fn delete_image(
     _admin: AuthAdmin,
     State(ctx): State<AppContext>,
     Path((id, image_id)): Path<(Uuid, Uuid)>,
 ) -> Result<Response> {
     catalog::delete_product_image(&ctx, id, image_id).await?;
     format::empty()
-}
-
-pub fn routes() -> Routes {
-    Routes::new()
-        .prefix("/api/v1/admin/products")
-        .add("/", get(list))
-        .add("/", post(create))
-        .add("/{id}", get(get_one))
-        .add("/{id}", put(update))
-        .add("/{id}", delete(remove))
-        .add("/{id}/variants", post(create_variant))
-        .add("/{id}/variants/{variant_id}", put(update_variant))
-        .add("/{id}/variants/{variant_id}", delete(delete_variant))
-        .add("/{id}/images", post(upload_image))
-        .add("/{id}/images/attach", post(attach_image))
-        .add("/{id}/images/reorder", put(reorder_images))
-        .add("/{id}/images/{image_id}", delete(delete_image))
 }

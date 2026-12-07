@@ -42,18 +42,25 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET precisa ser definido no .env}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY precisa ser definido no .env}
       STORAGE_PATH: /data/storage
-      PLUGINS_PATH: /data/plugins
-      STOREFRONT_PATH: /data/storefront
+      LOG_TO_FILE: ${LOG_TO_FILE:-true}
+      LOG_MAX_FILES: ${LOG_MAX_FILES:-14}
       RUST_LOG: ${RUST_LOG:-info}
+      APP_HOST: ${APP_HOST:-http://localhost}
+      CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      ADMIN_LOGIN_CODE: ${ADMIN_LOGIN_CODE:-auto}
+      ADMIN_LOGIN_CODE_IN_LOG: ${ADMIN_LOGIN_CODE_IN_LOG:-false}
       GITHUB_REPO: ${GITHUB_REPO:-}
       UPDATE_WEBHOOK_URL: ${UPDATE_WEBHOOK_URL:-}
       UPDATE_WEBHOOK_TOKEN: ${UPDATE_WEBHOOK_TOKEN:-}
     labels:
       - "com.centurylinklabs.watchtower.enable=true"
     volumes:
-      - oxidstore_storage:/data/storage
-      - oxidstore_plugins:/data/plugins
-      - oxidstore_storefront:/data/storefront
+      # Media, plugins, themes and logs. Set STORAGE_DIR=./storage in .env to use a host folder.
+      - ${STORAGE_DIR:-oxidstore_storage}:/data/storage
+      # Volumes of the previous layout: copied into the storage folder on first start.
+      - oxidstore_plugins:/data/plugins:ro
+      - oxidstore_storefront:/data/storefront:ro
     networks:
       - oxidstore_net
 

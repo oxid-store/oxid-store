@@ -199,6 +199,8 @@ export interface StoreSettings {
   weight_unit: string
   dimension_unit: string
   shipping_origin_zip?: string | null
+  show_cookie_notice?: boolean
+  tracking_scripts?: import('./privacy').TrackingScript[]
 }
 
 export class ApiError extends Error {

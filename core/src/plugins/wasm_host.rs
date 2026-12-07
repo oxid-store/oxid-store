@@ -170,7 +170,7 @@ impl ShippingProvider for ExtismShippingProvider {
 }
 
 /// Carrega o módulo no sandbox, sem rede e sem chamar funções, e devolve os exports ausentes.
-pub async fn missing_exports(wasm: Vec<u8>, required: &'static [&'static str]) -> Result<Vec<String>> {
+pub async fn missing_exports(wasm: Vec<u8>, required: Vec<&'static str>) -> Result<Vec<String>> {
     tokio::task::spawn_blocking(move || {
         let manifest = Manifest::new([Wasm::data(wasm)])
             .with_timeout(Duration::from_millis(WASM_EXEC_TIMEOUT_MS))

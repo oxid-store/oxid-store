@@ -1,11 +1,16 @@
+use axum::http::HeaderMap;
 use loco_rs::prelude::*;
 
 use crate::{
     models::users::PublicUser,
-    services::auth::{self, AuthUser, LoginInput, RegisterInput},
+    services::{
+        audit,
+        auth::{self, AuthUser, LoginInput, RegisterInput},
+        password_reset::{self, ForgotPasswordInput, ResetPasswordInput},
+    },
 };
 
-async fn register(
+pub(crate) async fn register(
     State(ctx): State<AppContext>,
     Json(input): Json<RegisterInput>,
 ) -> Result<Response> {
@@ -13,23 +18,33 @@ async fn register(
     format::json(response)
 }
 
-async fn login(
+pub(crate) async fn login(
     State(ctx): State<AppContext>,
     Json(input): Json<LoginInput>,
 ) -> Result<Response> {
-    let response = auth::login(&ctx, input, false).await?;
+    let response = auth::login(&ctx, input).await?;
     format::json(response)
 }
 
-async fn me(auth: AuthUser) -> Result<Response> {
+pub(crate) async fn me(auth: AuthUser) -> Result<Response> {
     let user: PublicUser = auth.user.into();
     format::json(user)
 }
 
-pub fn routes() -> Routes {
-    Routes::new()
-        .prefix("/api/v1/storefront/auth")
-        .add("/register", post(register))
-        .add("/login", post(login))
-        .add("/me", get(me))
+pub(crate) async fn forgot_password(
+    State(ctx): State<AppContext>,
+    headers: HeaderMap,
+    Json(input): Json<ForgotPasswordInput>,
+) -> Result<Response> {
+    password_reset::request(&ctx, input, audit::extract_ip(&headers)).await?;
+    format::json(serde_json::json!({ "ok": true }))
+}
+
+pub(crate) async fn reset_password(
+    State(ctx): State<AppContext>,
+    headers: HeaderMap,
+    Json(input): Json<ResetPasswordInput>,
+) -> Result<Response> {
+    password_reset::reset(&ctx, input, audit::extract_ip(&headers)).await?;
+    format::json(serde_json::json!({ "ok": true }))
 }

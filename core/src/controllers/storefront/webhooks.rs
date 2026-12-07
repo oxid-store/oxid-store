@@ -1,23 +1,26 @@
 use std::collections::HashMap;
 
-use axum::{body::Bytes, extract::Path, http::HeaderMap};
+use axum::{
+    body::Bytes,
+    extract::{Path, Query},
+    http::{HeaderMap, StatusCode},
+    response::IntoResponse,
+};
 use loco_rs::prelude::*;
 use serde_json::json;
 
 use crate::{
     plugins::{self, traits::WebhookAction},
-    services::{audit::AuditActor, checkout},
+    services::{audit::AuditActor, checkout, integrations},
 };
 
-async fn handle_plugin_webhook(
+pub(crate) async fn handle_plugin_webhook(
     State(ctx): State<AppContext>,
     Path(slug): Path<String>,
+    Query(query): Query<HashMap<String, String>>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response> {
-    let (provider, canonical_slug, provider_config) =
-        plugins::manager::resolve_payment_provider(&ctx, &slug).await?;
-
     let mut header_map = HashMap::new();
     for (k, v) in &headers {
         if let Ok(val) = v.to_str() {
@@ -25,6 +28,15 @@ async fn handle_plugin_webhook(
         }
     }
 
+    if integrations::find_active(&ctx, &slug).await?.is_some() {
+        let (status, reply) =
+            integrations::handle_webhook(&ctx, &slug, header_map, query, &body).await?;
+        let status = StatusCode::from_u16(status).unwrap_or(StatusCode::OK);
+        return Ok((status, axum::Json(reply)).into_response());
+    }
+
+    let (provider, canonical_slug, provider_config) =
+        plugins::manager::resolve_payment_provider(&ctx, &slug).await?;
     let result = provider
         .handle_webhook(header_map, body.to_vec(), provider_config)
         .await?;
@@ -64,10 +76,4 @@ async fn handle_plugin_webhook(
             "action": "ignore"
         })),
     }
-}
-
-pub fn routes() -> Routes {
-    Routes::new()
-        .prefix("/api/v1/webhooks/plugins")
-        .add("/{slug}", post(handle_plugin_webhook))
 }

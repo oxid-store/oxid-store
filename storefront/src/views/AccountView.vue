@@ -17,6 +17,7 @@ import { notify } from '../lib/ui'
 import AddressBook from '../components/account/AddressBook.vue'
 import ProfileForm from '../components/account/ProfileForm.vue'
 import SecurityForm from '../components/account/SecurityForm.vue'
+import PrivacyForm from '../components/account/PrivacyForm.vue'
 
 const TABS = [
   { id: 'orders', label: 'Pedidos' },
@@ -125,7 +126,10 @@ watch(() => customer.value?.id, loadOrders, { immediate: true })
 
       <AddressBook v-if="tab === 'addresses'" :key="customer.id" />
       <ProfileForm v-else-if="tab === 'profile'" :key="customer.id" />
-      <SecurityForm v-else-if="tab === 'security'" :key="customer.id" />
+      <div v-else-if="tab === 'security'" :key="customer.id" class="space-y-6">
+        <SecurityForm />
+        <PrivacyForm />
+      </div>
 
       <section v-else class="bg-white rounded-3xl border border-stone-200 overflow-hidden">
         <div class="px-6 py-4 border-b border-stone-100 flex items-center justify-between">
@@ -250,6 +254,9 @@ watch(() => customer.value?.id, loadOrders, { immediate: true })
         >
           {{ loading ? 'Aguarde...' : mode === 'login' ? 'Entrar' : 'Criar conta' }}
         </button>
+        <router-link v-if="mode === 'login'" to="/account/forgot-password" class="block text-center text-sm text-stone-600 underline">
+          Esqueci minha senha
+        </router-link>
       </form>
     </section>
   </div>

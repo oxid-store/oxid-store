@@ -112,7 +112,10 @@ the core runs for them, and the store owner approves each one when installing or
   entry for each run that writes. The core sets the plugin id; a plugin cannot read another
   plugin's data. Example: `oxid-store-plugin-storage-demo`.
 - [x] Read access through a host function, not SQL: `read_carts` returns abandoned carts, only for
-  customers whose latest choice accepted marketing.
+  customers whose latest cookie choice linked to their account accepted marketing.
+- [ ] Marketing opt-in on the customer account (signup, checkout and account page, with date and
+  origin, off by default), used by `read_carts` instead of the cookie choice. Required before any
+  plugin sends marketing messages by itself.
 - [ ] Read access to orders and products.
 - [ ] Admin panels from plugins: a plugin declares a slot (starting with `customer.detail`, then
   `order.detail`, `product.detail` and a page of its own) and describes the panel as JSON. The Admin
@@ -122,8 +125,9 @@ the core runs for them, and the store owner approves each one when installing or
   a test call before activating, and a warning when rolling back across a data change.
 - [ ] Approval screen that shows read access and external hosts together, plus an author guide
   (expand first, remove later).
-- [ ] Example plugin `abandoned-carts`: finds stale carts, keeps a work queue, exports it to a CRM and
-  clears it when the customer is deleted.
+- [x] Example plugin `abandoned-carts` (`oxid-store-plugin-abandoned-carts`): finds stale carts, keeps a
+  work queue, lets a CRM pull it and clears it when the customer is deleted. Sending to a CRM by
+  itself waits for the outbound request log below.
 - [ ] Data leaving the store: outbound requests logged by destination and size, and a rule that a
   plugin with `read` can only reach hosts the owner approved. A reviewed and signed plugin registry
   comes later, as an extra layer and not the only defense.

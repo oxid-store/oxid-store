@@ -145,6 +145,32 @@ Sell files and access without shipping: e-books, courses, software, templates an
 - [ ] Abuse limits on downloads, and privacy rules: files and links are removed or anonymized with
   the customer's data.
 
+## Phase 13 · Subscriptions
+
+The core manages the subscription. A payment plugin only charges and reports the result. The core
+never stores card data.
+
+| Core | Plugin |
+| :--- | :--- |
+| Plans, subscriptions and their state (active, past due, paused, canceled) | The recurring charge at the gateway (card token, recurring Pix) |
+| Next renewal date and one order per billing cycle | Result of each charge, sent back as a webhook |
+| Retry schedule after a failed charge, then suspension | Gateway-specific retry rules |
+| Access to digital products while the subscription is active | |
+
+- [ ] Plans: price, billing period, trial and which products or access they include.
+- [ ] Subscription lifecycle: start, renew, pause, resume, cancel at the end of the period or now,
+  and change plan.
+- [ ] Renewal creates an order each cycle, so reports, refunds and after-sales keep working.
+- [ ] Failed charges: retries, past-due state, e-mail to the customer and suspension of access.
+- [ ] Customer account: see the next charge, change the payment method, pause and cancel.
+- [ ] Admin and MCP: list and filter subscriptions, pause, cancel, change plan and see renewals.
+- [ ] Payment plugin contract for recurring charges (`charge_subscription`) and its webhook.
+- [ ] Domain events `subscription.created`, `subscription.renewed`, `subscription.past_due` and
+  `subscription.canceled`.
+- [ ] Price changes apply to new subscribers, and existing ones keep their price until the owner
+  changes it.
+- [ ] Notice e-mail before a renewal, and a visible way to cancel.
+
 ## Later
 
 - [ ] Google Drive and other integration plugins.

@@ -339,12 +339,35 @@ impl ShippingProvider for ExtismShippingProvider {
 }
 
 /// Carrega o módulo no sandbox, sem rede e sem chamar funções, e devolve os exports ausentes.
-pub async fn missing_exports(wasm: Vec<u8>, required: Vec<&'static str>) -> Result<Vec<String>> {
+/// Funções `store_*` que só existem para a conferência do pacote: ela carrega o módulo para ver
+/// o que ele exporta e nunca chama nada. Registradas só quando o manifest declara `storage`, para
+/// que um módulo que importa `store_*` sem declarar continue sendo recusado.
+fn inspection_storage_functions() -> Vec<Function> {
+    ["store_get", "store_set", "store_delete", "store_list"]
+        .into_iter()
+        .map(|name| {
+            Function::new(name, [PTR], [PTR], UserData::new(()), |_, _, _, _| {
+                Err(extism::Error::msg("storage is not available during inspection"))
+            })
+        })
+        .collect()
+}
+
+pub async fn missing_exports(
+    wasm: Vec<u8>,
+    required: Vec<&'static str>,
+    storage_declared: bool,
+) -> Result<Vec<String>> {
     tokio::task::spawn_blocking(move || {
         let manifest = Manifest::new([Wasm::data(wasm)])
             .with_timeout(Duration::from_millis(WASM_EXEC_TIMEOUT_MS))
             .with_memory_max(WASM_MAX_MEMORY_PAGES);
-        let plugin = Plugin::new(&manifest, [], true)
+        let functions = if storage_declared {
+            inspection_storage_functions()
+        } else {
+            Vec::new()
+        };
+        let plugin = Plugin::new(&manifest, functions, true)
             .map_err(|e| Error::BadRequest(format!("failed to load wasm plugin: {e}")))?;
         Ok(required
             .iter()
@@ -429,5 +452,30 @@ impl StorageProvider for ExtismStorageProvider {
         .await?;
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod inspection_tests {
+    use super::*;
+
+    /// Needs a compiled plugin that imports `store_*`. Run with
+    /// `OXID_STORAGE_WASM=/path/to/plugin.wasm cargo test inspection -- --ignored`.
+    #[tokio::test]
+    #[ignore = "needs OXID_STORAGE_WASM"]
+    async fn module_importing_storage_loads_only_when_declared() {
+        let path = std::env::var("OXID_STORAGE_WASM").expect("OXID_STORAGE_WASM");
+        let wasm = std::fs::read(path).unwrap();
+
+        let missing = missing_exports(wasm.clone(), vec!["on_webhook"], true)
+            .await
+            .unwrap();
+        assert!(missing.is_empty(), "{missing:?}");
+
+        let err = missing_exports(wasm, vec!["on_webhook"], false)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("store_"), "{err}");
     }
 }

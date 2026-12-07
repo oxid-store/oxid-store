@@ -43,7 +43,7 @@ pub async fn ensure_supported(ctx: &AppContext, slug: &str) -> Result<()> {
     let wasm = tokio::fs::read(path)
         .await
         .map_err(|e| Error::string(&format!("failed to read plugin: {e}")))?;
-    if wasm_host::missing_exports(wasm, vec![EXPORT])
+    if wasm_host::missing_exports(wasm, vec![EXPORT], false)
         .await?
         .is_empty()
     {

@@ -333,13 +333,23 @@ async fn call(
     mut input: Value,
 ) -> Result<PluginOutput> {
     input["config"] = crypto::decrypt_config(&plugin.model.config_encrypted)?;
-    let output = wasm_host::call_extism_json(
+    let storage = plugin
+        .manifest
+        .storage_quota_bytes()
+        .map(|quota_bytes| wasm_host::StorageAccess {
+            db: ctx.db.clone(),
+            plugin_id: plugin.model.id,
+            slug: plugin.model.slug.clone(),
+            quota_bytes,
+        });
+    let output = wasm_host::call_extism_json_with_storage(
         manager::plugins_base_path(ctx)
             .join(&plugin.model.slug)
             .join("plugin.wasm"),
         plugin.manifest.permissions.clone(),
         function.to_string(),
         input,
+        storage,
     )
     .await?;
     serde_json::from_value(output)

@@ -180,6 +180,46 @@ cp target/wasm32-unknown-unknown/release/plugin_s3_storage.wasm plugin.wasm
 zip -j s3-storage.oxid manifest.json plugin.wasm
 ```
 
+## Plugin Storage (`integration` plugins)
+
+An `integration` plugin can keep its own data (a work queue, a cursor, a cache) without touching the
+database. Ask for it in `manifest.json`; the store owner reviews it when installing and when an
+update adds it:
+
+```json
+{ "capabilities": { "storage": { "max_kb": 512 } } }
+```
+
+`max_kb` is the plugin's quota (default 1024, at most 10240). The core adds four host functions in
+the default `extism:host/user` namespace. Inputs and outputs are text, and every reply is JSON with
+`"ok": true` or `"ok": false` and an `"error"`:
+
+| Function | Input | Reply |
+| :--- | :--- | :--- |
+| `store_get` | the key | `{"ok": true, "value": ...}` (`null` if missing) |
+| `store_set` | `{"key": "...", "value": ...}` | `{"ok": true}` |
+| `store_delete` | the key | `{"ok": true, "removed": true}` |
+| `store_list` | a key prefix, or empty | `{"ok": true, "items": [{"key", "value"}]}` (first 200) |
+
+```rust
+#[host_fn]
+extern "ExtismHost" {
+    fn store_get(key: String) -> String;
+    fn store_set(body: String) -> String;
+}
+```
+
+- Keys have 1 to 120 characters: letters, digits and `: _ . - /`. A value is at most 64 KB and a
+  plugin holds at most 2000 keys, inside its quota.
+- A run makes at most 500 storage calls. Over a limit, the reply is `"ok": false`, not a crash.
+- Data belongs to the plugin and is never visible to another plugin. It is deleted with the plugin.
+- Each run that writes adds one line to the Audit Log (`plugin_data.write`, with the write count).
+- Only `integration` plugins can use it. Without the capability the functions do not exist, so a
+  module that imports them fails to load.
+
+A working example that runs each case (read, write, list, delete and the limits) is
+[`oxid-store-plugin-storage-demo`](https://github.com/oxid-store/oxid-store-plugin-storage-demo).
+
 ## Settings, Secrets and Testing
 
 - `description` (optional, in `manifest.json`) is shown on the plugin page.

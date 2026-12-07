@@ -87,10 +87,11 @@ pub struct IntegrationSpec {
 }
 
 impl IntegrationSpec {
-    fn validate(&self) -> Result<()> {
+    /// `has_panels`: um plugin que só desenha painéis no Admin não precisa de evento nem webhook.
+    fn validate(&self, has_panels: bool) -> Result<()> {
         let bad = |message: String| Err(Error::BadRequest(message));
-        if self.events.is_empty() && !self.webhooks && self.schedule_minutes.is_none() {
-            return bad("integration needs events, webhooks or schedule_minutes".into());
+        if !has_panels && self.events.is_empty() && !self.webhooks && self.schedule_minutes.is_none() {
+            return bad("integration needs events, webhooks, schedule_minutes or admin_panels".into());
         }
         if let Some(unknown) = self
             .events
@@ -492,13 +493,17 @@ pub fn parse_plugin_zip(bytes: Vec<u8>) -> Result<ExtractedPluginPackage> {
     }
 
     if manifest.plugin_type == "integration" {
+        let has_panels = manifest
+            .capabilities
+            .as_ref()
+            .is_some_and(|c| !c.admin_panels.is_empty());
         manifest
             .integration
             .as_ref()
             .ok_or_else(|| {
                 Error::BadRequest("integration plugins need the 'integration' section".to_string())
             })?
-            .validate()?;
+            .validate(has_panels)?;
         if let Some(capabilities) = &manifest.capabilities {
             capabilities.validate()?;
         }
@@ -653,5 +658,12 @@ mod tests {
         .unwrap();
         assert!(payment.read_resources().is_empty());
         assert!(payment.host_function_names().is_empty());
+    }
+
+    #[test]
+    fn panel_only_integration_is_valid() {
+        let empty = IntegrationSpec::default();
+        assert!(empty.validate(false).is_err());
+        assert!(empty.validate(true).is_ok());
     }
 }

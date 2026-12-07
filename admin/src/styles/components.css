@@ -99,7 +99,20 @@ body {
 .field::placeholder { color: var(--color-text-muted); }
 .field:focus { outline: none; border-color: var(--color-primary); }
 .field--error { border-color: var(--color-primary); }
-select.field { cursor: pointer; }
+/* same arrow in every browser, with room around it */
+select.field {
+  cursor: pointer;
+  appearance: none;
+  padding-right: 38px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--color-text-muted) 50%),
+    linear-gradient(135deg, var(--color-text-muted) 50%, transparent 50%);
+  background-position: right 19px center, right 14px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+/* use next to .btn--sm so the row keeps one height */
+.field--sm { height: 36px; font-size: 13px; }
 .help { font-size: 13px; color: var(--color-text-muted); }
 .help--error { color: var(--color-primary); font-family: var(--font-mono); }
 

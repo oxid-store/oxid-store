@@ -79,7 +79,7 @@ onMounted(load)
           <span v-if="member.id === currentUser?.id" class="tag">{{ t('team.you') }}</span>
           <span v-else class="ob-row" style="gap: 10px; flex-wrap: wrap">
             <select
-              class="field"
+              class="field field--sm"
               style="width: auto"
               :value="member.role"
               :disabled="saving"
@@ -98,7 +98,7 @@ onMounted(load)
             <span class="status" :class="{ 'status--on': member.is_active }">{{ member.is_active ? t('team.active') : t('team.blocked') }}</span>
           </span>
           <form v-if="resetting === member.id" class="ob-row" style="gap: 10px; flex-basis: 100%" @submit.prevent="resetPassword(member)">
-            <input v-model="newPassword" type="password" required minlength="8" autocomplete="new-password" class="field" style="max-width: 320px" :aria-label="t('team.newPassword')" :placeholder="t('team.newPassword')" />
+            <input v-model="newPassword" type="password" required minlength="8" autocomplete="new-password" class="field field--sm" style="max-width: 320px" :aria-label="t('team.newPassword')" :placeholder="t('team.newPassword')" />
             <button type="submit" class="btn btn--primary btn--sm" :disabled="saving">{{ t('sec.save') }}</button>
           </form>
         </li>

@@ -191,7 +191,7 @@ onMounted(loadProducts)
           </button>
         </div>
         <div class="prod-filters">
-          <button type="button" class="btn btn--sm" :aria-pressed="lowStockOnly" @click="lowStockOnly = !lowStockOnly">
+          <button type="button" class="btn" :aria-pressed="lowStockOnly" @click="lowStockOnly = !lowStockOnly">
             {{ lowStockOnly ? '✓ ' : '' }}{{ t('prod.lowStockOnly') }}
           </button>
           <select

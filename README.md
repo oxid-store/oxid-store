@@ -21,6 +21,19 @@
 
 **OxidStore** combines the performance and memory safety of **Rust** with the productivity of a full-featured framework (**Loco.rs + SeaORM**), an embedded Admin panel and Storefront in **a single binary**, secure extensibility via **WebAssembly plugins (`.oxid`)**, and a **native MCP server** so you can manage your entire store directly from your favorite AI CLI (Antigravity, Claude Code, OpenCode, Cursor).
 
+## Principles
+
+- **A standard for e-commerce.** The core covers what every store needs: catalog, checkout, orders,
+  after-sales and privacy. It stays small, stable and compatible between versions.
+- **Customize without forking.** Behavior for a specific outside service is a sandboxed plugin. Look
+  and feel is a storefront or theme. Neither requires changing the core.
+- **Secure by default.** Plugins run in a sandbox, tokens have scopes, risky capabilities need the
+  store owner's approval, every change is audited and money is always integer cents.
+- **AI as a first-class user.** The store owner can run the store through an AI connected over MCP,
+  with scopes and confirmation for actions that cannot be undone.
+- **Built to scale.** Rust, PostgreSQL as the single source of truth and a stateless API are the base.
+  Running several instances is a goal tracked in the [Roadmap](./docs/ROADMAP.md), not a claim yet.
+
 ## Highlights
 
 | Feature | Description |

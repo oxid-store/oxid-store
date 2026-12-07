@@ -8,6 +8,9 @@ The core holds the data, the business rules and the events that every store need
 talks to a specific outside service (carrier, ERP, payment gateway, e-mail vendor) is a plugin.
 Open protocols that any provider accepts, such as SMTP, belong to the core.
 
+OxidStore aims to be a standard e-commerce platform: secure, built to scale, managed with AI, and
+customized only through plugins and storefronts, never by forking the core.
+
 ## Phase 1 · Structure (done)
 
 - [x] **Single `storage` folder** mounted at `/data/storage`, with `media/`, `plugins/`, `themes/`
@@ -116,6 +119,12 @@ the core runs for them, and the store owner approves each one when installing or
 - [ ] Data leaving the store: outbound requests logged by destination and size, and a rule that a
   plugin with `read` can only reach hosts the owner approved. A reviewed and signed plugin registry
   comes later, as an extra layer and not the only defense.
+
+## Phase 11 · Several instances
+
+- [ ] Run more than one core instance behind a load balancer: plugin files in shared storage, the
+  job queue and cache in Valkey, and background workers that do not run twice.
+- [ ] Load test checkout and stock reservation, and publish the numbers.
 
 ## Later
 

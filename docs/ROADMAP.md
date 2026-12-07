@@ -114,10 +114,11 @@ the core runs for them, and the store owner approves each one when installing or
 - [x] Read access through a host function, not SQL: `read_carts` returns abandoned carts, only for
   customers whose latest choice accepted marketing.
 - [ ] Read access to orders and products.
-- [ ] Admin panels from plugins: a plugin declares a slot (starting with `customer.detail`, then
-  `order.detail`, `product.detail` and a page of its own) and describes the panel as JSON. The Admin
-  draws it with fixed components, so a plugin never ships interface code. Rules for where and how a
-  plugin may add things to the Admin, and a panel for the customer's current cart as the first use.
+- [x] Admin panels from plugins, first slot `customer.detail`: a plugin declares the slot and
+  describes the panel as JSON blocks (`text`, `notice`, `stats`, `table`). The Admin draws it as a tab
+  of the customer screen with fixed components, so a plugin never ships interface code.
+- [ ] More Admin slots (`order.detail`, `product.detail` and a page of its own), buttons that call
+  the plugin, and written rules for where and how a plugin may add things to the Admin.
 - [ ] Safe plugin updates: `migrate(from, to)` with a snapshot first, automatic rollback if it fails,
   a test call before activating, and a warning when rolling back across a data change.
 - [ ] Approval screen that shows read access and external hosts together, plus an author guide

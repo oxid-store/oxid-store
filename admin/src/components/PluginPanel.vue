@@ -1,15 +1,13 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
-import { apiRequest } from '../lib/api'
 import { t } from '../lib/i18n'
 
-type Block =
+export type Block =
   | { type: 'text'; text: string }
   | { type: 'notice'; tone: 'info' | 'warn' | 'ok'; text: string }
   | { type: 'stats'; items: { label: string; value: string }[] }
   | { type: 'table'; columns: string[]; rows: string[][] }
 
-interface Panel {
+export interface Panel {
   plugin_slug: string
   plugin_name: string
   title: string
@@ -17,28 +15,11 @@ interface Panel {
   error: string | null
 }
 
-const props = defineProps<{ slotName: string; contextId: string }>()
-const panels = ref<Panel[]>([])
-
-async function load() {
-  try {
-    panels.value = await apiRequest<Panel[]>(`/api/v1/admin/customers/${props.contextId}/panels`)
-  } catch {
-    panels.value = []
-  }
-}
-
-onMounted(load)
-watch(() => props.contextId, load)
+defineProps<{ panel: Panel; slotName: string }>()
 </script>
 
 <template>
-  <section
-    v-for="panel in panels"
-    :key="`${panel.plugin_slug}:${panel.title}`"
-    class="card col-12"
-    :data-slot="slotName"
-  >
+  <section class="card col-12" :data-slot="slotName">
     <div class="card__head">
       <span>{{ panel.title }}</span>
       <span>{{ t('panels.by', { name: panel.plugin_name }) }}</span>

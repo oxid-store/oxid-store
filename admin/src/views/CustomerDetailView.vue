@@ -5,12 +5,16 @@ import { apiRequest, formatCents, type CustomerDetail, isOwner } from '../lib/ap
 import { formatDateTime, statusLabel, t } from '../lib/i18n'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
-import PluginPanels from '../components/PluginPanels.vue'
+import PluginPanel, { type Panel } from '../components/PluginPanel.vue'
 
 const route = useRoute()
 const customer = ref<CustomerDetail | null>(null)
 const loading = ref(true)
 const saving = ref(false)
+type Tab = string
+const tab = ref<Tab>('summary')
+const panels = ref<Panel[]>([])
+const deleteConfirm = ref('')
 const { error, feedback, showError, showSuccess, clear } = useFeedback()
 
 const form = reactive({
@@ -27,6 +31,17 @@ function syncForm(c: CustomerDetail) {
   form.external_id = c.external_id || ''
 }
 
+const panelTabKey = (p: Panel) => `plugin:${p.plugin_slug}:${p.title}`
+const activePanel = () => panels.value.find((p) => panelTabKey(p) === tab.value)
+
+async function loadPanels(id: string) {
+  try {
+    panels.value = await apiRequest<Panel[]>(`/api/v1/admin/customers/${id}/panels`)
+  } catch {
+    panels.value = []
+  }
+}
+
 async function loadCustomer() {
   loading.value = true
   clear()
@@ -35,6 +50,7 @@ async function loadCustomer() {
     const data = await apiRequest<CustomerDetail>(`/api/v1/admin/customers/${id}`)
     customer.value = data
     syncForm(data)
+    void loadPanels(id)
   } catch (err) {
     showError(err)
   } finally {
@@ -99,11 +115,13 @@ async function exportData() {
 }
 
 async function deletePersonalData() {
-  if (!customer.value || !window.confirm(t('customers.deleteConfirm', { name: customer.value.name }))) return
+  if (!customer.value || deleteConfirm.value.trim().toLowerCase() !== customer.value.email.toLowerCase()) return
   clear()
   try {
     await apiRequest(`/api/v1/admin/customers/${customer.value.id}/anonymize`, { method: 'POST' })
+    deleteConfirm.value = ''
     await loadCustomer()
+    tab.value = 'summary'
     showSuccess(t('customers.deleted'))
   } catch (err) {
     showError(err)
@@ -147,14 +165,36 @@ onMounted(loadCustomer)
       <div class="loader"><i></i><i></i><i></i><i></i><i></i><i></i></div>
     </div>
 
-    <div v-else-if="customer" class="bento">
-      <section class="card col-6">
+    <div v-else-if="customer" class="ob-stack" style="display: grid; gap: 20px">
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab" role="tab" :aria-selected="tab === 'summary'" @click="tab = 'summary'">
+        {{ t('customers.tabSummary') }}
+      </button>
+      <button type="button" class="tab" role="tab" :aria-selected="tab === 'edit'" @click="tab = 'edit'">
+        {{ t('customers.tabEdit') }}
+      </button>
+      <button
+        v-for="p in panels"
+        :key="panelTabKey(p)"
+        type="button"
+        class="tab"
+        role="tab"
+        :aria-selected="tab === panelTabKey(p)"
+        @click="tab = panelTabKey(p)"
+      >{{ p.title }}</button>
+      <button v-if="isOwner" type="button" class="tab" role="tab" :aria-selected="tab === 'privacy'" @click="tab = 'privacy'">
+        {{ t('customers.tabPrivacy') }}
+      </button>
+    </div>
+
+    <div class="bento">
+      <section v-if="tab === 'summary'" class="card col-6">
         <div class="card__head"><span>{{ t('customers.spentCard') }}</span></div>
         <div class="num-xl">{{ formatCents(customer.total_spent_cents) }}</div>
         <p class="muted" style="margin: 12px 0 0">{{ t('customers.ordersRegistered', { count: customer.orders_count }) }}</p>
       </section>
 
-      <section class="card col-6">
+      <section v-if="tab === 'summary'" class="card col-6">
         <div class="card__head"><span>{{ t('customers.accountCard') }}</span></div>
         <ul class="list">
           <li><span class="muted">{{ t('customers.colEmail') }}</span><span class="mono">{{ customer.email }}</span></li>
@@ -166,7 +206,7 @@ onMounted(loadCustomer)
         </ul>
       </section>
 
-      <section class="card col-12">
+      <section v-if="tab === 'edit'" class="card col-12">
         <div class="card__head"><span>{{ t('customers.editCard') }}</span></div>
         <form class="ob-grid-4" style="align-items: end" @submit.prevent="saveCustomer">
           <div class="field-wrap">
@@ -193,18 +233,38 @@ onMounted(loadCustomer)
         </form>
       </section>
 
-      <section v-if="isOwner" class="card col-12">
+      <section v-if="isOwner && tab === 'privacy'" class="card col-12">
         <div class="card__head"><span>{{ t('customers.privacyCard') }}</span></div>
         <p class="muted" style="margin: 0 0 14px; font-size: 14px">{{ t('customers.privacyHint') }}</p>
         <div class="ob-row" style="flex-wrap: wrap">
           <button type="button" class="btn btn--sm" @click="exportData">{{ t('customers.export') }}</button>
-          <button type="button" class="btn btn--sm" @click="deletePersonalData">{{ t('customers.delete') }}</button>
+        </div>
+        <div style="margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--color-hairline)">
+          <p class="muted" style="margin: 0 0 10px; font-size: 14px">
+            {{ t('customers.deleteTypeEmail', { email: customer.email }) }}
+          </p>
+          <div class="ob-row" style="flex-wrap: wrap">
+            <input
+              v-model="deleteConfirm"
+              class="field mono"
+              style="max-width: 320px"
+              autocomplete="off"
+              :placeholder="customer.email"
+              :aria-label="t('customers.deleteTypeEmail', { email: customer.email })"
+            />
+            <button
+              type="button"
+              class="btn btn--sm"
+              :disabled="deleteConfirm.trim().toLowerCase() !== customer.email.toLowerCase()"
+              @click="deletePersonalData"
+            >{{ t('customers.delete') }}</button>
+          </div>
         </div>
       </section>
 
-      <PluginPanels slot-name="customer.detail" :context-id="customer.id" />
+      <PluginPanel v-if="activePanel()" :panel="activePanel()!" slot-name="customer.detail" />
 
-      <section class="card col-12">
+      <section v-if="tab === 'summary'" class="card col-12">
         <div class="card__head">
           <span>{{ t('customers.historyCard') }}</span>
           <span>{{ customer.orders.length }} {{ t('common.records') }}</span>
@@ -243,6 +303,7 @@ onMounted(loadCustomer)
         </table>
         </div>
       </section>
+    </div>
     </div>
   </div>
 </template>

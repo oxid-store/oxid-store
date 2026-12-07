@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use zip::ZipArchive;
 
-use crate::services::{events, versioning};
+use crate::services::{events, plugin_data, versioning};
 
 const ALLOWED_TYPES: [&str; 7] = [
     "payment",
@@ -116,6 +116,38 @@ impl IntegrationSpec {
     }
 }
 
+/// Quanto armazenamento próprio o plugin pede. O lojista aprova ao instalar.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct StorageSpec {
+    #[serde(default = "default_storage_kb")]
+    pub max_kb: u32,
+}
+
+fn default_storage_kb() -> u32 {
+    plugin_data::DEFAULT_QUOTA_KB
+}
+
+/// O que o plugin pede ao núcleo além de rede e eventos. Cada item é revisado na instalação.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct CapabilitySpec {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storage: Option<StorageSpec>,
+}
+
+impl CapabilitySpec {
+    fn validate(&self) -> Result<()> {
+        if let Some(storage) = &self.storage {
+            if !(1..=plugin_data::MAX_QUOTA_KB).contains(&storage.max_kb) {
+                return Err(Error::BadRequest(format!(
+                    "capabilities.storage.max_kb must be between 1 and {}",
+                    plugin_data::MAX_QUOTA_KB
+                )));
+            }
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PluginManifest {
     pub slug: String,
@@ -138,6 +170,9 @@ pub struct PluginManifest {
     pub config_schema: Vec<ConfigField>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub integration: Option<IntegrationSpec>,
+    /// Capacidades extras (armazenamento próprio). Só plugins `integration` podem usar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capabilities: Option<CapabilitySpec>,
     /// Conteúdo do `AGENTS.md` opcional do pacote: instruções para quem integra o plugin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agents_md: Option<String>,
@@ -188,7 +223,21 @@ impl PluginManifest {
                 grants.push("inbound:webhooks".to_string());
             }
         }
+        if self.storage_quota_bytes().is_some() {
+            grants.push("capability:storage".to_string());
+        }
         grants
+    }
+
+    /// Cota de armazenamento própria, em bytes; `None` se o plugin não pediu.
+    pub fn storage_quota_bytes(&self) -> Option<i64> {
+        if self.plugin_type != "integration" {
+            return None;
+        }
+        self.capabilities
+            .as_ref()
+            .and_then(|c| c.storage.as_ref())
+            .map(|s| i64::from(s.max_kb) * 1024)
     }
 
     /// Troca os segredos preenchidos pela máscara.
@@ -361,8 +410,12 @@ pub fn parse_plugin_zip(bytes: Vec<u8>) -> Result<ExtractedPluginPackage> {
                 Error::BadRequest("integration plugins need the 'integration' section".to_string())
             })?
             .validate()?;
+        if let Some(capabilities) = &manifest.capabilities {
+            capabilities.validate()?;
+        }
     } else {
         manifest.integration = None;
+        manifest.capabilities = None;
     }
 
     versioning::parse("version", &manifest.version)?;
@@ -401,6 +454,55 @@ mod tests {
             ]
         }))
         .unwrap()
+    }
+
+    fn integration_with(capabilities: serde_json::Value) -> PluginManifest {
+        serde_json::from_value(json!({
+            "slug": "x", "name": "X", "version": "1", "type": "integration",
+            "integration": { "events": ["order.paid"] },
+            "capabilities": capabilities
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn storage_is_a_reviewed_grant_with_its_own_quota() {
+        let with = integration_with(json!({ "storage": { "max_kb": 256 } }));
+        assert_eq!(with.storage_quota_bytes(), Some(256 * 1024));
+        assert!(with.grants().contains(&"capability:storage".to_string()));
+
+        let without = integration_with(json!({}));
+        assert_eq!(without.storage_quota_bytes(), None);
+        assert!(!without.grants().contains(&"capability:storage".to_string()));
+
+        // No size given: the default quota applies.
+        let default = integration_with(json!({ "storage": {} }));
+        assert_eq!(
+            default.storage_quota_bytes(),
+            Some(i64::from(plugin_data::DEFAULT_QUOTA_KB) * 1024)
+        );
+    }
+
+    #[test]
+    fn only_integration_plugins_get_storage() {
+        let mut payment: PluginManifest = serde_json::from_value(json!({
+            "slug": "x", "name": "X", "version": "1", "type": "payment",
+            "capabilities": { "storage": { "max_kb": 64 } }
+        }))
+        .unwrap();
+        assert_eq!(payment.storage_quota_bytes(), None);
+        assert!(!payment.grants().contains(&"capability:storage".to_string()));
+        payment.capabilities = None;
+    }
+
+    #[test]
+    fn storage_size_is_bounded() {
+        for kb in [0, plugin_data::MAX_QUOTA_KB + 1] {
+            let spec = CapabilitySpec { storage: Some(StorageSpec { max_kb: kb }) };
+            assert!(spec.validate().is_err(), "{kb}");
+        }
+        let ok = CapabilitySpec { storage: Some(StorageSpec { max_kb: 512 }) };
+        assert!(ok.validate().is_ok());
     }
 
     #[test]

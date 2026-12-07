@@ -149,7 +149,12 @@ pub async fn inspect_plugin_package(ctx: &AppContext, zip_bytes: Vec<u8>) -> Res
     let required = pkg.manifest.required_exports();
     let wasm_size = pkg.wasm_bytes.len();
     let content = versions::content_hash(&pkg.manifest, &pkg.wasm_bytes)?;
-    let missing_exports = wasm_host::missing_exports(pkg.wasm_bytes, required.clone()).await?;
+    let missing_exports = wasm_host::missing_exports(
+        pkg.wasm_bytes,
+        required.clone(),
+        pkg.manifest.storage_quota_bytes().is_some(),
+    )
+    .await?;
 
     let existing = plugins_model::Entity::find()
         .filter(plugins_model::Column::Slug.eq(&pkg.manifest.slug))
@@ -210,8 +215,12 @@ pub async fn install_plugin_package(
     if let Some(reason) = versioning::incompatibility(next.min_oxidstore_version.as_deref()) {
         return Err(Error::BadRequest(reason));
     }
-    let missing = wasm_host::missing_exports(pkg.wasm_bytes.clone(), next.required_exports())
-        .await?;
+    let missing = wasm_host::missing_exports(
+        pkg.wasm_bytes.clone(),
+        next.required_exports(),
+        next.storage_quota_bytes().is_some(),
+    )
+    .await?;
     if !missing.is_empty() {
         return Err(Error::BadRequest(format!(
             "plugin.wasm is missing exports required by type '{}': {}",
@@ -403,7 +412,12 @@ pub async fn get_plugin_detail(ctx: &AppContext, slug: &str) -> Result<PluginDet
     let wasm_size = wasm.len();
     let sha256 = format!("{:x}", Sha256::digest(&wasm));
     let required = plugin.manifest.required_exports();
-    let missing_exports = wasm_host::missing_exports(wasm, required.clone()).await?;
+    let missing_exports = wasm_host::missing_exports(
+        wasm,
+        required.clone(),
+        plugin.manifest.storage_quota_bytes().is_some(),
+    )
+    .await?;
 
     Ok(PluginDetail {
         plugin,

@@ -2,10 +2,16 @@ use std::{collections::HashMap, path::PathBuf, time::Duration};
 
 use async_trait::async_trait;
 use base64::{engine::general_purpose::STANDARD, Engine};
-use extism::{Manifest, Plugin, Wasm};
+use extism::{Function, Manifest, Plugin, UserData, Wasm, PTR};
 use loco_rs::{Error, Result};
+use sea_orm::DatabaseConnection;
+use uuid::Uuid;
 use serde_json::{json, Value};
 
+use crate::services::{
+    audit::{self, AuditActor},
+    plugin_data,
+};
 use crate::plugins::traits::{
     AddressLookup, OrderPaymentContext, PaymentIntent, PaymentProvider, ShippingItem, ShippingProvider,
     ShippingRate, StorageProvider, StoredObject, WebhookResult,
@@ -20,6 +26,128 @@ const BLOCKED_METADATA_HOSTS: [&str; 4] = [
     "100.100.100.200",
 ];
 
+/// Armazenamento próprio liberado a um plugin. Quem monta isto é o núcleo, depois de conferir
+/// que o manifest instalado pede `capabilities.storage`.
+#[derive(Clone)]
+pub(crate) struct StorageAccess {
+    pub db: DatabaseConnection,
+    pub plugin_id: Uuid,
+    pub slug: String,
+    pub quota_bytes: i64,
+}
+
+/// No máximo, quantas chamadas de armazenamento uma execução faz.
+const MAX_STORAGE_CALLS_PER_RUN: u32 = 500;
+
+struct StorageState {
+    access: StorageAccess,
+    runtime: tokio::runtime::Handle,
+    calls: u32,
+    writes: u32,
+}
+
+#[derive(Clone, Copy)]
+enum StorageOp {
+    Get,
+    Set,
+    Delete,
+    List,
+}
+
+/// Só mensagens que o autor do plugin pode ver: erros de uso. O resto vira um texto genérico.
+fn public_message(err: &Error) -> String {
+    match err {
+        Error::BadRequest(message) => message.clone(),
+        _ => "storage is unavailable right now".to_string(),
+    }
+}
+
+fn run_storage_op(state: &mut StorageState, op: StorageOp, input: &str) -> Value {
+    state.calls += 1;
+    if state.calls > MAX_STORAGE_CALLS_PER_RUN {
+        return json!({ "ok": false, "error": "too many storage calls in one run" });
+    }
+    let StorageAccess { db, plugin_id, quota_bytes, .. } = state.access.clone();
+    let outcome: Result<Value> = state.runtime.block_on(async move {
+        match op {
+            StorageOp::Get => {
+                let value = plugin_data::get(&db, plugin_id, input).await?;
+                Ok(json!({ "ok": true, "value": value }))
+            }
+            StorageOp::Set => {
+                let body: Value = serde_json::from_str(input)
+                    .map_err(|_| Error::BadRequest("store_set expects {\"key\", \"value\"}".into()))?;
+                let key = body["key"]
+                    .as_str()
+                    .ok_or_else(|| Error::BadRequest("store_set needs a string 'key'".into()))?;
+                plugin_data::set(&db, plugin_id, key, body["value"].clone(), quota_bytes).await?;
+                Ok(json!({ "ok": true }))
+            }
+            StorageOp::Delete => {
+                let removed = plugin_data::delete(&db, plugin_id, input).await?;
+                Ok(json!({ "ok": true, "removed": removed }))
+            }
+            StorageOp::List => {
+                let items = plugin_data::list(&db, plugin_id, input).await?;
+                let items: Vec<Value> = items
+                    .into_iter()
+                    .map(|(key, value)| json!({ "key": key, "value": value }))
+                    .collect();
+                Ok(json!({ "ok": true, "items": items }))
+            }
+        }
+    });
+    match outcome {
+        Ok(reply) => {
+            if matches!(op, StorageOp::Set | StorageOp::Delete) && reply["ok"] == true {
+                state.writes += 1;
+            }
+            reply
+        }
+        Err(err) => {
+            tracing::warn!(error = %err, "plugin storage call failed");
+            json!({ "ok": false, "error": public_message(&err) })
+        }
+    }
+}
+
+/// As funções `store_get`, `store_set`, `store_delete` e `store_list`, no namespace padrão
+/// `extism:host/user`. Entrada e saída são texto: chave ou prefixo puros, ou JSON para `store_set`.
+fn storage_functions(data: &UserData<StorageState>) -> Vec<Function> {
+    [
+        ("store_get", StorageOp::Get),
+        ("store_set", StorageOp::Set),
+        ("store_delete", StorageOp::Delete),
+        ("store_list", StorageOp::List),
+    ]
+    .into_iter()
+    .map(|(name, op)| {
+        Function::new(
+            name,
+            [PTR],
+            [PTR],
+            data.clone(),
+            move |plugin, inputs, outputs, data| {
+                let handle = plugin
+                    .memory_handle(inputs[0].unwrap_i64() as u64)
+                    .ok_or_else(|| extism::Error::msg("invalid memory pointer"))?;
+                let input = plugin.memory_str(handle)?.to_string();
+                let reply = {
+                    let state = data.get()?;
+                    let mut state = state
+                        .lock()
+                        .map_err(|_| extism::Error::msg("storage state poisoned"))?;
+                    run_storage_op(&mut state, op, &input)
+                };
+                let out = plugin.memory_new(reply.to_string())?;
+                outputs[0] = plugin.memory_to_val(out);
+                Ok(())
+            },
+        )
+    })
+    .collect()
+}
+
 /// Executa uma função exportada em um módulo Wasm/Extism dentro de `spawn_blocking`
 /// com sandbox HTTP restrito aos domínios declarados em `permissions`.
 pub(crate) async fn call_extism_json(
@@ -28,10 +156,33 @@ pub(crate) async fn call_extism_json(
     function_name: String,
     payload: Value,
 ) -> Result<Value> {
+    call_extism_json_with_storage(wasm_path, allowed_hosts, function_name, payload, None).await
+}
+
+/// Igual a `call_extism_json`, mas libera o armazenamento próprio do plugin quando `storage` vem.
+/// Sem ele, as funções `store_*` nem existem para o módulo, e um plugin que as importe não carrega.
+pub(crate) async fn call_extism_json_with_storage(
+    wasm_path: PathBuf,
+    allowed_hosts: Vec<String>,
+    function_name: String,
+    payload: Value,
+    storage: Option<StorageAccess>,
+) -> Result<Value> {
     let input_str = serde_json::to_string(&payload)
         .map_err(|e| Error::string(&format!("failed to serialize plugin input: {e}")))?;
+    let runtime = tokio::runtime::Handle::current();
+    let storage_data = storage.as_ref().map(|access| {
+        UserData::new(StorageState {
+            access: access.clone(),
+            runtime: runtime.clone(),
+            calls: 0,
+            writes: 0,
+        })
+    });
+    let functions = storage_data.as_ref().map(storage_functions).unwrap_or_default();
+    let counted = storage_data.clone();
 
-    tokio::task::spawn_blocking(move || {
+    let output = tokio::task::spawn_blocking(move || {
         let mut manifest = Manifest::new([Wasm::file(&wasm_path)])
             .with_timeout(Duration::from_millis(WASM_EXEC_TIMEOUT_MS))
             .with_memory_max(WASM_MAX_MEMORY_PAGES);
@@ -48,7 +199,7 @@ pub(crate) async fn call_extism_json(
             }
         }
 
-        let mut plugin = Plugin::new(&manifest, [], true)
+        let mut plugin = Plugin::new(&manifest, functions, true)
             .map_err(|e| Error::string(&format!("failed to load wasm plugin: {e}")))?;
 
         let raw_output = plugin
@@ -66,7 +217,25 @@ pub(crate) async fn call_extism_json(
         })
     })
     .await
-    .map_err(|e| Error::string(&format!("wasm plugin task panicked: {e}")))?
+    .map_err(|e| Error::string(&format!("wasm plugin task panicked: {e}")))?;
+
+    // Uma linha de auditoria por execução, não uma por gravação: um plugin que grava mil chaves
+    // não enche o log, e ainda dá para ver quem mexeu e quantas vezes.
+    if let (Some(access), Some(data)) = (storage, counted) {
+        let writes = data.get().ok().and_then(|s| s.lock().ok().map(|s| s.writes)).unwrap_or(0);
+        if writes > 0 {
+            let _ = audit::record(
+                &access.db,
+                &AuditActor::plugin(&access.slug),
+                "plugin_data.write",
+                "plugin",
+                access.plugin_id.to_string(),
+                json!({ "writes": writes }),
+            )
+            .await;
+        }
+    }
+    output
 }
 
 pub struct ExtismPaymentProvider {
@@ -170,12 +339,35 @@ impl ShippingProvider for ExtismShippingProvider {
 }
 
 /// Carrega o módulo no sandbox, sem rede e sem chamar funções, e devolve os exports ausentes.
-pub async fn missing_exports(wasm: Vec<u8>, required: Vec<&'static str>) -> Result<Vec<String>> {
+/// Funções `store_*` que só existem para a conferência do pacote: ela carrega o módulo para ver
+/// o que ele exporta e nunca chama nada. Registradas só quando o manifest declara `storage`, para
+/// que um módulo que importa `store_*` sem declarar continue sendo recusado.
+fn inspection_storage_functions() -> Vec<Function> {
+    ["store_get", "store_set", "store_delete", "store_list"]
+        .into_iter()
+        .map(|name| {
+            Function::new(name, [PTR], [PTR], UserData::new(()), |_, _, _, _| {
+                Err(extism::Error::msg("storage is not available during inspection"))
+            })
+        })
+        .collect()
+}
+
+pub async fn missing_exports(
+    wasm: Vec<u8>,
+    required: Vec<&'static str>,
+    storage_declared: bool,
+) -> Result<Vec<String>> {
     tokio::task::spawn_blocking(move || {
         let manifest = Manifest::new([Wasm::data(wasm)])
             .with_timeout(Duration::from_millis(WASM_EXEC_TIMEOUT_MS))
             .with_memory_max(WASM_MAX_MEMORY_PAGES);
-        let plugin = Plugin::new(&manifest, [], true)
+        let functions = if storage_declared {
+            inspection_storage_functions()
+        } else {
+            Vec::new()
+        };
+        let plugin = Plugin::new(&manifest, functions, true)
             .map_err(|e| Error::BadRequest(format!("failed to load wasm plugin: {e}")))?;
         Ok(required
             .iter()
@@ -260,5 +452,30 @@ impl StorageProvider for ExtismStorageProvider {
         .await?;
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod inspection_tests {
+    use super::*;
+
+    /// Needs a compiled plugin that imports `store_*`. Run with
+    /// `OXID_STORAGE_WASM=/path/to/plugin.wasm cargo test inspection -- --ignored`.
+    #[tokio::test]
+    #[ignore = "needs OXID_STORAGE_WASM"]
+    async fn module_importing_storage_loads_only_when_declared() {
+        let path = std::env::var("OXID_STORAGE_WASM").expect("OXID_STORAGE_WASM");
+        let wasm = std::fs::read(path).unwrap();
+
+        let missing = missing_exports(wasm.clone(), vec!["on_webhook"], true)
+            .await
+            .unwrap();
+        assert!(missing.is_empty(), "{missing:?}");
+
+        let err = missing_exports(wasm, vec!["on_webhook"], false)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("store_"), "{err}");
     }
 }

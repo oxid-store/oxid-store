@@ -241,8 +241,11 @@ a ready-made view of the data.
 
 Rules the core applies, not the plugin:
 
-- Only customers whose **latest** cookie choice accepted marketing. A customer who withdrew consent
-  disappears from the list.
+- Only customers whose **latest cookie choice linked to their account** accepted marketing. The
+  cookie choice belongs to a browser, so a choice made while signed out is not linked to the
+  account and does not count. This is **not** permission to contact the customer: the store owner
+  needs their own legal basis for any message, until the account has its own marketing opt-in
+  (see the roadmap).
 - Only active customer accounts with items in the cart. Deleted accounts never appear.
 - Reading counts toward the same limit of 500 host calls per run as storage.
 - The grant shows as `capability:read:carts`. An update that adds a resource needs a new approval.

@@ -12,7 +12,7 @@ import {
   resolveMediaUrl,
   updateCartItemQty,
 } from '../lib/api'
-import { cartDrawerOpen, closeCartDrawer, notify } from '../lib/ui'
+import { cartDrawerOpen, closeCartDrawer, notify, notifyError } from '../lib/ui'
 
 const router = useRouter()
 const couponInput = ref('')
@@ -42,7 +42,7 @@ async function setQty(itemId: string, qty: number) {
   try {
     await updateCartItemQty(itemId, qty)
   } catch (err) {
-    notify(err instanceof Error ? err.message : 'Erro ao atualizar quantidade', 'error')
+    notifyError(err, 'Não foi possível atualizar a quantidade')
   } finally {
     busyItemId.value = null
   }
@@ -54,7 +54,7 @@ async function removeItem(itemId: string) {
     await removeCartItem(itemId)
     notify('Item removido do carrinho')
   } catch (err) {
-    notify(err instanceof Error ? err.message : 'Erro ao remover item', 'error')
+    notifyError(err, 'Não foi possível remover o item')
   } finally {
     busyItemId.value = null
   }

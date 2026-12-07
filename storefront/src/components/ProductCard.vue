@@ -14,7 +14,7 @@ import {
   totalStock,
   type ProductDetail,
 } from '../lib/api'
-import { notify, openCartDrawer } from '../lib/ui'
+import { notify, notifyError, openCartDrawer } from '../lib/ui'
 import FavoriteButton from './FavoriteButton.vue'
 
 const props = defineProps<{
@@ -62,7 +62,7 @@ async function handleQuickAction(e: Event) {
     notify(`${props.product.title} adicionado ao carrinho`, 'success')
     openCartDrawer()
   } catch (err) {
-    notify(err instanceof Error ? err.message : 'Não foi possível adicionar', 'error')
+    notifyError(err, 'Não foi possível adicionar ao carrinho')
   } finally {
     adding.value = false
   }

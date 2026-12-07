@@ -10,10 +10,10 @@ onMounted(loadThemePages)
 </script>
 
 <template>
-  <footer class="border-t border-stone-200 bg-white mt-20">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-10">
+  <footer class="border-t border-stone-200 bg-white mt-16 sm:mt-20">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-14 grid grid-cols-2 lg:grid-cols-5 gap-x-6 gap-y-10 sm:gap-10">
       <!-- Brand -->
-      <div class="space-y-4 lg:col-span-2">
+      <div class="space-y-4 col-span-2">
         <router-link to="/" class="inline-flex items-center gap-2.5">
           <svg class="w-7 h-7 rounded-lg" viewBox="0 0 512 512" aria-hidden="true">
             <rect width="512" height="512" rx="108" fill="#121415" />

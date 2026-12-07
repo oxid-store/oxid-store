@@ -174,7 +174,23 @@ never stores card data.
   changes it.
 - [ ] Notice e-mail before a renewal, and a visible way to cancel.
 
-## Phase 13 · AI chat in the Admin
+## Phase 13 · E-mail plugins
+
+The core already sends e-mail over SMTP and accepts `email` plugins for vendor APIs. This phase adds
+the first two official ones, each in its own repository.
+
+- [ ] Plugin `oxid-store/oxid-store-plugin-ses` for Amazon SES: API access key and region as
+  settings, the secret key stored encrypted, and the SES host as the only allowed host.
+- [ ] Plugin `oxid-store/oxid-store-plugin-resend` for Resend: API key as a secret setting, and the
+  Resend host as the only allowed host.
+- [ ] Both send the store's transactional e-mail (order, account and password recovery) through the
+  existing `send_email` contract, with the sender address and name taken from the store settings.
+- [ ] A failed send is reported to the Admin with a clear reason, and the plugin never logs the
+  message, because it can hold sign-in codes and reset links.
+- [ ] Test with each provider's sandbox or test mode: delivered, rejected address, wrong key and a
+  provider outage.
+
+## Phase 14 · AI chat in the Admin
 
 The store owner talks to an AI inside the Admin, with their own account at the AI provider. The
 chat uses the same tools as the MCP server, so it can do what an MCP client can do, under the same
@@ -199,7 +215,7 @@ scopes and the same audit.
 - [ ] Privacy: the chat can send customer data to the provider, so the screen says so, and a setting
   keeps personal data (e-mail, document, phone, address) out of what the AI receives.
 
-## Phase 14 · Asaas payment plugin
+## Phase 15 · Asaas payment plugin
 
 The first store to go live is the owner's own, and it charges through Asaas. This plugin is the
 first real payment gateway and proves the `payment` contract in production. It lives in its own
@@ -217,7 +233,7 @@ repository, `oxid-store/oxid-store-plugin-asaas`.
 
 Done when the owner's store takes a real order through Asaas.
 
-## Phase 15 · Several instances
+## Phase 16 · Several instances
 
 - [ ] Run more than one core instance behind a load balancer: plugin files in shared storage, the
   job queue and cache in Valkey, and background workers that do not run twice.

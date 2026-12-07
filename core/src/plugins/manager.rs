@@ -11,7 +11,7 @@ use uuid::Uuid;
 use crate::{
     models::plugins as plugins_model,
     plugins::{
-        crypto,
+        crypto, data_migration,
         local_storage::LocalStorageProvider,
         manifest::{default_category, parse_plugin_zip, PluginManifest},
         versions,
@@ -122,6 +122,8 @@ pub struct PluginInspection {
     pub will_deactivate: bool,
     /// `new`, `update`, `downgrade`, `reinstall` ou `conflict`.
     pub change: String,
+    /// Muda o formato dos dados guardados pelo plugin (`data_version`); `None` se não muda.
+    pub data_change: Option<data_migration::DataChange>,
     /// Preenchido quando este core é antigo demais para o pacote.
     pub incompatible: Option<String>,
 }
@@ -178,8 +180,11 @@ pub async fn inspect_plugin_package(ctx: &AppContext, zip_bytes: Vec<u8>) -> Res
     .to_string();
     let incompatible = versioning::incompatibility(pkg.manifest.min_oxidstore_version.as_deref());
 
+    let data_change = data_migration::planned_change(&ctx.db, existing.as_ref(), &pkg.manifest).await?;
+
     Ok(PluginInspection {
         change,
+        data_change,
         incompatible,
         wasm_size,
         sha256,
@@ -273,7 +278,7 @@ pub async fn install_plugin_package(
         }
     };
 
-    let view = apply_version(ctx, existing, &next, &pkg.wasm_bytes, config).await?;
+    let view = data_migration::apply_with_data(ctx, existing, &next, &pkg.wasm_bytes, config, false, actor).await?;
     let after_meta = json!({
         "name": view.name,
         "version": view.version,

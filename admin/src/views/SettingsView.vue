@@ -11,6 +11,7 @@ import { ACCENT_PRESETS, applyPrimaryAccent, currentPrimaryHex, type AccentPrese
 import { AVAILABLE_LOCALES, currentLocale, setLocale, t } from '../lib/i18n'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
+import { confirmDialog } from '../lib/confirm'
 
 const CURRENCY_CODES = ['BRL', 'USD', 'EUR', 'GBP', 'JPY', 'ARS', 'MXN']
 
@@ -145,7 +146,7 @@ async function checkUpdate() {
 }
 
 async function triggerUpdate() {
-  if (!confirm(t('set.confirmUpdate'))) return
+  if (!await confirmDialog(t('set.confirmUpdate'))) return
   triggeringUpdate.value = true
   update.clear()
   try {

@@ -4,6 +4,7 @@ import { apiRequest, type ManufacturerModel } from '../lib/api'
 import { t } from '../lib/i18n'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
+import { confirmDanger } from '../lib/confirm'
 
 const manufacturers = ref<ManufacturerModel[]>([])
 const loading = ref(true)
@@ -119,7 +120,7 @@ async function saveEdit(mfg: ManufacturerModel) {
 }
 
 async function removeManufacturer(mfg: ManufacturerModel) {
-  if (!confirm(t('mfg.confirmDelete', { name: mfg.name }))) return
+  if (!await confirmDanger(t('mfg.confirmDelete', { name: mfg.name }))) return
   clear()
   try {
     await apiRequest(`/api/v1/admin/manufacturers/${mfg.id}`, { method: 'DELETE' })

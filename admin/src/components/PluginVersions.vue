@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { apiRequest, type PluginVersion } from '../lib/api'
 import { formatDateTime, t } from '../lib/i18n'
+import { confirmDialog } from '../lib/confirm'
 
 const props = defineProps<{ slug: string }>()
 const emit = defineEmits<{ (e: 'changed', version: string): void }>()
@@ -21,18 +22,28 @@ async function load() {
   }
 }
 
-async function activate(version: string) {
-  if (!confirm(t('plugins.confirmRollback', { version }))) return
+async function activate(version: string, restoreData = false) {
+  if (!restoreData && !await confirmDialog(t('plugins.confirmRollback', { version }))) return
   busy.value = version
   failure.value = ''
   try {
-    await apiRequest(`/api/v1/admin/plugins/${props.slug}/versions/${encodeURIComponent(version)}/activate`, {
-      method: 'POST',
-    })
+    await apiRequest(
+      `/api/v1/admin/plugins/${props.slug}/versions/${encodeURIComponent(version)}/activate${restoreData ? '?restore_data=true' : ''}`,
+      { method: 'POST' },
+    )
     emit('changed', version)
     await load()
   } catch (err) {
-    failure.value = err instanceof Error ? err.message : String(err)
+    const message = err instanceof Error ? err.message : String(err)
+    // Voltar para um formato de dados mais antigo troca os dados atuais pela cópia: pede confirmação.
+    if (!restoreData && message.includes('Confirm to restore the earlier copy')) {
+      busy.value = ''
+      if (await confirmDialog(`${message}\n\n${t('plugins.confirmDataRestore')}`)) {
+        await activate(version, true)
+      }
+      return
+    }
+    failure.value = message
   } finally {
     busy.value = ''
   }

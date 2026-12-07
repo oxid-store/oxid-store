@@ -290,6 +290,7 @@ export interface PluginInspection {
   new_permissions: string[]
   will_deactivate: boolean
   change: 'new' | 'update' | 'downgrade' | 'reinstall' | 'conflict'
+  data_change: { from: number; to: number } | null
   incompatible: string | null
 }
 

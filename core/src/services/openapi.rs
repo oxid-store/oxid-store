@@ -163,7 +163,7 @@ const ENDPOINTS: &[(&str, &str, Auth, Body, &str)] = &[
     ("PUT", "/api/v1/admin/plugins/{slug}/config", Auth::Owner, Body::Object, "Save plugin settings"),
     ("POST", "/api/v1/admin/plugins/{slug}/test", Auth::Owner, Body::Object, "Run a plugin test"),
     ("GET", "/api/v1/admin/plugins/{slug}/versions", Auth::Staff, Body::None, "Plugin versions"),
-    ("POST", "/api/v1/admin/plugins/{slug}/versions/{version}/activate", Auth::Owner, Body::None, "Activate a plugin version"),
+    ("POST", "/api/v1/admin/plugins/{slug}/versions/{version}/activate", Auth::Owner, Body::Query(schema::<crate::controllers::admin::plugins::ActivateQuery>), "Activate a plugin version"),
     ("GET", "/api/v1/admin/storefront/theme", Auth::Staff, Body::None, "Active theme"),
     ("DELETE", "/api/v1/admin/storefront/theme", Auth::Owner, Body::None, "Back to the bundled theme"),
     ("POST", "/api/v1/admin/storefront/theme/upload", Auth::Owner, Body::Multipart, "Upload a theme"),

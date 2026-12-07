@@ -106,7 +106,7 @@ the core runs for them, and the store owner approves each one when installing or
 - [x] Capability `storage` in the manifest, for `integration` plugins. The store owner approves it
   on install; an update that adds it needs a new approval.
 - [x] Capability `read` in the manifest, approved by the store owner (`carts` first).
-- [ ] Capability `actions` and `data_version`, with the same review.
+- [ ] Capability `actions`, with the same review.
 - [x] Isolated plugin storage (`plugin_data`) through host functions `store_get`, `store_set`,
   `store_delete` and `store_list`, with a quota, size limits, a call limit per run and one Audit Log
   entry for each run that writes. The core sets the plugin id; a plugin cannot read another
@@ -122,8 +122,9 @@ the core runs for them, and the store owner approves each one when installing or
   of the customer screen with fixed components, so a plugin never ships interface code.
 - [ ] More Admin slots (`order.detail`, `product.detail` and a page of its own), buttons that call
   the plugin, and written rules for where and how a plugin may add things to the Admin.
-- [ ] Safe plugin updates: `migrate(from, to)` with a snapshot first, automatic rollback if it fails,
-  a test call before activating, and a warning when rolling back across a data change.
+- [x] Safe plugin updates: `data_version` and `migrate(from, to)` with a data copy first, automatic
+  rollback of data and files if it fails, and a confirmation when going back to an older data format.
+- [ ] A test call of the new version before it replaces the running one.
 - [ ] Approval screen that shows read access and external hosts together, plus an author guide
   (expand first, remove later).
 - [x] Example plugin `abandoned-carts` (`oxid-store-plugin-abandoned-carts`): finds stale carts, keeps a

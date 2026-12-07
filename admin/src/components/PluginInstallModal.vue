@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, onMounted } from 'vue'
 import type { PluginInspection } from '../lib/api'
 import { t } from '../lib/i18n'
 
-const props = defineProps<{ inspection: PluginInspection; busy: boolean }>()
+const props = defineProps<{ inspection: PluginInspection; busy: boolean; error?: string }>()
 const emit = defineEmits<{ (e: 'confirm'): void; (e: 'close'): void }>()
 
 const blockedReason = computed(() => {
@@ -73,6 +73,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       </div>
       <IntegrationGrants :manifest="inspection.manifest" :new-grants="inspection.installed ? inspection.new_permissions : []" />
 
+      <p v-if="inspection.data_change" class="muted" style="margin: 0; font-size: 13px">
+        {{ t(inspection.data_change.to > inspection.data_change.from ? 'plugins.dataUpgrade' : 'plugins.dataDowngrade', inspection.data_change) }}
+      </p>
+
       <div v-if="inspection.required_exports.length > 0" class="ob-row" style="flex-wrap: wrap">
         <span class="label">{{ t('plugins.exports') }}</span>
         <span v-for="name in inspection.required_exports" :key="name" class="tag">
@@ -90,6 +94,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         <pre style="white-space: pre-wrap; font-size: 12px; max-height: 240px; overflow: auto">{{ inspection.manifest.agents_md }}</pre>
       </details>
 
+      <p v-if="error" role="alert" style="margin: 0; padding: 10px 12px; border: 1px solid var(--color-primary); border-left-width: 3px; font-size: 14px">
+        {{ error }}
+      </p>
       <p style="margin: 0; font-size: 14px">{{ blocked ? blockedReason : notice }}</p>
       <p class="muted" style="margin: 0; font-size: 13px">{{ t('plugins.trust') }}</p>
 

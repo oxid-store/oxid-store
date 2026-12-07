@@ -32,6 +32,7 @@ mod m20250120_000080_after_sales;
 mod m20250121_000090_catalog_imports;
 mod m20250122_000100_customer_messages;
 mod m20250123_000110_plugin_data;
+mod m20250124_000120_plugin_data_version;
 
 pub struct Migrator;
 
@@ -71,6 +72,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20250121_000090_catalog_imports::Migration),
             Box::new(m20250122_000100_customer_messages::Migration),
             Box::new(m20250123_000110_plugin_data::Migration),
+            Box::new(m20250124_000120_plugin_data_version::Migration),
         ]
     }
 }

@@ -220,6 +220,28 @@ extern "ExtismHost" {
 A working example that runs each case (read, write, list, delete and the limits) is
 [`oxid-store-plugin-storage-demo`](https://github.com/oxid-store/oxid-store-plugin-storage-demo).
 
+### Changing the format of your data (`data_version`)
+
+When a new version stores its data differently, raise `data_version` in the manifest (it is `1` when
+absent) and export `migrate`. It needs `capabilities.storage`.
+
+```json
+{ "version": "1.1.0", "data_version": 2, "capabilities": { "storage": { "max_kb": 256 } } }
+```
+
+- `migrate`
+  - **Input:** `{ "from": 1, "to": 2, "config": { ... } }`
+  - **Output:** `{ "ok": true }`, or `{ "ok": false, "error": "reason" }`. Use the same `store_*`
+    functions to read and write your data.
+- On an update that raises `data_version`, the core copies the plugin's data, puts the new files in
+  use and calls `migrate`. If it fails, the data and the files of the previous version come back
+  and the update is refused with your reason. Nothing is half done.
+- A fresh install does not call `migrate`: create data in the newest format from the start.
+- Going back to a version with an older `data_version` is only possible from the Versions tab, with
+  the copy taken before the update, and it replaces the current data after the owner confirms.
+- The core keeps the three most recent copies. Expand first and remove later: keep reading the old
+  format for one version so a rollback does not lose data.
+
 ## Reading Store Data (`integration` plugins)
 
 A plugin never gets SQL or a database connection. It asks for a **read capability** in the

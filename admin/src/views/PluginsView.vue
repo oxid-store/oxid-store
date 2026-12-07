@@ -10,6 +10,7 @@ const plugins = ref<PluginView[]>([])
 const loading = ref(true)
 const inspecting = ref(false)
 const installing = ref(false)
+const installError = ref('')
 const pending = ref<{ file: File; inspection: PluginInspection } | null>(null)
 const query = ref('')
 const categoryFilter = ref('')
@@ -86,6 +87,7 @@ async function inspectPackage(event: Event) {
 async function confirmInstall() {
   if (!pending.value) return
   installing.value = true
+  installError.value = ''
   clear()
   try {
     const installed = await apiRequest<PluginView>('/api/v1/admin/plugins/upload', {
@@ -98,10 +100,11 @@ async function confirmInstall() {
       slug: installed.slug,
     }))
     await loadPlugins()
-  } catch (err) {
-    showError(err)
-  } finally {
     pending.value = null
+  } catch (err) {
+    // Fica no modal: a barra de aviso do topo some de vista quando a página está rolada.
+    installError.value = err instanceof Error ? err.message : String(err)
+  } finally {
     installing.value = false
   }
 }
@@ -228,8 +231,9 @@ onMounted(loadPlugins)
       v-if="pending"
       :inspection="pending.inspection"
       :busy="installing"
+      :error="installError"
       @confirm="confirmInstall"
-      @close="pending = null"
+      @close="pending = null; installError = ''"
     />
 
     <div class="cross" aria-hidden="true">+ + + + + + + + + + + +</div>

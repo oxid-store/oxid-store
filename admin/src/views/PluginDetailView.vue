@@ -10,6 +10,7 @@ import IntegrationGrants from '../components/IntegrationGrants.vue'
 import PluginJobs from '../components/PluginJobs.vue'
 import PluginVersions from '../components/PluginVersions.vue'
 import PluginTestPanel from '../components/PluginTestPanel.vue'
+import { confirmDanger } from '../lib/confirm'
 
 type Tab = 'overview' | 'config' | 'test' | 'versions' | 'agents'
 const tabs: { id: Tab; label: string }[] = [
@@ -79,7 +80,7 @@ async function saveConfig() {
 }
 
 async function removePlugin() {
-  if (!plugin.value || !confirm(t('plugins.confirmRemove', { name: plugin.value.name }))) return
+  if (!plugin.value || !await confirmDanger(t('plugins.confirmRemove', { name: plugin.value.name }))) return
   clear()
   try {
     await apiRequest(`/api/v1/admin/plugins/${slug.value}`, { method: 'DELETE' })

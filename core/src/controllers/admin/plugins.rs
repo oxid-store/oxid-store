@@ -78,12 +78,23 @@ pub(crate) async fn list_versions(
     format::json(versions::list(&ctx, &slug).await?)
 }
 
+/// Query of the activate-version call.
+#[derive(Debug, Default, serde::Deserialize, schemars::JsonSchema)]
+pub(crate) struct ActivateQuery {
+    /// Accept replacing the plugin's current data with the earlier copy when going back to an older data format.
+    #[serde(default)]
+    pub restore_data: bool,
+}
+
 pub(crate) async fn activate_version(
     admin: AuthAdminOnly,
     State(ctx): State<AppContext>,
     Path((slug, version)): Path<(String, String)>,
+    Query(query): Query<ActivateQuery>,
 ) -> Result<Response> {
-    format::json(versions::activate(&ctx, &slug, &version, &admin.audit_actor()).await?)
+    format::json(
+        versions::activate(&ctx, &slug, &version, query.restore_data, &admin.audit_actor()).await?,
+    )
 }
 
 pub(crate) async fn toggle(

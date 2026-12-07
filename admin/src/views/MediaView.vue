@@ -6,6 +6,7 @@ import type { SortOrder } from '../lib/orderStatus'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
 import PagerBar from '../components/PagerBar.vue'
+import { confirmDanger } from '../lib/confirm'
 
 const PER_PAGE = 24
 
@@ -148,7 +149,7 @@ function onDrop(event: DragEvent) {
 }
 
 async function removeAsset(asset: MediaAsset) {
-  if (!confirm(t('media.confirmDelete'))) return
+  if (!await confirmDanger(t('media.confirmDelete'))) return
   clear()
   try {
     await apiRequest(`/api/v1/admin/media/${asset.id}`, { method: 'DELETE' })

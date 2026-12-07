@@ -98,7 +98,7 @@ async function changeStatus(event: Event) {
   if (!order.value) return
   const select = event.target as HTMLSelectElement
   const newStatus = select.value
-  if (!confirmStatusChange(order.value.status, newStatus)) {
+  if (!(await confirmStatusChange(order.value.status, newStatus))) {
     select.value = order.value.status
     return
   }

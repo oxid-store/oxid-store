@@ -4,6 +4,7 @@ import { apiRequest, currentUser, type PublicUser } from '../lib/api'
 import { t } from '../lib/i18n'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
+import { confirmDialog } from '../lib/confirm'
 
 const members = ref<PublicUser[]>([])
 const saving = ref(false)
@@ -43,7 +44,7 @@ async function add() {
 }
 
 async function change(member: PublicUser, body: Record<string, unknown>, question: string) {
-  if (!window.confirm(t(question, { name: member.name }))) return load()
+  if (!await confirmDialog(t(question, { name: member.name }))) return load()
   await send('PATCH', `/api/v1/admin/team/${member.id}`, body, t('team.saved'))
 }
 

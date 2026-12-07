@@ -8,6 +8,7 @@ import FeedbackBar from '../components/FeedbackBar.vue'
 import MoneyInput from '../components/MoneyInput.vue'
 import SortTh from '../components/SortTh.vue'
 import PagerBar from '../components/PagerBar.vue'
+import { confirmDanger } from '../lib/confirm'
 
 type DiscountType = 'percentage' | 'fixed_amount' | 'free_shipping'
 
@@ -199,7 +200,7 @@ async function toggleDiscount(d: DiscountModel) {
 }
 
 async function removeDiscount(d: DiscountModel) {
-  if (!confirm(t('discounts.confirmDelete', { code: d.code }))) return
+  if (!await confirmDanger(t('discounts.confirmDelete', { code: d.code }))) return
   clear()
   try {
     await apiRequest(`/api/v1/admin/discounts/${d.id}`, { method: 'DELETE' })

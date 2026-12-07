@@ -4,6 +4,7 @@ import { apiRequest, formatCents, type AfterSales, type Refund, type ReturnReque
 import { formatDateTime, t } from '../lib/i18n'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from './FeedbackBar.vue'
+import { confirmDanger } from '../lib/confirm'
 
 const props = defineProps<{ orderId: string; orderStatus: string }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -77,7 +78,7 @@ function moveReturn(r: ReturnRequest, status?: string) {
 async function addRefund() {
   const cents = Math.round(Number(refund.amount.replace(',', '.')) * 100)
   if (!Number.isFinite(cents) || cents <= 0) return showError(t('as.badAmount'))
-  if (!window.confirm(t(refund.method === 'gateway' ? 'as.confirmGateway' : 'as.confirmManual', { amount: formatCents(cents) }))) return
+  if (!await confirmDanger(t(refund.method === 'gateway' ? 'as.confirmGateway' : 'as.confirmManual', { amount: formatCents(cents) }))) return
   if (await send('POST', `/api/v1/admin/orders/${props.orderId}/refunds`, { amount_cents: cents, method: refund.method, note: refund.note })) {
     Object.assign(refund, { amount: '', note: '' })
   }

@@ -4,6 +4,7 @@ import { apiRequest, isOwner, type CatalogImport } from '../lib/api'
 import { formatDateTime, t } from '../lib/i18n'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
+import { confirmDanger } from '../lib/confirm'
 
 const imports = ref<CatalogImport[]>([])
 const open = ref<CatalogImport | null>(null)
@@ -34,7 +35,7 @@ async function show(id: string) {
 
 async function run(action: 'apply' | 'revert') {
   const current = open.value
-  if (!current || !window.confirm(t(action === 'apply' ? 'imp.confirmApply' : 'imp.confirmRevert'))) return
+  if (!current || !await confirmDanger(t(action === 'apply' ? 'imp.confirmApply' : 'imp.confirmRevert'))) return
   clear()
   busy.value = true
   try {

@@ -4,6 +4,7 @@ import { apiRequest, type StorefrontThemeStatus, type ThemeVersion } from '../li
 import { formatDateTime, t } from '../lib/i18n'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
+import { confirmDanger, confirmDialog } from '../lib/confirm'
 
 const status = ref<StorefrontThemeStatus | null>(null)
 const versions = ref<ThemeVersion[]>([])
@@ -41,7 +42,7 @@ function deployedMessage(result: StorefrontThemeStatus) {
 }
 
 async function restore(item: ThemeVersion) {
-  if (!confirm(t('sf.confirmRestore', { name: item.name, version: item.version }))) return
+  if (!await confirmDialog(t('sf.confirmRestore', { name: item.name, version: item.version }))) return
   const key = `${item.slug}@${item.version}`
   restoring.value = key
   clear()
@@ -94,7 +95,7 @@ async function uploadTheme() {
 }
 
 async function resetToDefault() {
-  if (!confirm(t('sf.confirmReset'))) return
+  if (!await confirmDanger(t('sf.confirmReset'))) return
   resetting.value = true
   clear()
   try {

@@ -13,7 +13,7 @@ import {
   type OrderDetail,
   type Paginated,
 } from '../lib/api'
-import { notify } from '../lib/ui'
+import { notify, notifyError } from '../lib/ui'
 import AddressBook from '../components/account/AddressBook.vue'
 import ProfileForm from '../components/account/ProfileForm.vue'
 import SecurityForm from '../components/account/SecurityForm.vue'
@@ -30,7 +30,6 @@ const tab = computed(() => TABS.find((t) => t.id === route.query.tab)?.id ?? 'or
 
 const mode = ref<'login' | 'register'>('login')
 const orders = ref<OrderDetail[]>([])
-const error = ref('')
 const loading = ref(false)
 const loadingOrders = ref(false)
 
@@ -57,7 +56,6 @@ async function loadOrders() {
 }
 
 async function submit() {
-  error.value = ''
   loading.value = true
   try {
     const endpoint =
@@ -75,7 +73,11 @@ async function submit() {
     form.password = ''
     notify(mode.value === 'login' ? 'Bem-vindo de volta!' : 'Conta criada com sucesso!', 'success')
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Erro na autenticação'
+    notifyError(
+      err,
+      mode.value === 'login' ? 'Não foi possível entrar' : 'Não foi possível criar a conta',
+      'Confira os dados e tente de novo.',
+    )
   } finally {
     loading.value = false
   }
@@ -242,10 +244,6 @@ watch(() => customer.value?.id, loadOrders, { immediate: true })
             class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900"
           />
         </div>
-
-        <p v-if="error" class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">
-          {{ error }}
-        </p>
 
         <button
           type="submit"

@@ -1,33 +1,17 @@
 <script setup lang="ts">
-import { toasts } from '../lib/ui'
+import { dismissToast, toasts } from '../lib/ui'
+import ToastCard from './ToastCard.vue'
 </script>
 
 <template>
+  <!-- No celular os avisos descem do topo, abaixo do recorte da tela; no desktop ficam no canto. -->
   <div
-    class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none max-w-sm w-[calc(100vw-2.5rem)]"
-    aria-live="polite"
+    class="fixed z-[60] inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] sm:inset-x-auto sm:top-auto sm:bottom-5 sm:right-5 sm:w-96 flex flex-col gap-2.5 pointer-events-none"
+    role="region"
+    aria-label="Avisos"
   >
     <TransitionGroup name="toast">
-      <div
-        v-for="t in toasts"
-        :key="t.id"
-        class="pointer-events-auto rounded-xl px-4 py-3 text-sm font-medium shadow-lg border flex items-center gap-2.5 backdrop-blur-md"
-        :class="{
-          'bg-stone-900/95 text-white border-stone-800': t.tone === 'default',
-          'bg-stone-900/95 text-white border-emerald-700/60': t.tone === 'success',
-          'bg-red-700 text-white border-red-800': t.tone === 'error',
-        }"
-      >
-        <span
-          class="w-2 h-2 rounded-full shrink-0"
-          :class="{
-            'bg-stone-400': t.tone === 'default',
-            'bg-emerald-400': t.tone === 'success',
-            'bg-white': t.tone === 'error',
-          }"
-        />
-        <span class="leading-snug">{{ t.message }}</span>
-      </div>
+      <ToastCard v-for="t in toasts" :key="t.id" :toast="t" @close="dismissToast(t.id)" />
     </TransitionGroup>
   </div>
 </template>

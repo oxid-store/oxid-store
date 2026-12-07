@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
-import { cart, collections, customer, storeSettings } from '../lib/api'
+import { cart, customer, storeSettings } from '../lib/api'
 import { favorites } from '../lib/saved'
 import { loadThemePages, themePages } from '../lib/theme'
 import { mobileMenuOpen, openCartDrawer, openSearch } from '../lib/ui'
 import MegaMenu from './MegaMenu.vue'
+import MobileMenu from './MobileMenu.vue'
 
 const route = useRoute()
 const menuPages = computed(() => themePages.value.filter((page) => page.menu))
@@ -40,15 +41,14 @@ const currency = computed(() => storeSettings.value?.default_currency || 'BRL')
         <div class="flex items-center gap-3">
           <button
             type="button"
-            class="md:hidden w-9 h-9 rounded-lg border border-stone-200 flex items-center justify-center text-stone-700 hover:bg-stone-100 cursor-pointer"
+            class="md:hidden -ml-1.5 w-10 h-10 rounded-full flex items-center justify-center text-stone-800 hover:bg-stone-100 active:bg-stone-200 cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
             aria-label="Abrir menu"
-            @click="mobileMenuOpen = !mobileMenuOpen"
+            aria-controls="mobile-menu"
+            :aria-expanded="mobileMenuOpen"
+            @click="mobileMenuOpen = true"
           >
-            <svg v-if="!mobileMenuOpen" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M4 7h16M4 12h16M4 17h16" />
-            </svg>
-            <svg v-else class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M18 6 6 18M6 6l12 12" />
+            <svg class="w-[22px] h-[22px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M4 7h16M4 12h10M4 17h16" />
             </svg>
           </button>
 
@@ -110,11 +110,11 @@ const currency = computed(() => storeSettings.value?.default_currency || 'BRL')
         <div class="flex items-center gap-2 sm:gap-2.5">
           <button
             type="button"
-            class="inline-flex items-center gap-2 rounded-full border border-stone-200 hover:border-stone-400 bg-stone-50 hover:bg-white px-3 py-1.5 text-xs text-stone-600 hover:text-stone-900 transition-colors cursor-pointer"
+            class="inline-flex items-center justify-center gap-2 rounded-full border border-stone-200 hover:border-stone-400 bg-stone-50 hover:bg-white w-10 h-10 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 text-xs text-stone-600 hover:text-stone-900 transition-colors cursor-pointer"
             aria-label="Buscar produtos"
             @click="openSearch"
           >
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg class="w-[18px] h-[18px] sm:w-3.5 sm:h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="11" cy="11" r="8" />
               <path d="m21 21-4.3-4.3" />
             </svg>
@@ -148,84 +148,26 @@ const currency = computed(() => storeSettings.value?.default_currency || 'BRL')
 
           <button
             type="button"
-            class="inline-flex items-center gap-2 rounded-full bg-stone-900 hover:bg-stone-800 text-white px-3.5 sm:px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+            class="relative inline-flex items-center justify-center gap-2 rounded-full bg-stone-900 hover:bg-stone-800 text-white w-10 h-10 sm:w-auto sm:h-auto sm:px-4 sm:py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+            aria-label="Abrir carrinho"
             @click="openCartDrawer"
           >
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg class="w-[18px] h-[18px] sm:w-3.5 sm:h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
               <path d="M3 6h18" />
               <path d="M16 10a4 4 0 0 1-8 0" />
             </svg>
             <span class="hidden sm:inline">Carrinho</span>
             <span
-              class="font-mono px-1.5 py-0.5 rounded-full text-[11px] leading-none"
-              :class="(cart?.items_count ?? 0) > 0 ? 'bg-red-600 text-white' : 'bg-white/20 text-white'"
+              class="font-mono rounded-full text-[11px] leading-none absolute -top-1 -right-1 min-w-5 h-5 px-1 flex items-center justify-center ring-2 ring-white sm:static sm:ring-0 sm:min-w-0 sm:h-auto sm:px-1.5 sm:py-0.5"
+              :class="(cart?.items_count ?? 0) > 0 ? 'bg-red-600 text-white' : 'max-sm:hidden bg-white/20 text-white'"
             >
               {{ cart?.items_count ?? 0 }}
             </span>
           </button>
         </div>
       </div>
-
-      <!-- Mobile menu dropdown -->
-      <div
-        v-if="mobileMenuOpen"
-        class="md:hidden border-t border-stone-200 bg-white px-4 py-4 space-y-1 max-h-[calc(100dvh-6rem)] overflow-y-auto"
-      >
-        <router-link
-          to="/"
-          class="block px-3 py-2 rounded-lg text-sm font-medium text-stone-800 hover:bg-stone-100"
-          @click="mobileMenuOpen = false"
-        >
-          Início
-        </router-link>
-        <router-link
-          to="/catalog"
-          class="block px-3 py-2 rounded-lg text-sm font-medium text-stone-800 hover:bg-stone-100"
-          @click="mobileMenuOpen = false"
-        >
-          Todo o Catálogo
-        </router-link>
-        <router-link
-          v-for="col in collections"
-          :key="col.id"
-          :to="`/c/${col.slug}`"
-          class="block px-3 py-2 rounded-lg text-sm text-stone-600 hover:bg-stone-100"
-          @click="mobileMenuOpen = false"
-        >
-          {{ col.name }}
-        </router-link>
-        <div class="pt-2 mt-2 border-t border-stone-100">
-          <router-link
-            v-for="page in themePages"
-            :key="page.path"
-            :to="page.path"
-            class="block px-3 py-2 rounded-lg text-sm text-stone-600 hover:bg-stone-100"
-            @click="mobileMenuOpen = false"
-          >
-            {{ page.title }}
-          </router-link>
-          <router-link to="/favoritos" class="block px-3 py-2 rounded-lg text-sm text-stone-600 hover:bg-stone-100" @click="mobileMenuOpen = false">
-            Favoritos ({{ favorites.length }})
-          </router-link>
-        </div>
-        <div class="pt-2 mt-2 border-t border-stone-100 flex items-center gap-2">
-          <router-link
-            to="/account"
-            class="flex-1 text-center rounded-lg border border-stone-200 py-2 text-xs font-semibold text-stone-800"
-            @click="mobileMenuOpen = false"
-          >
-            {{ customer ? `Conta (${customer.name.split(' ')[0]})` : 'Entrar / Criar conta' }}
-          </router-link>
-          <router-link
-            to="/cart"
-            class="flex-1 text-center rounded-lg bg-stone-900 py-2 text-xs font-semibold text-white"
-            @click="mobileMenuOpen = false"
-          >
-            Ver Carrinho
-          </router-link>
-        </div>
-      </div>
     </header>
   </div>
+  <MobileMenu />
 </template>

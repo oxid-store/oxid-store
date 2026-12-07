@@ -40,15 +40,62 @@
   transform: translateX(100%);
 }
 
-.toast-enter-active,
+.drawer-left-enter-active,
+.drawer-left-leave-active {
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.drawer-left-enter-from,
+.drawer-left-leave-to {
+  transform: translateX(-100%);
+}
+
+.toast-enter-active {
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
 .toast-leave-active {
-  transition: all 0.22s ease;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+  position: absolute;
+  width: 100%;
 }
-.toast-enter-from {
-  opacity: 0;
-  transform: translateY(8px);
+.toast-move {
+  transition: transform 0.25s ease;
 }
+.toast-enter-from,
 .toast-leave-to {
   opacity: 0;
-  transform: translateY(4px);
+  transform: translateY(-14px);
+}
+@media (min-width: 640px) {
+  .toast-enter-from,
+  .toast-leave-to {
+    transform: translateX(24px);
+  }
+}
+
+.toast-timer {
+  animation-name: toast-timer;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@keyframes toast-timer {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+/* Quem pede menos movimento recebe as gavetas sem deslize. */
+@media (prefers-reduced-motion: reduce) {
+  .drawer-enter-active,
+  .drawer-leave-active,
+  .drawer-left-enter-active,
+  .drawer-left-leave-active,
+  .toast-enter-active,
+  .toast-leave-active {
+    transition-duration: 0.01ms;
+  }
+  .toast-timer {
+    animation: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
 }

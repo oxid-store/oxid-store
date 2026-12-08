@@ -47,6 +47,9 @@ pub struct EmailSettingsView {
     pub order_emails: bool,
     /// Slug of the `email` plugin that replaces SMTP, when one is active.
     pub plugin: Option<String>,
+    /// The sender set in the plugin's own settings. It wins over `from_email` and `from_name`.
+    pub plugin_from_email: Option<String>,
+    pub plugin_from_name: Option<String>,
     pub ready: bool,
 }
 
@@ -97,11 +100,23 @@ pub fn secrets_in_log(ctx: &AppContext) -> bool {
 
 pub async fn get_settings(ctx: &AppContext) -> Result<EmailSettingsView> {
     let saved = load_settings(&ctx.db).await?;
-    let plugin = manager::active_email_plugin(ctx)
-        .await?
-        .map(|model| model.slug);
+    let active = manager::active_email_plugin(ctx).await?;
+    let plugin_sender = active
+        .as_ref()
+        .and_then(|model| crate::plugins::crypto::decrypt_config(&model.config_encrypted).ok())
+        .map(|config| {
+            let text = |key: &str| {
+                config
+                    .get(key)
+                    .and_then(|v| v.as_str())
+                    .map(|v| v.trim().to_string())
+                    .filter(|v| !v.is_empty())
+            };
+            (text("from_email"), text("from_name"))
+        });
+    let plugin = active.map(|model| model.slug);
     let ready = plugin.is_some() || smtp_ready(saved.as_ref());
-    Ok(match saved {
+    let mut view = match saved {
         Some(s) => EmailSettingsView {
             enabled: s.enabled,
             smtp_host: s.smtp_host,
@@ -113,6 +128,8 @@ pub async fn get_settings(ctx: &AppContext) -> Result<EmailSettingsView> {
             from_name: s.from_name,
             order_emails: s.order_emails,
             plugin,
+            plugin_from_email: None,
+            plugin_from_name: None,
             ready,
         },
         None => EmailSettingsView {
@@ -126,9 +143,16 @@ pub async fn get_settings(ctx: &AppContext) -> Result<EmailSettingsView> {
             from_name: None,
             order_emails: true,
             plugin,
+            plugin_from_email: None,
+            plugin_from_name: None,
             ready,
         },
-    })
+    };
+    if let Some((from_email, from_name)) = plugin_sender {
+        view.plugin_from_email = from_email;
+        view.plugin_from_name = from_name;
+    }
+    Ok(view)
 }
 
 pub async fn update_settings(

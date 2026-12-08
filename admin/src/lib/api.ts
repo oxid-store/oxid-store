@@ -57,6 +57,8 @@ export interface EmailSettings {
   from_name: string | null
   order_emails: boolean
   plugin: string | null
+  plugin_from_email: string | null
+  plugin_from_name: string | null
   ready: boolean
 }
 

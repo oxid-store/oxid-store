@@ -295,7 +295,10 @@ input[type="checkbox"]:disabled { opacity: 0.45; cursor: not-allowed; }
 label:has(> input[type="checkbox"]) { flex-wrap: nowrap; align-items: center; }
 
 /* modal backdrop: dims and blurs the page so the dialog stands out */
+/* One full-width column: a dialog with little content (an empty list) keeps its width
+   instead of shrinking to fit it. */
 .overlay {
+  grid-template-columns: minmax(0, 1fr);
   background: rgba(2, 8, 5, .72);
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);

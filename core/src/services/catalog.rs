@@ -1970,6 +1970,7 @@ mod tests {
                 available_stock: 10,
                 weight_grams: 100,
                 image_url: None,
+                is_digital: false,
             }],
             items_count: 1,
             subtotal_cents: 9990,

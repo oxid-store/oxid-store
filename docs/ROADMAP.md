@@ -309,3 +309,13 @@ Done when the owner's store takes a real order through Asaas.
 - [ ] CSV export.
 - [ ] Taxes.
 - [ ] Official server-rendered storefront template.
+
+## Last · Richer order e-mails
+
+The order e-mails are short: the owner found the purchase e-mail dry. To be done when the owner sets
+up the real store, adjusting these points as they come up.
+
+- [ ] List the products of the order (name, variation, quantity, price) and the totals, shipping
+  address and payment method, as variables the text and the theme can use (for example `{items}`).
+- [ ] Product image next to each line in the HTML version.
+- [ ] A link to the order page, and the sample storefront's e-mails updated to use all of it.

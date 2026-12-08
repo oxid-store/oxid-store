@@ -91,3 +91,38 @@ pub(crate) async fn dashboard(_admin: AuthAdmin, State(ctx): State<AppContext>) 
     let stats = checkout::get_dashboard_stats(&ctx).await?;
     format::json(stats)
 }
+
+pub(crate) async fn list_downloads(
+    _admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    Path(id): Path<Uuid>,
+) -> Result<Response> {
+    format::json(crate::services::downloads::list_for_order(&ctx, id).await?)
+}
+
+pub(crate) async fn reset_download(
+    admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    Path((id, grant_id)): Path<(Uuid, Uuid)>,
+) -> Result<Response> {
+    crate::services::downloads::reset(&ctx, id, grant_id, &admin.audit_actor()).await?;
+    format::empty()
+}
+
+pub(crate) async fn revoke_download(
+    admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    Path((id, grant_id)): Path<(Uuid, Uuid)>,
+) -> Result<Response> {
+    crate::services::downloads::set_revoked(&ctx, id, grant_id, true, &admin.audit_actor()).await?;
+    format::empty()
+}
+
+pub(crate) async fn restore_download(
+    admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    Path((id, grant_id)): Path<(Uuid, Uuid)>,
+) -> Result<Response> {
+    crate::services::downloads::set_revoked(&ctx, id, grant_id, false, &admin.audit_actor()).await?;
+    format::empty()
+}

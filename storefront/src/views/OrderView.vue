@@ -14,6 +14,7 @@ import {
 import { notify } from '../lib/ui'
 import OrderAfterSales from '../components/order/OrderAfterSales.vue'
 import OrderChat from '../components/order/OrderChat.vue'
+import OrderDownloads from '../components/order/OrderDownloads.vue'
 import OrderPayment from '../components/order/OrderPayment.vue'
 
 const STEPS = ['pending_payment', 'paid', 'processing', 'shipped', 'delivered']
@@ -113,6 +114,8 @@ onBeforeUnmount(() => clearInterval(timer))
       </ol>
 
       <OrderPayment v-if="order.status === 'pending_payment'" :order="order" @changed="load" />
+
+      <OrderDownloads :order-id="order.id" :status="order.status" />
 
       <section v-if="order.status === 'canceled'" class="bg-white rounded-3xl border border-stone-200 p-6 flex flex-wrap items-center justify-between gap-3">
         <p class="text-sm text-stone-600">Pedido cancelado. Você pode recolocar os itens no carrinho.</p>

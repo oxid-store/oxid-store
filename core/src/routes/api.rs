@@ -183,6 +183,11 @@ fn storefront_checkout() -> Routes {
         .add("/orders/{id}/cancel", post(handlers::cancel_my_order))
         .add("/orders/{id}/messages", get(handlers::list_my_messages))
         .add("/orders/{id}/messages", post(handlers::post_my_message))
+        .add("/orders/{id}/downloads", get(handlers::list_my_downloads))
+        .add(
+            "/downloads/{grant_id}",
+            get(handlers::download_file).layer(from_fn(rate_limit::download)),
+        )
 }
 
 fn plugin_webhooks() -> Routes {
@@ -356,6 +361,10 @@ fn admin_orders() -> Routes {
         .add("/orders/{id}", get(handlers::get_one))
         .add("/orders/{id}", patch(handlers::update))
         .add("/orders/{id}/status", patch(handlers::update_status))
+        .add("/orders/{id}/downloads", get(handlers::list_downloads))
+        .add("/orders/{id}/downloads/{grant_id}/reset", post(handlers::reset_download))
+        .add("/orders/{id}/downloads/{grant_id}/revoke", post(handlers::revoke_download))
+        .add("/orders/{id}/downloads/{grant_id}/restore", post(handlers::restore_download))
         .add("/orders/{id}/messages", get(handlers::list_messages))
         .add("/orders/{id}/messages", post(handlers::post_message))
         .add(

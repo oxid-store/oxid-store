@@ -108,7 +108,7 @@ watch(
       try {
         const quotes = await quoteShipping(
           zip,
-          cart.value.items.map((i) => ({
+          cart.value.items.filter((i) => !i.is_digital).map((i) => ({
             sku: i.sku,
             quantity: i.quantity,
             weight_grams: i.weight_grams,

@@ -33,8 +33,10 @@ pub const SHIPMENT_UPDATED: &str = "shipment.updated";
 pub const RETURN_REQUESTED: &str = "return.requested";
 pub const RETURN_UPDATED: &str = "return.updated";
 pub const REFUND_UPDATED: &str = "refund.updated";
+pub const DOWNLOAD_GRANTED: &str = "download.granted";
+pub const DOWNLOAD_REVOKED: &str = "download.revoked";
 
-pub const ALL_EVENT_TYPES: [&str; 14] = [
+pub const ALL_EVENT_TYPES: [&str; 16] = [
     ORDER_CREATED,
     ORDER_PAID,
     ORDER_STATUS_CHANGED,
@@ -49,6 +51,8 @@ pub const ALL_EVENT_TYPES: [&str; 14] = [
     RETURN_REQUESTED,
     RETURN_UPDATED,
     REFUND_UPDATED,
+    DOWNLOAD_GRANTED,
+    DOWNLOAD_REVOKED,
 ];
 
 /// Entrada estruturada para publicar um evento de domínio no outbox.

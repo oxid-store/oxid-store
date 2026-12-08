@@ -37,6 +37,7 @@ mod m20250125_000130_digital_products;
 mod m20250126_000140_download_grants;
 mod m20250127_000150_subscriptions;
 mod m20250128_000160_email_templates;
+mod m20250129_000170_email_switches;
 
 pub struct Migrator;
 
@@ -81,6 +82,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20250126_000140_download_grants::Migration),
             Box::new(m20250127_000150_subscriptions::Migration),
             Box::new(m20250128_000160_email_templates::Migration),
+            Box::new(m20250129_000170_email_switches::Migration),
         ]
     }
 }

@@ -43,6 +43,8 @@ pub struct Email {
     pub subject: String,
     pub body: String,
     pub template: Option<Tpl>,
+    /// A ready HTML version (the theme's); otherwise the core's own layout is used.
+    pub html: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -274,9 +276,17 @@ async fn send_smtp(settings: &email_settings::Model, email: &Email, html: &str) 
 
 /// Sends now. Use [`enqueue`] for anything that can be retried later.
 pub async fn send(ctx: &AppContext, email: &Email) -> Result<()> {
-    let email = &crate::services::email_templates::apply(&ctx.db, email.clone()).await?;
+    let Some(email) = crate::services::email_templates::apply(&ctx.db, email.clone()).await? else {
+        return Ok(());
+    };
+    let email = &email;
     let branding = crate::services::email_render::branding(ctx).await?;
-    let html = crate::services::email_render::html(&branding, &email.subject, &email.body);
+    let html = match (&email.html, &email.template) {
+        (Some(html), _) => html.clone(),
+        (None, Some(tpl)) => crate::services::email_theme::render(&branding, tpl, &email.subject)
+            .unwrap_or_else(|| crate::services::email_render::html(&branding, &email.subject, &email.body)),
+        (None, None) => crate::services::email_render::html(&branding, &email.subject, &email.body),
+    };
     let settings = load_settings(&ctx.db).await?;
     if let Some(plugin) = manager::active_email_plugin(ctx).await? {
         address(&email.to)?;
@@ -303,7 +313,9 @@ pub async fn send(ctx: &AppContext, email: &Email) -> Result<()> {
 }
 
 pub async fn enqueue<C: ConnectionTrait>(conn: &C, email: Email) -> Result<()> {
-    let email = crate::services::email_templates::apply(conn, email).await?;
+    let Some(email) = crate::services::email_templates::apply(conn, email).await? else {
+        return Ok(());
+    };
     let now = Utc::now().fixed_offset();
     email_outbox::ActiveModel {
         id: Set(Uuid::new_v4()),
@@ -353,6 +365,7 @@ pub async fn process_outbox(ctx: &AppContext, batch: i64) -> Result<u64> {
             subject: row.subject.clone(),
             body: row.body.clone(),
             template: None,
+            html: None,
         };
         let outcome = send(ctx, &email).await;
         let attempts = row.attempts;

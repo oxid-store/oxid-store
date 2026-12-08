@@ -22,6 +22,7 @@ const changed = computed(
   () => !!current.value && (subject.value !== current.value.subject || body.value !== current.value.body),
 )
 const label = (key: string) => t(`emails.name.${key}`)
+const fromTheme = computed(() => current.value?.source === 'theme')
 
 function open(key: string) {
   const found = templates.value.find((x) => x.key === key)
@@ -80,6 +81,18 @@ const reset = async () => {
     showSuccess(t('emails.resetDone'))
   })
 }
+
+const setEnabled = (enabled: boolean) =>
+  run(async () => {
+    await apiRequest(`/api/v1/admin/email-templates/${selected.value}/enabled`, {
+      method: 'PUT',
+      body: JSON.stringify({ enabled }),
+    })
+    const key = selected.value
+    await load()
+    open(key)
+    showSuccess(t(enabled ? 'emails.switchedOn' : 'emails.switchedOff'))
+  })
 
 const showPreview = () =>
   run(async () => {
@@ -140,7 +153,7 @@ onMounted(load)
           @click="open(item.key)"
         >
           <span>{{ label(item.key) }}</span>
-          <span v-if="item.customized" class="muted" style="font-size: 12px">{{ t('emails.edited') }}</span>
+          <span class="muted" style="font-size: 12px">{{ !item.enabled ? t('emails.off') : item.source === 'theme' ? t('emails.source.theme') : item.source === 'admin' ? t('emails.edited') : '' }}</span>
         </button>
       </nav>
 
@@ -148,6 +161,16 @@ onMounted(load)
         <div class="card__head" style="margin-bottom: 0">
           <span>{{ label(current.key) }}</span>
         </div>
+
+        <label v-if="current.can_switch" class="ob-row" style="gap: 8px">
+          <input type="checkbox" :checked="current.enabled" :disabled="busy" @change="setEnabled(($event.target as HTMLInputElement).checked)" />
+          {{ t('emails.enabled') }}
+        </label>
+        <p v-else class="muted" style="margin: 0; font-size: 13px">{{ t('emails.alwaysOn') }}</p>
+        <p v-if="!current.enabled" role="status" style="margin: 0; font-size: 13px">{{ t('emails.offNote') }}</p>
+        <p v-if="fromTheme" role="status" style="margin: 0; font-size: 13px">
+          {{ t('emails.fromTheme', { file: current.theme_file ?? '' }) }}
+        </p>
 
         <div class="field-wrap">
           <label class="label" for="em-subject">{{ t('emails.subject') }}</label>

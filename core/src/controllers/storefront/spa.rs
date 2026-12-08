@@ -24,6 +24,10 @@ fn sanitize_relative(path: &str) -> Option<PathBuf> {
         match comp {
             // O histórico de temas mora dentro da pasta servida e nunca é público.
             Component::Normal(part) if part == crate::services::themes::HISTORY_DIR => return None,
+            // The e-mail templates of the theme are read by the core, not served.
+            Component::Normal(part) if clean.as_os_str().is_empty() && part == crate::services::email_theme::DIR => {
+                return None
+            }
             Component::Normal(part) => clean.push(part),
             Component::CurDir => {}
             Component::ParentDir | Component::RootDir | Component::Prefix(_) => return None,
@@ -88,6 +92,8 @@ fn theme_pages() -> Vec<themes::ThemePage> {
 
 /// A static file of the active theme. `None` means the path is a page.
 fn serve_file(target: &str) -> Option<Response> {
+    // Neither the theme history nor the e-mail templates are public, built-in or on disk.
+    sanitize_relative(target)?;
     // 1. Custom Storefront override on disk (storage/themes/index.html)
     let custom_root = storefront_dir();
     if custom_root.join("index.html").is_file() {
@@ -208,4 +214,18 @@ pub(crate) async fn product_feed(State(ctx): State<AppContext>) -> Result<Respon
         "application/rss+xml; charset=utf-8",
         seo::product_feed(&ctx).await?,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sanitize_relative;
+
+    #[test]
+    fn the_history_and_the_e_mail_templates_are_never_served() {
+        assert!(sanitize_relative("emails/order.paid.html").is_none());
+        assert!(sanitize_relative("emails").is_none());
+        assert!(sanitize_relative(".oxid-versions/x").is_none());
+        assert!(sanitize_relative("assets/emails/x.png").is_some());
+        assert!(sanitize_relative("../etc/passwd").is_none());
+    }
 }

@@ -28,7 +28,7 @@ pub async fn branding(ctx: &AppContext) -> loco_rs::Result<Branding> {
     })
 }
 
-fn escape(text: &str) -> String {
+pub fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {
@@ -69,6 +69,14 @@ fn line(text: &str, color: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// Text as HTML for a value placed inside a template: escaped, links made, line breaks kept.
+pub fn html_fragment(text: &str) -> String {
+    text.split('\n')
+        .map(|l| line(l, "inherit"))
+        .collect::<Vec<_>>()
+        .join("<br>")
 }
 
 pub fn html(branding: &Branding, subject: &str, body: &str) -> String {

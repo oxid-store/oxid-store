@@ -54,3 +54,18 @@ pub(crate) async fn send_test(
     email_templates::send_test(&ctx, &key, &input).await?;
     format::json(serde_json::json!({ "sent": true }))
 }
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub(crate) struct EnabledInput {
+    pub enabled: bool,
+}
+
+pub(crate) async fn set_enabled(
+    admin: AuthAdminOnly,
+    State(ctx): State<AppContext>,
+    Path(key): Path<String>,
+    Json(input): Json<EnabledInput>,
+) -> Result<Response> {
+    email_templates::set_enabled(&ctx, &key, input.enabled, &admin.audit_actor()).await?;
+    format::json(serde_json::json!({ "enabled": input.enabled }))
+}

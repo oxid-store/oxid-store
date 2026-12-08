@@ -660,6 +660,10 @@ pub struct PublicPaymentMethod {
     pub slug: String,
     pub name: String,
     pub is_native: bool,
+    /// The ways to pay this plugin offers (`pix`, `boleto`, `credit_card`); empty when it has one.
+    pub methods: Vec<String>,
+    /// The checkout must ask for the payer's name and CPF or CNPJ.
+    pub requires_document: bool,
 }
 
 pub(crate) fn mock_payments_enabled() -> bool {
@@ -682,6 +686,8 @@ pub async fn list_active_payment_methods(ctx: &AppContext) -> Result<Vec<PublicP
             slug: "pix-mock".to_string(),
             name: "Pix (Mock)".to_string(),
             is_native: true,
+            methods: Vec::new(),
+            requires_document: false,
         });
     }
 
@@ -693,14 +699,33 @@ pub async fn list_active_payment_methods(ctx: &AppContext) -> Result<Vec<PublicP
         .await?;
 
     for p in active_plugins {
+        let manifest: Option<PluginManifest> = serde_json::from_value(p.manifest.clone()).ok();
         methods.push(PublicPaymentMethod {
             slug: p.slug,
             name: p.name,
             is_native: false,
+            methods: manifest.as_ref().map(|m| m.payment_methods.clone()).unwrap_or_default(),
+            requires_document: manifest.is_some_and(|m| m.requires_document),
         });
     }
 
     Ok(methods)
+}
+
+/// What the checkout must ask for before this payment plugin can charge: the ways to pay it offers
+/// and whether it needs the payer's CPF or CNPJ. The native mock needs nothing.
+pub async fn payment_requirements(ctx: &AppContext, slug: &str) -> Result<(Vec<String>, bool)> {
+    let Some(model) = plugins_model::Entity::find()
+        .filter(plugins_model::Column::Slug.eq(slug))
+        .filter(plugins_model::Column::PluginType.eq("payment"))
+        .one(&ctx.db)
+        .await?
+    else {
+        return Ok((Vec::new(), false));
+    };
+    let manifest: PluginManifest = serde_json::from_value(model.manifest)
+        .map_err(|e| Error::string(&format!("invalid plugin manifest: {e}")))?;
+    Ok((manifest.payment_methods, manifest.requires_document))
 }
 
 /// Resolve um `PaymentProvider` pelo slug (nativo `pix-mock` ou plugin Extism/Wasm ativo)

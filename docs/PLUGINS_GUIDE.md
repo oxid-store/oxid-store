@@ -63,6 +63,19 @@ Exported Wasm functions:
 - `create_payment(input_json) -> output_json` — creates a charge and returns `external_id`, `status`, and the `payload` rendered on the checkout screen.
 - `handle_webhook(input_json) -> output_json` — validates and translates incoming webhooks at `POST /api/v1/webhooks/plugins/{slug}` into order status events (`paid`, `canceled`, etc.).
 
+`create_payment` receives `{ "order": { "order_id", "order_number", "total_cents", "currency",
+"customer_email", "customer_name", "customer_document", "payment_method", "today" }, "config" }`.
+`today` is `YYYY-MM-DD` (a plugin has no clock), for due dates.
+
+Two optional fields in the manifest tell the checkout what to ask the customer:
+
+- `"payment_methods": ["pix", "boleto", "credit_card"]`: the ways to pay the plugin offers. The
+  checkout shows them, and the choice arrives as `order.payment_method`. Without the field the plugin
+  has a single way to pay and `payment_method` is `null`.
+- `"requires_document": true`: the gateway needs the payer's name and CPF or CNPJ. The core checks the
+  digits and sends `customer_name` and `customer_document` (digits only); without the field both are
+  `null`. They are personal data: do not log them. They are erased with the customer's account.
+
 Optional export:
 
 - `refund_payment(input_json) -> output_json` — returns money for an order paid through the plugin.

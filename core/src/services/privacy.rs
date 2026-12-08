@@ -222,6 +222,9 @@ pub async fn export(ctx: &AppContext, user: &users::Model) -> Result<Value> {
             "status": order.status,
             "created_at": order.created_at,
             "email": order.customer_email,
+            "payer_name": order.customer_name,
+            "payer_document": order.customer_document,
+            "payment_method": order.payment_method,
             "subtotal_cents": order.subtotal_cents,
             "shipping_cents": order.shipping_cents,
             "discount_cents": order.discount_cents,
@@ -335,6 +338,8 @@ pub async fn anonymize(ctx: &AppContext, customer_id: Uuid, actor: &AuditActor) 
         let address = anonymous_address(&order.shipping_address);
         let mut active: orders::ActiveModel = order.into();
         active.customer_email = Set(None);
+        active.customer_name = Set(None);
+        active.customer_document = Set(None);
         active.shipping_address = Set(address);
         active.payment_payload = Set(json!({}));
         active.updated_at = Set(Utc::now().fixed_offset());

@@ -224,6 +224,13 @@ pub struct PluginManifest {
     pub permissions: Vec<String>,
     #[serde(default)]
     pub config_schema: Vec<ConfigField>,
+    /// Only `payment`: the ways to pay the plugin offers (`pix`, `boleto`, `credit_card`). The checkout
+    /// asks the customer to pick one and sends it as `payment_method`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub payment_methods: Vec<String>,
+    /// Only `payment`: the gateway needs the payer's name and CPF or CNPJ.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub requires_document: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub integration: Option<IntegrationSpec>,
     /// Capacidades extras (armazenamento próprio). Só plugins `integration` podem usar.
@@ -407,6 +414,12 @@ impl PluginManifest {
     }
 }
 
+pub const PAYMENT_METHODS: [&str; 3] = ["pix", "boleto", "credit_card"];
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 fn is_blank(value: &Value) -> bool {
     value.is_null() || value.as_str().is_some_and(|s| s.trim().is_empty())
 }
@@ -506,6 +519,24 @@ pub fn parse_plugin_zip(bytes: Vec<u8>) -> Result<ExtractedPluginPackage> {
         return Err(Error::BadRequest(format!(
             "invalid plugin type '{}'. Allowed: payment, shipping, storage, address, email, integration, event_hook",
             manifest.plugin_type
+        )));
+    }
+
+    if manifest.plugin_type != "payment"
+        && (!manifest.payment_methods.is_empty() || manifest.requires_document)
+    {
+        return Err(Error::BadRequest(
+            "payment_methods and requires_document are only for payment plugins".to_string(),
+        ));
+    }
+    if let Some(unknown) = manifest
+        .payment_methods
+        .iter()
+        .find(|m| !PAYMENT_METHODS.contains(&m.as_str()))
+    {
+        return Err(Error::BadRequest(format!(
+            "unknown payment method '{unknown}'. Allowed: {}",
+            PAYMENT_METHODS.join(", ")
         )));
     }
 

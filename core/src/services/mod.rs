@@ -14,6 +14,7 @@ pub mod collections;
 pub mod customers;
 pub mod discounts;
 pub mod email_render;
+pub mod tax_id;
 pub mod email_theme;
 pub mod email_templates;
 pub mod email_texts;

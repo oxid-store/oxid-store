@@ -276,6 +276,12 @@ The first store to go live is the owner's own, and it charges through Asaas. Thi
 first real payment gateway and proves the `payment` contract in production. It lives in its own
 repository, `oxid-store/oxid-store-plugin-asaas`.
 
+- [x] Core: the payment contract carries the payer. A payment plugin declares `payment_methods`
+  (`pix`, `boleto`, `credit_card`) and `requires_document`; the checkout collects the method, the
+  name and the CPF or CNPJ (checked by its digits) and sends them with today's date to
+  `create_payment`. They are kept on the order and erased with the customer's account.
+- [ ] Checkout screens (the sample storefront and the one that ships with the core): the payment
+  method choice, the CPF or CNPJ field, and the boleto and card-link payloads.
 - [ ] Plugin of type `payment` for Asaas: Pix, boleto and credit card, created from the checkout
   with the customer's name and CPF or CNPJ.
 - [ ] Asaas webhook: the plugin checks the access token Asaas sends, and the core marks the order

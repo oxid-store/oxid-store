@@ -5,6 +5,7 @@ pub mod collections;
 pub mod customers;
 pub mod discounts;
 pub mod email;
+pub mod email_templates;
 pub mod imports;
 pub mod manufacturers;
 pub mod mcp;

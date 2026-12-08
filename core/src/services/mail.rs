@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use chrono::Utc;
 use lettre::{
-    message::{header::ContentType, Mailbox},
+    message::{Mailbox, MultiPart},
     transport::smtp::authentication::Credentials,
     AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
 };
@@ -26,11 +26,23 @@ const SMTP_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_ATTEMPTS: i32 = 5;
 const SECURITY_MODES: [&str; 3] = ["starttls", "tls", "none"];
 
+/// What a message is made of, so the owner's own wording can replace the built-in one.
+#[derive(Clone, Debug)]
+pub struct Tpl {
+    pub key: &'static str,
+    pub language: crate::services::email_texts::Language,
+    pub store: String,
+    pub vars: Vec<(&'static str, String)>,
+    /// Text added below the wording that the owner cannot edit (tracking, download links).
+    pub extra: Option<String>,
+}
+
 #[derive(Clone, Debug)]
 pub struct Email {
     pub to: String,
     pub subject: String,
     pub body: String,
+    pub template: Option<Tpl>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -226,7 +238,7 @@ fn address(email: &str) -> Result<lettre::Address> {
         .map_err(|_| Error::BadRequest(format!("invalid e-mail address '{email}'")))
 }
 
-async fn send_smtp(settings: &email_settings::Model, email: &Email) -> Result<()> {
+async fn send_smtp(settings: &email_settings::Model, email: &Email, html: &str) -> Result<()> {
     let host = settings.smtp_host.as_deref().unwrap_or_default();
     let from = settings.from_email.as_deref().unwrap_or_default();
     let fail = |e: &dyn std::fmt::Display| Error::BadRequest(format!("e-mail not sent: {e}"));
@@ -235,8 +247,7 @@ async fn send_smtp(settings: &email_settings::Model, email: &Email) -> Result<()
         .from(Mailbox::new(settings.from_name.clone(), address(from)?))
         .to(Mailbox::new(None, address(&email.to)?))
         .subject(email.subject.clone())
-        .header(ContentType::TEXT_PLAIN)
-        .body(email.body.clone())
+        .multipart(MultiPart::alternative_plain_html(email.body.clone(), html.to_string()))
         .map_err(|e| fail(&e))?;
 
     let mut builder = match settings.smtp_security.as_str() {
@@ -263,6 +274,9 @@ async fn send_smtp(settings: &email_settings::Model, email: &Email) -> Result<()
 
 /// Sends now. Use [`enqueue`] for anything that can be retried later.
 pub async fn send(ctx: &AppContext, email: &Email) -> Result<()> {
+    let email = &crate::services::email_templates::apply(&ctx.db, email.clone()).await?;
+    let branding = crate::services::email_render::branding(ctx).await?;
+    let html = crate::services::email_render::html(&branding, &email.subject, &email.body);
     let settings = load_settings(&ctx.db).await?;
     if let Some(plugin) = manager::active_email_plugin(ctx).await? {
         address(&email.to)?;
@@ -273,6 +287,7 @@ pub async fn send(ctx: &AppContext, email: &Email) -> Result<()> {
                 "to": email.to,
                 "subject": email.subject,
                 "text": email.body,
+                "html": html,
                 "from_email": settings.as_ref().and_then(|s| s.from_email.clone()),
                 "from_name": settings.as_ref().and_then(|s| s.from_name.clone()),
             }),
@@ -280,7 +295,7 @@ pub async fn send(ctx: &AppContext, email: &Email) -> Result<()> {
         .await;
     }
     match settings {
-        Some(s) if smtp_ready(Some(&s)) => send_smtp(&s, email).await,
+        Some(s) if smtp_ready(Some(&s)) => send_smtp(&s, email, &html).await,
         _ => Err(Error::BadRequest(
             "e-mail delivery is not configured".to_string(),
         )),
@@ -288,6 +303,7 @@ pub async fn send(ctx: &AppContext, email: &Email) -> Result<()> {
 }
 
 pub async fn enqueue<C: ConnectionTrait>(conn: &C, email: Email) -> Result<()> {
+    let email = crate::services::email_templates::apply(conn, email).await?;
     let now = Utc::now().fixed_offset();
     email_outbox::ActiveModel {
         id: Set(Uuid::new_v4()),
@@ -336,6 +352,7 @@ pub async fn process_outbox(ctx: &AppContext, batch: i64) -> Result<u64> {
             to: row.recipient.clone(),
             subject: row.subject.clone(),
             body: row.body.clone(),
+            template: None,
         };
         let outcome = send(ctx, &email).await;
         let attempts = row.attempts;

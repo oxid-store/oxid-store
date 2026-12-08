@@ -23,6 +23,7 @@ pub fn register(routes: AppRoutes) -> AppRoutes {
         .add_route(admin_auth())
         .add_route(admin_team())
         .add_route(admin_email())
+        .add_route(admin_email_templates())
         .add_route(admin_audit_logs())
         .add_route(admin_products())
         .add_route(admin_collections())
@@ -495,6 +496,18 @@ fn admin_webhooks() -> Routes {
             "/{id}/deliveries",
             get(handlers::list_subscription_deliveries),
         )
+}
+
+fn admin_email_templates() -> Routes {
+    use crate::controllers::admin::email_templates as handlers;
+
+    Routes::new()
+        .prefix("/api/v1/admin/email-templates")
+        .add("/", get(handlers::list))
+        .add("/{key}", put(handlers::save))
+        .add("/{key}", delete(handlers::reset))
+        .add("/{key}/preview", post(handlers::preview))
+        .add("/{key}/test", post(handlers::send_test))
 }
 
 fn admin_email() -> Routes {

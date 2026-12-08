@@ -514,10 +514,14 @@ async fn email_test_message(ctx: &AppContext, input: &Value) -> Result<Value> {
     let store = crate::services::store_settings::get_settings(ctx).await?;
     let sender = crate::services::mail::load_settings(&ctx.db).await?;
     let now = chrono::Utc::now();
+    let subject = format!("Test e-mail · {}", store.store_name);
+    let text = "This is a test message. If you can read it, the plugin can send e-mail.";
+    let branding = crate::services::email_render::branding(ctx).await?;
     Ok(serde_json::json!({
         "to": to,
-        "subject": format!("Test e-mail · {}", store.store_name),
-        "text": "This is a test message. If you can read it, the plugin can send e-mail.",
+        "html": crate::services::email_render::html(&branding, &subject, text),
+        "subject": subject,
+        "text": text,
         "from_email": sender.as_ref().and_then(|s| s.from_email.clone()),
         "from_name": sender.as_ref().and_then(|s| s.from_name.clone()),
         "amz_date": now.format("%Y%m%dT%H%M%SZ").to_string(),

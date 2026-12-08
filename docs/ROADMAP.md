@@ -209,6 +209,42 @@ the first two official ones, each in its own repository.
   keys: wrong key and missing settings. Still open: delivered and rejected address (they need a
   verified account), and a provider outage.
 
+## Phase 13b · E-mail templates and branding
+
+The e-mails the store sends today are plain text with fixed wording. The owner should be able to
+make them look like the store, without a marketing tool.
+
+- [x] Branding: a logo and one brand color in the store settings, used in a standard HTML layout.
+- [x] An "E-mails" area in the Admin to edit the subject and text of each transactional message
+  (order received, paid, shipped, delivered, canceled, sign-in code, password reset, downloads and
+  subscription notices), with variables such as `{order}` and `{total}`, a preview, a reset to the
+  default wording and a test send.
+- [x] E-mail plugins get an `html` field next to `text`, and SMTP sends both. Plugins that ignore
+  `html` keep working with the text.
+- [ ] Not included: campaigns and newsletters. A CRM or marketing tool does that, as an
+  integration plugin, and it needs the marketing opt-in of Phase 10 first.
+
+## Phase 13c · E-mails from the storefront theme
+
+The storefront theme can carry the store's e-mails, so the same person who builds the look of the
+store builds the look of its e-mails. The store's own wording stays as the fallback.
+
+- [ ] A folder `emails/` in the theme: `emails/<key>.html`, named after the key of the message
+  (`order.paid`, `password_reset`, and so on). An optional `emails/_layout.html` holds the header,
+  footer, `{logo}` and `{color}`. The core only replaces `{variables}`: no code or logic runs in a
+  template, and the values are escaped. The file name must be a known key, so nothing outside the
+  folder can be read. A ready-made example is part of the sample storefront, written with inline CSS
+  and tables so it works in mail clients.
+- [ ] Which wording wins, for each message: the theme file; else the text edited in the Admin; else
+  the built-in text. The plain-text part is always sent too.
+- [ ] The Admin shows where each message comes from (theme, edited here, built-in). When it comes
+  from the theme, the text editor is locked with the file name, and the preview and the sample send
+  use the theme file.
+- [ ] Switch each message on or off. A store that sends its own e-mails from a CRM through the order
+  webhooks would otherwise send the customer the same notice twice. A switched-off message is not
+  sent and not queued. The sign-in code and the password reset cannot be switched off. The general
+  "order e-mails" switch keeps working, and each change is written to the audit log.
+
 ## Phase 14 · AI chat in the Admin
 
 The store owner talks to an AI inside the Admin, with their own account at the AI provider. The

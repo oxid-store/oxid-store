@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import {
   apiRequest,
   applyStoreFormat,
+  type MediaAsset,
   type PublicUser,
   type StoreSettings,
   type UpdateCheckResult,
@@ -11,6 +12,7 @@ import { ACCENT_PRESETS, applyPrimaryAccent, currentPrimaryHex, type AccentPrese
 import { AVAILABLE_LOCALES, currentLocale, setLocale, t } from '../lib/i18n'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
+import MediaPickerModal from '../components/MediaPickerModal.vue'
 import { confirmDialog } from '../lib/confirm'
 
 const CURRENCY_CODES = ['BRL', 'USD', 'EUR', 'GBP', 'JPY', 'ARS', 'MXN']
@@ -51,8 +53,16 @@ const storeForm = reactive({
   shipping_origin_zip: '',
   allow_ai_crawlers: true,
   customer_messages_enabled: true,
+  brand_color: '',
+  logo_url: '',
 })
 const savingStore = ref(false)
+const logoPicker = ref(false)
+
+function pickLogo(asset: MediaAsset) {
+  storeForm.logo_url = asset.url
+  logoPicker.value = false
+}
 const store = useFeedback()
 const update = useFeedback()
 
@@ -97,6 +107,8 @@ async function loadStoreSettings() {
     storeForm.shipping_origin_zip = s.shipping_origin_zip || ''
     storeForm.allow_ai_crawlers = s.allow_ai_crawlers
     storeForm.customer_messages_enabled = s.customer_messages_enabled
+    storeForm.brand_color = s.brand_color || ''
+    storeForm.logo_url = s.logo_url || ''
   } catch (err) {
     store.showError(err instanceof Error ? err : t('set.storeLoadFail'))
   }
@@ -122,6 +134,8 @@ async function saveStoreSettings() {
         shipping_origin_zip: storeForm.shipping_origin_zip,
         allow_ai_crawlers: storeForm.allow_ai_crawlers,
         customer_messages_enabled: storeForm.customer_messages_enabled,
+        brand_color: storeForm.brand_color,
+        logo_url: storeForm.logo_url,
       }),
     })
     storeForm.accepted_currencies = [...saved.accepted_currencies]
@@ -217,6 +231,26 @@ onMounted(async () => {
                   {{ loc.code }} · {{ loc.label }}
                 </option>
               </select>
+            </div>
+          </div>
+
+          <div class="ob-grid-auto">
+            <div class="field-wrap">
+              <label class="label" for="set-color">{{ t('set.brandColor') }}</label>
+              <div class="ob-row" style="gap: 8px">
+                <input id="set-color-pick" type="color" :value="storeForm.brand_color || '#1f2937'" :aria-label="t('set.brandColor')" style="width: 44px; height: 38px; padding: 2px" @input="storeForm.brand_color = ($event.target as HTMLInputElement).value" />
+                <input id="set-color" v-model="storeForm.brand_color" class="field mono" placeholder="#1f2937" maxlength="7" style="max-width: 130px" />
+              </div>
+              <p class="muted" style="margin: 4px 0 0; font-size: 12px">{{ t('set.brandColorHint') }}</p>
+            </div>
+            <div class="field-wrap">
+              <span class="label">{{ t('set.logo') }}</span>
+              <div class="ob-row" style="gap: 10px">
+                <img v-if="storeForm.logo_url" :src="storeForm.logo_url" alt="" style="height: 40px; max-width: 160px; object-fit: contain; background: var(--color-surface-2, #f3f4f6); border-radius: 6px; padding: 4px" />
+                <button type="button" class="btn" @click="logoPicker = true">{{ storeForm.logo_url ? t('set.logoChange') : t('set.logoPick') }}</button>
+                <button v-if="storeForm.logo_url" type="button" class="btn" @click="storeForm.logo_url = ''">{{ t('set.logoRemove') }}</button>
+              </div>
+              <p class="muted" style="margin: 4px 0 0; font-size: 12px">{{ t('set.logoHint') }}</p>
             </div>
           </div>
 
@@ -453,5 +487,6 @@ onMounted(async () => {
         </div>
       </section>
     </div>
+  <MediaPickerModal v-if="logoPicker" @select="pickLogo" @close="logoPicker = false" />
   </div>
 </template>

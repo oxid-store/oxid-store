@@ -76,6 +76,7 @@ const navGroups = computed(() => [
       { to: '/customers', icon: 'customers' as NavIconName, label: t('nav.customers') },
       { to: '/discounts', icon: 'discounts' as NavIconName, label: t('nav.discounts') },
       { to: '/subscriptions', icon: 'orders' as NavIconName, label: t('nav.subscriptions') },
+      { to: '/email-templates', icon: 'messages' as NavIconName, label: t('nav.emails') },
     ],
   },
   {

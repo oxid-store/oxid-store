@@ -451,7 +451,25 @@ export interface StoreSettings {
   show_cookie_notice: boolean
   customer_messages_enabled: boolean
   tracking_scripts: TrackingScript[]
+  brand_color: string | null
+  logo_url: string | null
   updated_at: string
+}
+
+export interface EmailTemplate {
+  key: string
+  vars: string[]
+  subject: string
+  body: string
+  default_subject: string
+  default_body: string
+  customized: boolean
+}
+
+export interface EmailPreview {
+  subject: string
+  text: string
+  html: string
 }
 
 export interface StorefrontThemeStatus {

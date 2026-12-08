@@ -101,13 +101,13 @@ impl EventSubscriber for OrderEmailSubscriber {
                 .into_iter()
                 .flatten()
                 .collect();
-                email.body.push_str(&format!("\n\n{}\n", tracking.join("\n")));
+                email = email_texts::with_extra(email, tracking.join("\n"));
             }
         }
         if status == "paid" {
             if let Ok(list) = downloads::list_for_order(&self.ctx, order.id).await {
                 if let Some(block) = downloads::email_block(&list, language) {
-                    email.body.push_str(&format!("\n\n{block}\n"));
+                    email = email_texts::with_extra(email, block);
                 }
             }
         }

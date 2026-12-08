@@ -21,6 +21,8 @@ pub struct Model {
     pub show_cookie_notice: bool,
     pub customer_messages_enabled: bool,
     pub tracking_scripts: Json,
+    pub brand_color: Option<String>,
+    pub logo_url: Option<String>,
     pub updated_at: DateTimeWithTimeZone,
 }
 

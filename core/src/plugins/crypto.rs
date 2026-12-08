@@ -36,6 +36,15 @@ fn derive_key() -> Result<[u8; 32]> {
     Ok(key)
 }
 
+/// Key that signs download links. Derived from the same secret as the plugin encryption, so no
+/// new setting is needed, and used only to sign: it never encrypts anything.
+pub fn signing_key() -> Result<Vec<u8>> {
+    let mut hasher = Sha256::new();
+    hasher.update(b"oxid-download-links:");
+    hasher.update(derive_key()?);
+    Ok(hasher.finalize().to_vec())
+}
+
 /// Criptografa a configuração JSON do plugin com AES-256-GCM (nonce aleatório de 96 bits).
 pub fn encrypt_config(value: &Value) -> Result<String> {
     let key = derive_key()?;

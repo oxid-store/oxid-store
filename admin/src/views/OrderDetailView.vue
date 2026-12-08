@@ -8,6 +8,7 @@ import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
 import OrderMessages from '../components/OrderMessages.vue'
 import OrderAfterSales from '../components/OrderAfterSales.vue'
+import OrderDownloads from '../components/OrderDownloads.vue'
 import EntityAuditHistory from '../components/EntityAuditHistory.vue'
 
 const route = useRoute()
@@ -356,6 +357,8 @@ onMounted(loadOrder)
           >{{ JSON.stringify(order.payment_payload, null, 2) }}</pre>
         </details>
       </section>
+
+      <OrderDownloads :key="`${order.id}-${order.status}`" :order-id="order.id" />
 
       <!-- Reloads when the status changes, and tells the page when a shipment moves the order. -->
       <OrderAfterSales :key="`${order.id}-${order.status}`" :order-id="order.id" :order-status="order.status" @changed="refreshStatus" />

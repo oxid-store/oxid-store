@@ -44,6 +44,7 @@ serde = { version = "1", features = ["derive"] }
 semver = "1"
 serde_json = "1"
 sha2 = "0.10"
+tokio-util = { version = "0.7", features = ["io"] }
 tokio = { version = "1", features = ["full"] }
 tracing = "0.1"
 ureq = { version = "3", features = ["json"] }

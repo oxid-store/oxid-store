@@ -22,7 +22,7 @@ impl Language {
         }
     }
 
-    fn pick<'a>(self, pt: &'a str, es: &'a str, en: &'a str) -> &'a str {
+    pub fn pick<'a>(self, pt: &'a str, es: &'a str, en: &'a str) -> &'a str {
         match self {
             Self::Portuguese => pt,
             Self::Spanish => es,

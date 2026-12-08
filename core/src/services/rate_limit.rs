@@ -31,6 +31,8 @@ pub const REGISTER: Limit = Limit::new("register", 5, 60);
 pub const PASSWORD: Limit = Limit::new("password", 10, 60);
 /// Coupon codes tried from one address.
 pub const COUPON: Limit = Limit::new("coupon", 20, 60);
+/// Download links are signed, so guessing is useless; this stops one address from hammering files.
+pub const DOWNLOAD: Limit = Limit::new("download", 30, 60);
 /// Cookie choices recorded from one address.
 pub const CONSENT: Limit = Limit::new("consent", 30, 60);
 /// Wrong passwords for one e-mail, whatever the address.
@@ -168,6 +170,10 @@ pub async fn password(request: Request, next: Next) -> Response {
 
 pub async fn coupon(request: Request, next: Next) -> Response {
     limited(COUPON, request, next).await
+}
+
+pub async fn download(request: Request, next: Next) -> Response {
+    limited(DOWNLOAD, request, next).await
 }
 
 pub async fn reset(request: Request, next: Next) -> Response {

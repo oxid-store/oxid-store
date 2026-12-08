@@ -14,6 +14,7 @@ use crate::{
             self, CheckoutInput, ListOrdersFilter, OrderDetail, PaginatedStorefrontOrders,
             StorefrontOrderDetail,
         },
+        downloads,
         order_messages::{self, NewMessageInput},
     },
 };
@@ -126,4 +127,51 @@ pub(crate) async fn lookup_address(
 pub(crate) async fn list_payment_methods(State(ctx): State<AppContext>) -> Result<Response> {
     let methods = plugin_manager::list_active_payment_methods(&ctx).await?;
     format::json(methods)
+}
+
+#[derive(serde::Deserialize)]
+pub(crate) struct DownloadQuery {
+    exp: i64,
+    sig: String,
+}
+
+/// Downloads of the customer's own order, each with a fresh signed link.
+pub(crate) async fn list_my_downloads(
+    auth: AuthUser,
+    State(ctx): State<AppContext>,
+    Path(id): Path<Uuid>,
+) -> Result<Response> {
+    own_order(&ctx, &auth, id).await?;
+    format::json(downloads::list_for_order(&ctx, id).await?)
+}
+
+/// Serves a file to whoever holds a valid signed link. The link is the credential, so it also
+/// works for guest orders and from the e-mail.
+pub(crate) async fn download_file(
+    State(ctx): State<AppContext>,
+    Path(grant_id): Path<Uuid>,
+    Query(q): Query<DownloadQuery>,
+) -> Result<Response> {
+    let opened = downloads::open(&ctx, grant_id, q.exp, &q.sig).await?;
+    let file = tokio::fs::File::open(&opened.path)
+        .await
+        .map_err(|_| Error::NotFound)?;
+    let body = axum::body::Body::from_stream(tokio_util::io::ReaderStream::new(file));
+    let name = opened.file_name.replace('"', "");
+    let ascii: String = name.chars().map(|c| if c.is_ascii() { c } else { '_' }).collect();
+    let encoded: String = name
+        .bytes()
+        .map(|b| if b.is_ascii_alphanumeric() || b"-_.".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+        .collect();
+    Ok(axum::response::Response::builder()
+        .header("content-type", "application/octet-stream")
+        .header("content-length", opened.size_bytes.to_string())
+        .header(
+            "content-disposition",
+            format!("attachment; filename=\"{ascii}\"; filename*=UTF-8''{encoded}"),
+        )
+        .header("x-content-type-options", "nosniff")
+        .header("cache-control", "private, no-store")
+        .body(body)
+        .map_err(|e| Error::string(&e.to_string()))?)
 }

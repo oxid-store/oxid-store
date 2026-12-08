@@ -218,6 +218,7 @@ fn all_tools() -> Vec<(String, Value)> {
                     "seo_title": { "type": "string" },
                     "seo_description": { "type": "string" },
                     "status": { "type": "string", "enum": ["draft", "active", "archived"], "default": "draft" },
+                    "product_type": { "type": "string", "enum": ["physical", "digital"], "default": "physical", "description": "A digital product has no stock, shipping or address. Its files are uploaded in the Admin." },
                     "collection_ids": { "type": "array", "items": { "type": "string" } }
                 }
             }),
@@ -242,6 +243,7 @@ fn all_tools() -> Vec<(String, Value)> {
                     "seo_title": { "type": "string" },
                     "seo_description": { "type": "string" },
                     "status": { "type": "string", "enum": ["draft", "active", "archived"] },
+                    "product_type": { "type": "string", "enum": ["physical", "digital"], "description": "Cannot go back to physical while the product has files." },
                     "collection_ids": { "type": "array", "items": { "type": "string" } }
                 }
             }),
@@ -786,6 +788,28 @@ fn all_tools() -> Vec<(String, Value)> {
             id_schema("id"),
         ),
         tool_def(
+            "list_product_files",
+            "catalog",
+            "Files sold with a digital product: name, type, size and checksum. Never the file contents.",
+            obj(&["product_id"], json!({ "product_id": uuid_prop() })),
+        ),
+        tool_def(
+            "list_order_downloads",
+            "orders",
+            "Digital downloads of an order: file, downloads used and left, and whether access is closed. No links are returned.",
+            obj(&["order_id"], json!({ "order_id": uuid_prop() })),
+        ),
+        tool_def(
+            "update_order_download",
+            "orders",
+            "Gives a file's download count back (reset), closes access (revoke) or reopens it (restore).",
+            obj(&["order_id", "grant_id", "action"], json!({
+                "order_id": uuid_prop(),
+                "grant_id": uuid_prop(),
+                "action": { "type": "string", "enum": ["reset", "revoke", "restore"] }
+            })),
+        ),
+        tool_def(
             "get_order_after_sales",
             "after_sales",
             "Shipments, returns and refunds of an order, with the refundable balance.",
@@ -1015,6 +1039,8 @@ fn required_scope_for_tool(name: &str) -> Option<&'static str> {
         "get_dashboard_stats"
         | "list_orders"
         | "get_order"
+        | "list_order_downloads"
+        | "update_order_download"
         | "update_order"
         | "update_order_status"
         | "list_conversations"
@@ -1031,6 +1057,7 @@ fn required_scope_for_tool(name: &str) -> Option<&'static str> {
         | "list_catalog_imports"
         | "check_catalog_health"
         | "get_product"
+        | "list_product_files"
         | "create_product"
         | "update_product"
         | "add_variant"
@@ -1456,6 +1483,31 @@ async fn execute_tool(
                 .filter(|u| u.role == "customer")
                 .ok_or(Error::NotFound)?;
             privacy::export(ctx, &user).await
+        }
+        "list_product_files" => Ok(serde_json::to_value(
+            crate::services::product_files::list(ctx, uuid_arg(&args, "product_id")?).await?,
+        )?),
+        "list_order_downloads" => {
+            // The signed links are credentials: an agent sees the state, never the link.
+            let mut list =
+                crate::services::downloads::list_for_order(ctx, uuid_arg(&args, "order_id")?)
+                    .await?;
+            for item in &mut list {
+                item.url = None;
+            }
+            Ok(serde_json::to_value(list)?)
+        }
+        "update_order_download" => {
+            use crate::services::downloads;
+            let order_id = uuid_arg(&args, "order_id")?;
+            let grant_id = uuid_arg(&args, "grant_id")?;
+            match args["action"].as_str() {
+                Some("reset") => downloads::reset(ctx, order_id, grant_id, actor).await?,
+                Some("revoke") => downloads::set_revoked(ctx, order_id, grant_id, true, actor).await?,
+                Some("restore") => downloads::set_revoked(ctx, order_id, grant_id, false, actor).await?,
+                _ => return Err(Error::BadRequest("action must be reset, revoke or restore".to_string())),
+            }
+            Ok(json!({ "ok": true }))
         }
         "get_order_after_sales" => Ok(serde_json::to_value(
             after_sales::overview(ctx, uuid_arg(&args, "order_id")?).await?,

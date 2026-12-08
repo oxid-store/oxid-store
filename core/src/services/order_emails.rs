@@ -8,6 +8,7 @@ use crate::{
     models::{domain_events, orders, shipments, users},
     services::{
         email_texts::{self, Language},
+        downloads,
         events::{self, EventSubscriber},
         mail, store_settings,
     },
@@ -101,6 +102,43 @@ impl EventSubscriber for OrderEmailSubscriber {
                 .flatten()
                 .collect();
                 email.body.push_str(&format!("\n\n{}\n", tracking.join("\n")));
+            }
+        }
+        if status == "paid" {
+            // Digital products: the links to download them. They are signed and expire, so
+            // the e-mail needs the store's public address (`PUBLIC_URL`) to build them.
+            if let Ok(list) = downloads::list_for_order(&self.ctx, order.id).await {
+                let base = std::env::var("PUBLIC_URL")
+                    .ok()
+                    .map(|u| u.trim().trim_end_matches('/').to_string())
+                    .filter(|u| u.starts_with("http"));
+                let links: Vec<String> = list
+                    .iter()
+                    .filter_map(|d| {
+                        let url = d.url.as_ref()?;
+                        Some(format!("{}: {}{}", d.file_name, base.as_deref()?, url))
+                    })
+                    .collect();
+                if !links.is_empty() {
+                    email.body.push_str(&format!(
+                        "\n\n{}\n{}\n",
+                        language.pick(
+                            "Seus downloads (os links expiram em 7 dias; peça outros na página do pedido):",
+                            "Sus descargas (los enlaces caducan en 7 días; pida otros en la página del pedido):",
+                            "Your downloads (links expire in 7 days; get new ones on your order page):",
+                        ),
+                        links.join("\n")
+                    ));
+                } else if !list.is_empty() {
+                    email.body.push_str(&format!(
+                        "\n\n{}\n",
+                        language.pick(
+                            "Seus downloads estão disponíveis na página do pedido.",
+                            "Sus descargas están disponibles en la página del pedido.",
+                            "Your downloads are available on your order page.",
+                        )
+                    ));
+                }
             }
         }
         mail::enqueue(txn, email).await?;

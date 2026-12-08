@@ -23,6 +23,18 @@ impl Language {
         }
     }
 
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Portuguese => "pt",
+            Self::Spanish => "es",
+            Self::English => "en",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Self {
+        Self::from_locale(code)
+    }
+
     pub fn pick<'a>(self, pt: &'a str, es: &'a str, en: &'a str) -> &'a str {
         match self {
             Self::Portuguese => pt,

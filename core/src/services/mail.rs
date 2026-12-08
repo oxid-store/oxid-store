@@ -37,6 +37,42 @@ pub struct Tpl {
     pub extra: Option<String>,
 }
 
+impl Tpl {
+    /// For the outbox: the message is sent later, and the theme's e-mail needs these values.
+    fn to_json(&self) -> serde_json::Value {
+        json!({
+            "key": self.key,
+            "language": self.language.code(),
+            "store": self.store,
+            "vars": self.vars.iter().map(|(n, v)| json!([n, v])).collect::<Vec<_>>(),
+            "extra": self.extra,
+        })
+    }
+
+    fn from_json(value: &serde_json::Value) -> Option<Self> {
+        let key = crate::services::email_texts::template(value["key"].as_str()?)?.key;
+        let vars = value["vars"]
+            .as_array()?
+            .iter()
+            .filter_map(|pair| {
+                let name = pair[0].as_str()?;
+                let name = crate::services::email_texts::template(key)?
+                    .vars
+                    .iter()
+                    .find(|known| **known == name)?;
+                Some((*name, pair[1].as_str()?.to_string()))
+            })
+            .collect();
+        Some(Self {
+            key,
+            language: crate::services::email_texts::Language::from_code(value["language"].as_str()?),
+            store: value["store"].as_str()?.to_string(),
+            vars,
+            extra: value["extra"].as_str().map(String::from),
+        })
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Email {
     pub to: String,
@@ -322,6 +358,7 @@ pub async fn enqueue<C: ConnectionTrait>(conn: &C, email: Email) -> Result<()> {
         recipient: Set(email.to),
         subject: Set(email.subject),
         body: Set(email.body),
+        template: Set(email.template.as_ref().map(Tpl::to_json)),
         attempts: Set(0),
         next_attempt_at: Set(now),
         sent_at: Set(None),
@@ -364,7 +401,7 @@ pub async fn process_outbox(ctx: &AppContext, batch: i64) -> Result<u64> {
             to: row.recipient.clone(),
             subject: row.subject.clone(),
             body: row.body.clone(),
-            template: None,
+            template: row.template.as_ref().and_then(Tpl::from_json),
             html: None,
         };
         let outcome = send(ctx, &email).await;
@@ -377,16 +414,40 @@ pub async fn process_outbox(ctx: &AppContext, batch: i64) -> Result<u64> {
                 active.last_error = Set(None);
                 // Bodies may hold reset links: nothing keeps them once the job is over.
                 active.body = Set(String::new());
+                active.template = Set(None);
             }
             Err(error) => {
                 tracing::warn!(email_id = %id, attempts, error = %error, "failed to send e-mail");
                 active.last_error = Set(Some(error.to_string()));
                 if attempts >= MAX_ATTEMPTS {
                     active.body = Set(String::new());
+                    active.template = Set(None);
                 }
             }
         }
         active.update(&ctx.db).await?;
     }
     Ok(count)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::services::email_texts::{self, Language};
+
+    #[test]
+    fn what_a_queued_message_is_made_of_survives_the_outbox() {
+        let email = email_texts::with_extra(
+            email_texts::order_update(Language::Portuguese, "Loja", "a@b.co", "N1", "paid", "BRL 1,00").unwrap(),
+            "link https://x.co".to_string(),
+        );
+        let json = email.template.as_ref().unwrap().to_json();
+        let back = Tpl::from_json(&json).unwrap();
+        assert_eq!(back.key, "order.paid");
+        assert_eq!(back.store, "Loja");
+        assert_eq!(back.extra.as_deref(), Some("link https://x.co"));
+        assert!(back.vars.iter().any(|(n, v)| *n == "order" && v == "N1"));
+        // An unknown key or an unknown variable name is dropped, not trusted.
+        assert!(Tpl::from_json(&serde_json::json!({"key":"nope","language":"pt","store":"s","vars":[]})).is_none());
+    }
 }

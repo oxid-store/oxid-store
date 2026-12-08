@@ -971,8 +971,9 @@ pub async fn confirm_payment_by_external_id(
 
     let order_id = order.id;
 
-    // Idempotência: se já foi pago, apenas retorna o pedido
-    if order.status == "paid" {
+    // Idempotência: se já foi pago (ou já andou depois de pago), apenas retorna o pedido. Um gateway
+    // pode avisar de novo semanas depois, e responder com erro faria ele repetir o aviso para sempre.
+    if matches!(order.status.as_str(), "paid" | "processing" | "shipped" | "delivered") {
         txn.commit().await?;
         return get_order_by_id(ctx, order_id).await;
     }

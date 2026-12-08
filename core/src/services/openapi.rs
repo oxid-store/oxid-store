@@ -109,6 +109,7 @@ const ENDPOINTS: &[(&str, &str, Auth, Body, &str)] = &[
     ("GET", "/api/v1/admin/email-templates", Auth::Owner, Body::None, "E-mail messages and their wording"),
     ("PUT", "/api/v1/admin/email-templates/{key}", Auth::Owner, Body::Json(schema::<crate::controllers::admin::email_templates::SaveInput>), "Replace the wording of an e-mail"),
     ("DELETE", "/api/v1/admin/email-templates/{key}", Auth::Owner, Body::None, "Go back to the built-in wording"),
+    ("PUT", "/api/v1/admin/email-templates/{key}/enabled", Auth::Owner, Body::Json(schema::<crate::controllers::admin::email_templates::EnabledInput>), "Switch an e-mail on or off"),
     ("POST", "/api/v1/admin/email-templates/{key}/preview", Auth::Owner, Body::Json(schema::<crate::services::email_templates::DraftInput>), "Preview an e-mail with sample values"),
     ("POST", "/api/v1/admin/email-templates/{key}/test", Auth::Owner, Body::Json(schema::<crate::services::email_templates::DraftInput>), "Send a sample of an e-mail"),
     ("GET", "/api/v1/admin/audit-logs", Auth::Owner, Body::Query(schema::<crate::services::audit::ListAuditLogsFilter>), "Audit log"),

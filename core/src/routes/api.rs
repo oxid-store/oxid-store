@@ -506,6 +506,7 @@ fn admin_email_templates() -> Routes {
         .add("/", get(handlers::list))
         .add("/{key}", put(handlers::save))
         .add("/{key}", delete(handlers::reset))
+        .add("/{key}/enabled", put(handlers::set_enabled))
         .add("/{key}/preview", post(handlers::preview))
         .add("/{key}/test", post(handlers::send_test))
 }

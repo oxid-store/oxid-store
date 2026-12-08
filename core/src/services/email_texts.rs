@@ -187,10 +187,32 @@ pub fn defaults(key: &str, language: Language) -> Option<(&'static str, &'static
     Some((t.subject[i], t.body[i]))
 }
 
+/// Replaces each `{name}` the lookup knows, in one pass, so a value that itself holds `{braces}` is
+/// never replaced again. Other braces stay as they are.
+pub fn replace_tokens(text: &str, lookup: &dyn Fn(&str) -> Option<String>) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find('{') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        match after.find('}').map(|end| (end, lookup(&after[..end]))) {
+            Some((end, Some(value))) => {
+                out.push_str(&value);
+                rest = &after[end + 1..];
+            }
+            _ => {
+                out.push('{');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Replaces `{name}` with each value.
 pub fn fill(text: &str, vars: &[(&'static str, String)]) -> String {
-    vars.iter()
-        .fold(text.to_string(), |text, (name, value)| text.replace(&format!("{{{name}}}"), value))
+    replace_tokens(text, &|name| vars.iter().find(|(n, _)| *n == name).map(|(_, v)| v.clone()))
 }
 
 /// Builds the message from a subject and text with `{variables}`, then the automatic extras and the
@@ -205,6 +227,7 @@ pub fn compose(tpl: &Tpl, to: &str, subject: &str, body: &str) -> Email {
         subject: format!("{} · {}", fill(subject, &tpl.vars), tpl.store),
         body: format!("{text}\n\n{}\n", tpl.store),
         template: Some(tpl.clone()),
+        html: None,
     }
 }
 
@@ -361,6 +384,12 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_value_with_braces_is_not_replaced_again() {
+        let vars = vec![("plan", "{total}".to_string()), ("total", "BRL 1".to_string())];
+        assert_eq!(fill("{plan} / {total} / {nope}", &vars), "{total} / BRL 1 / {nope}");
     }
 
     #[test]

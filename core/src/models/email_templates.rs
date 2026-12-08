@@ -7,8 +7,10 @@ use serde::{Deserialize, Serialize};
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub key: String,
-    pub subject: String,
-    pub body: String,
+    /// `None` while the owner has not replaced the built-in wording (the row may only hold the switch).
+    pub subject: Option<String>,
+    pub body: Option<String>,
+    pub enabled: bool,
     pub updated_at: DateTimeWithTimeZone,
 }
 

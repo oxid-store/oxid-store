@@ -175,6 +175,25 @@ search and AI engines:
 
 ---
 
+## E-mails (`emails/`)
+
+The store's e-mails can come with the theme. A file `emails/<key>.html` replaces the look of the
+message with that key; without a file, the wording edited in the Admin (or the built-in wording) is
+sent with the core's own layout. The keys are the ones the **E-mails** page of the Admin lists, for
+example `order.paid`, `order.shipped`, `downloads` and `password_reset`.
+
+- `emails/_layout.html` wraps the other files: the file goes where `{content}` is.
+- Variables depend on the message (`{order}`, `{total}`, `{plan}`, `{code}`, `{link}`, `{downloads}`).
+  `{store}`, `{color}`, `{logo}`, `{logo_url}`, `{subject}` and `{extra}` work everywhere. `{extra}`
+  holds the tracking code or the download links; if a file does not place it, the core adds it at the
+  end so it never gets lost.
+- Inside an attribute such as `href`, use the `_attr` form (`{link_attr}`): the value is only escaped, not turned into a link.
+- The core only replaces variables, and the values are escaped. No code in a template runs.
+- Write for mail clients: inline CSS and tables, no style sheets and no `flex`.
+- The subject and the plain-text part come from the Admin or the built-in wording. The folder is read
+  by the core and is never served to visitors. The sample storefront keeps a layout and an example in `storefront/email-examples/`; copy them to
+  `public/emails/` of your theme to use them.
+
 ## Privacy (LGPD and GDPR)
 
 A theme must:

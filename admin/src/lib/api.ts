@@ -464,6 +464,10 @@ export interface EmailTemplate {
   default_subject: string
   default_body: string
   customized: boolean
+  source: 'theme' | 'admin' | 'default'
+  theme_file: string | null
+  enabled: boolean
+  can_switch: boolean
 }
 
 export interface EmailPreview {

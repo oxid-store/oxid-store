@@ -14,12 +14,13 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::{
-    models::{download_grants, orders, product_files, refunds},
+    models::{download_grants, orders, product_files, refunds, users},
     plugins::crypto,
     services::{
         audit::{self, AuditActor},
+        email_texts,
         events::{self, DomainEventInput},
-        product_files as files, webhooks,
+        mail, product_files as files, store_settings, webhooks,
     },
 };
 
@@ -199,6 +200,86 @@ pub async fn list_for_order(ctx: &AppContext, order_id: Uuid) -> Result<Vec<Down
         });
     }
     Ok(out)
+}
+
+/// The store's public address, needed to build links that work outside the store.
+fn public_base() -> Option<String> {
+    std::env::var("PUBLIC_URL")
+        .ok()
+        .map(|u| u.trim().trim_end_matches('/').to_string())
+        .filter(|u| u.starts_with("http"))
+}
+
+/// The downloads part of an e-mail: the links when `PUBLIC_URL` is set, otherwise a pointer to
+/// the order page. `None` when the order has nothing to download.
+pub fn email_block(list: &[DownloadView], language: email_texts::Language) -> Option<String> {
+    if list.is_empty() {
+        return None;
+    }
+    let base = public_base();
+    let links: Vec<String> = list
+        .iter()
+        .filter_map(|d| Some(format!("{}: {}{}", d.file_name, base.as_deref()?, d.url.as_ref()?)))
+        .collect();
+    if links.is_empty() {
+        return Some(
+            language
+                .pick(
+                    "Seus downloads estão disponíveis na página do pedido.",
+                    "Sus descargas están disponibles en la página del pedido.",
+                    "Your downloads are available on your order page.",
+                )
+                .to_string(),
+        );
+    }
+    Some(format!(
+        "{}\n{}",
+        language.pick(
+            "Seus downloads (os links expiram em 7 dias; peça outros na página do pedido):",
+            "Sus descargas (los enlaces caducan en 7 días; pida otros en la página del pedido):",
+            "Your downloads (links expire in 7 days; get new ones on your order page):",
+        ),
+        links.join("\n")
+    ))
+}
+
+/// Admin: e-mail the order's download links again.
+pub async fn resend(ctx: &AppContext, order_id: Uuid, actor: &AuditActor) -> Result<()> {
+    if public_base().is_none() {
+        return Err(Error::BadRequest(
+            "set PUBLIC_URL to the store's address to e-mail download links".to_string(),
+        ));
+    }
+    if !mail::is_configured(ctx).await? {
+        return Err(Error::BadRequest("e-mail sending is not set up".to_string()));
+    }
+    let order = orders::Entity::find_by_id(order_id)
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::NotFound)?;
+    let to = match order.customer_id {
+        Some(id) => users::Entity::find_by_id(id).one(&ctx.db).await?.map(|u| u.email),
+        None => None,
+    }
+    .or_else(|| order.customer_email.clone())
+    .filter(|e| e.contains('@'))
+    .ok_or_else(|| Error::BadRequest("the order has no e-mail address".to_string()))?;
+    let list = list_for_order(ctx, order_id).await?;
+    let language_store = store_settings::get_settings(ctx).await?;
+    let language = email_texts::Language::from_locale(&language_store.default_locale);
+    let block = email_block(&list.into_iter().filter(|d| d.url.is_some()).collect::<Vec<_>>(), language)
+        .ok_or_else(|| Error::BadRequest("this order has no open downloads".to_string()))?;
+    let email = email_texts::downloads_message(
+        language,
+        &language_store.store_name,
+        &to,
+        &order.order_number,
+        &block,
+    );
+    mail::enqueue(&ctx.db, email).await?;
+    audit::record(&ctx.db, actor, "download.resend", "order", order_id.to_string(),
+        serde_json::json!({})).await?;
+    Ok(())
 }
 
 pub struct Opened {

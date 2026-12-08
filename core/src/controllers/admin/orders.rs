@@ -126,3 +126,12 @@ pub(crate) async fn restore_download(
     crate::services::downloads::set_revoked(&ctx, id, grant_id, false, &admin.audit_actor()).await?;
     format::empty()
 }
+
+pub(crate) async fn resend_downloads(
+    admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    Path(id): Path<Uuid>,
+) -> Result<Response> {
+    crate::services::downloads::resend(&ctx, id, &admin.audit_actor()).await?;
+    format::empty()
+}

@@ -151,10 +151,10 @@ Sell files and access without shipping: e-books, courses, software, templates an
 - [x] Refunds and canceled orders revoke access. Access is checked on every download.
 - [x] Mixed carts: shipping applies only to the physical items.
 - [x] Admin and MCP: upload and attach files, give downloads back, close or reopen access.
-  Still open: set the expiry per product and resend a link by e-mail.
+  The Admin can also e-mail the links again. Still open: set the expiry per product.
 - [x] Domain events `download.granted` and `download.revoked` for webhooks and plugins.
-- [x] Abuse limits on downloads (30 a minute per address). Still open: remove or anonymize files
-  and links together with the customer's data, and a `storage` plugin for the product files.
+- [x] Abuse limits on downloads (30 a minute per address). Deleting a customer's
+  account closes the links of their orders. Still open: a `storage` plugin for the product files.
 
 ## Phase 12 · Subscriptions
 

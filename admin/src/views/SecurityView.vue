@@ -86,7 +86,10 @@ const summary = computed(() => {
   if (!s) return ''
   const via = s.plugin ? s.plugin : s.enabled && s.smtp_host ? `SMTP (${s.smtp_host})` : ''
   if (!via) return t('sec.sendingNone')
-  const from = s.from_email ? (s.from_name ? `${s.from_name} <${s.from_email}>` : s.from_email) : ''
+  // The plugin's own sender wins over the store's.
+  const email = (s.plugin && s.plugin_from_email) || s.from_email
+  const name = (s.plugin && s.plugin_from_email ? s.plugin_from_name : s.from_name) || ''
+  const from = email ? (name ? `${name} <${email}>` : email) : ''
   return from ? t('sec.sendingAs', { via, from }) : t('sec.sendingNoSender', { via })
 })
 

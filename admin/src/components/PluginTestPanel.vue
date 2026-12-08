@@ -13,7 +13,9 @@ const samples: Record<string, unknown> = {
     items: [{ sku: 'TEST', quantity: 1, weight_grams: 300 }],
   },
 }
-const testable = props.type in samples
+const isEmail = props.type === 'email'
+const emailTo = ref('')
+const testable = props.type in samples || isEmail
 const input = ref(JSON.stringify(samples[props.type] ?? {}, null, 2))
 const result = ref<PluginTestResult | null>(null)
 const failure = ref('')
@@ -24,7 +26,7 @@ async function run() {
   result.value = null
   let body: string
   try {
-    body = JSON.stringify(JSON.parse(input.value))
+    body = isEmail ? JSON.stringify({ to: emailTo.value.trim() }) : JSON.stringify(JSON.parse(input.value))
   } catch {
     failure.value = t('plugins.testBadJson')
     return
@@ -48,9 +50,13 @@ async function run() {
     <p v-if="!testable" class="muted" style="margin: 0">{{ t('plugins.testUnavailable') }}</p>
     <template v-else>
       <p class="muted" style="margin: 0; font-size: 13px">{{ t('plugins.testHint') }}</p>
-      <textarea v-model="input" class="field mono" rows="10" spellcheck="false" :aria-label="t('plugins.testInput')" style="font-size: 12px; height: auto; min-height: 180px; padding-block: 12px; resize: vertical"></textarea>
+      <div v-if="isEmail" class="field-wrap">
+        <label class="label" for="pt-to">{{ t('plugins.testEmailTo') }}</label>
+        <input id="pt-to" v-model="emailTo" type="email" class="field" style="max-width: 360px" autocomplete="off" />
+      </div>
+      <textarea v-else v-model="input" class="field mono" rows="10" spellcheck="false" :aria-label="t('plugins.testInput')" style="font-size: 12px; height: auto; min-height: 180px; padding-block: 12px; resize: vertical"></textarea>
       <div>
-        <button type="button" class="btn btn--primary" :disabled="running" @click="run">
+        <button type="button" class="btn btn--primary" :disabled="running || (isEmail && !emailTo.includes('@'))" @click="run">
           {{ running ? t('plugins.testRunning') : t('plugins.testRun') }}
         </button>
       </div>
@@ -60,7 +66,8 @@ async function run() {
           <span class="status" :class="{ 'status--on': result.ok }">{{ result.ok ? t('plugins.testOk') : t('plugins.testFail') }}</span>
           <span class="mono muted" style="font-size: 12px">{{ result.function }} · {{ result.duration_ms }} ms</span>
         </div>
-        <pre style="white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 0">{{ result.ok ? JSON.stringify(result.output, null, 2) : result.error }}</pre>
+        <p v-if="isEmail && result.ok" style="margin: 0">{{ t('plugins.testEmailSent', { to: emailTo }) }}</p>
+        <pre v-else style="white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 0">{{ result.ok ? JSON.stringify(result.output, null, 2) : result.error }}</pre>
       </template>
     </template>
   </section>

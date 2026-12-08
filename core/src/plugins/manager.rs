@@ -449,6 +449,7 @@ pub async fn test_plugin(ctx: &AppContext, slug: &str, mut input: Value) -> Resu
     let function = match model.plugin_type.as_str() {
         "address" => "lookup_address",
         "shipping" => "calculate_rates",
+        "email" => "send_email",
         other => {
             return Err(Error::BadRequest(format!(
                 "plugins of type '{other}' cannot be tested from the Admin"
@@ -458,6 +459,10 @@ pub async fn test_plugin(ctx: &AppContext, slug: &str, mut input: Value) -> Resu
     let manifest: PluginManifest = serde_json::from_value(model.manifest.clone())
         .map_err(|e| Error::string(&format!("invalid plugin manifest: {e}")))?;
     let config = crypto::decrypt_config(&model.config_encrypted)?;
+    if model.plugin_type == "email" {
+        input = email_test_message(ctx, &input).await?;
+    }
+    let allowed_hosts = storage_allowed_hosts(&manifest, &config);
     input
         .as_object_mut()
         .ok_or_else(|| Error::BadRequest("test input must be a JSON object".to_string()))?
@@ -466,11 +471,23 @@ pub async fn test_plugin(ctx: &AppContext, slug: &str, mut input: Value) -> Resu
     let started = std::time::Instant::now();
     let outcome = wasm_host::call_extism_json(
         plugins_base_path(ctx).join(&model.slug).join("plugin.wasm"),
-        manifest.permissions,
+        allowed_hosts,
         function.to_string(),
         input,
     )
     .await;
+    // An e-mail plugin answers `{ "ok": false, "error": "..." }` instead of failing the call.
+    let outcome = outcome.and_then(|value| {
+        if model.plugin_type == "email" && value.get("ok").and_then(Value::as_bool) != Some(true) {
+            let reason = value
+                .get("error")
+                .and_then(Value::as_str)
+                .unwrap_or("the plugin did not confirm the delivery");
+            Err(Error::BadRequest(reason.to_string()))
+        } else {
+            Ok(value)
+        }
+    });
     let duration_ms = started.elapsed().as_millis();
     let (output, error) = match outcome {
         Ok(value) => (Some(value), None),
@@ -484,6 +501,28 @@ pub async fn test_plugin(ctx: &AppContext, slug: &str, mut input: Value) -> Resu
         output,
         error,
     })
+}
+
+/// The message of the e-mail test: to `input.to`, from the store's sender (a plugin may have its own).
+async fn email_test_message(ctx: &AppContext, input: &Value) -> Result<Value> {
+    let to = input
+        .get("to")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|v| v.contains('@'))
+        .ok_or_else(|| Error::BadRequest("'to' must be an e-mail address".to_string()))?;
+    let store = crate::services::store_settings::get_settings(ctx).await?;
+    let sender = crate::services::mail::load_settings(&ctx.db).await?;
+    let now = chrono::Utc::now();
+    Ok(serde_json::json!({
+        "to": to,
+        "subject": format!("Test e-mail · {}", store.store_name),
+        "text": "This is a test message. If you can read it, the plugin can send e-mail.",
+        "from_email": sender.as_ref().and_then(|s| s.from_email.clone()),
+        "from_name": sender.as_ref().and_then(|s| s.from_name.clone()),
+        "amz_date": now.format("%Y%m%dT%H%M%SZ").to_string(),
+        "date_stamp": now.format("%Y%m%d").to_string(),
+    }))
 }
 
 fn require_complete(missing: &[String]) -> Result<()> {

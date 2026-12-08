@@ -96,8 +96,10 @@ Use it for vendor APIs (Amazon SES, Resend, SendGrid, ...). Plain SMTP needs no 
 recently updated active `email` plugin replaces SMTP.
 
 - `send_email(input_json) -> output_json`
-- Input: `{ "to", "subject", "text", "from_email", "from_name", "config" }`. `from_email` and
-  `from_name` are the sender set in the Admin and may be `null`.
+- Input: `{ "to", "subject", "text", "from_email", "from_name", "amz_date", "date_stamp", "config" }`.
+  `from_email` and `from_name` are the sender set in the Admin and may be `null`. A plugin has no
+  clock: `amz_date` (`20260101T120000Z`) and `date_stamp` (`20260101`) give the time for requests
+  that must be signed, like Amazon SES.
 - Output: `{ "ok": true }`, or `{ "ok": false, "error": "reason" }`.
 
 Declare the API host in `permissions`. Messages can contain sign-in codes and password reset links:

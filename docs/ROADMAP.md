@@ -194,16 +194,20 @@ never stores card data.
 The core already sends e-mail over SMTP and accepts `email` plugins for vendor APIs. This phase adds
 the first two official ones, each in its own repository.
 
-- [ ] Plugin `oxid-store/oxid-store-plugin-ses` for Amazon SES: API access key and region as
-  settings, the secret key stored encrypted, and the SES host as the only allowed host.
-- [ ] Plugin `oxid-store/oxid-store-plugin-resend` for Resend: API key as a secret setting, and the
-  Resend host as the only allowed host.
-- [ ] Both send the store's transactional e-mail (order, account and password recovery) through the
+- [x] Plugin [`oxid-store/oxid-store-plugin-ses`](https://github.com/oxid-store/oxid-store-plugin-ses)
+  for Amazon SES: region and access key as settings, the secret key stored encrypted, and
+  `email.*.amazonaws.com` as the only allowed host. Requests are signed with Signature Version 4,
+  checked against the AWS test vector. The core now passes `amz_date` and `date_stamp` to
+  `send_email`, because a plugin has no clock.
+- [x] Plugin [`oxid-store/oxid-store-plugin-resend`](https://github.com/oxid-store/oxid-store-plugin-resend)
+  for Resend: API key as a secret setting, and `api.resend.com` as the only allowed host.
+- [x] Both send the store's transactional e-mail (order, account and password recovery) through the
   existing `send_email` contract, with the sender address and name taken from the store settings.
-- [ ] A failed send is reported to the Admin with a clear reason, and the plugin never logs the
-  message, because it can hold sign-in codes and reset links.
-- [ ] Test with each provider's sandbox or test mode: delivered, rejected address, wrong key and a
-  provider outage.
+- [x] A failed send is reported to the Admin with a clear reason (refused key, rejected message,
+  rate limit, outage), and the plugin never logs the message or repeats it in an error.
+- [ ] Test with each provider's sandbox or test mode. Done so far, against the real APIs with false
+  keys: wrong key and missing settings. Still open: delivered and rejected address (they need a
+  verified account), and a provider outage.
 
 ## Phase 14 · AI chat in the Admin
 

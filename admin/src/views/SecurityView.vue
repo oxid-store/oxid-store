@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import {
   apiRequest,
   type EmailSettings,
@@ -77,6 +77,18 @@ async function save() {
     saving.value = false
   }
 }
+
+const usingPlugin = computed(() => Boolean(settings.value?.plugin))
+
+// What the store sends from, and through whom, so the owner sees it before testing.
+const summary = computed(() => {
+  const s = settings.value
+  if (!s) return ''
+  const via = s.plugin ? s.plugin : s.enabled && s.smtp_host ? `SMTP (${s.smtp_host})` : ''
+  if (!via) return t('sec.sendingNone')
+  const from = s.from_email ? (s.from_name ? `${s.from_name} <${s.from_email}>` : s.from_email) : ''
+  return from ? t('sec.sendingAs', { via, from }) : t('sec.sendingNoSender', { via })
+})
 
 async function sendTest() {
   mail.clear()
@@ -158,19 +170,20 @@ onMounted(async () => {
           <p class="muted" style="margin: 0; font-size: 14px">
             {{ settings?.plugin ? t('sec.pluginInUse', { plugin: settings.plugin }) : t('sec.emailDesc') }}
           </p>
+          <p v-if="summary" class="mono" style="margin: 0; font-size: 13px">{{ summary }}</p>
           <FeedbackBar :error="mail.error.value" :feedback="mail.feedback.value" />
           <form style="display: grid; gap: 18px" @submit.prevent="save">
-            <label class="ob-row" style="gap: 8px"><input v-model="form.enabled" type="checkbox" /> {{ t('sec.useSmtp') }}</label>
+            <label v-if="!usingPlugin" class="ob-row" style="gap: 8px"><input v-model="form.enabled" type="checkbox" /> {{ t('sec.useSmtp') }}</label>
             <div class="ob-grid-auto">
-              <div class="field-wrap">
+              <div v-if="!usingPlugin" class="field-wrap">
                 <label class="label" for="smtp-host">{{ t('sec.host') }}</label>
                 <input id="smtp-host" v-model="form.smtp_host" class="field" placeholder="smtp.example.com" />
               </div>
-              <div class="field-wrap">
+              <div v-if="!usingPlugin" class="field-wrap">
                 <label class="label" for="smtp-port">{{ t('sec.port') }}</label>
                 <input id="smtp-port" v-model.number="form.smtp_port" type="number" min="1" max="65535" class="field" />
               </div>
-              <div class="field-wrap">
+              <div v-if="!usingPlugin" class="field-wrap">
                 <label class="label" for="smtp-security">{{ t('sec.security') }}</label>
                 <select id="smtp-security" v-model="form.smtp_security" class="field">
                   <option value="starttls">STARTTLS (587)</option>
@@ -178,11 +191,11 @@ onMounted(async () => {
                   <option value="none">{{ t('sec.noTls') }}</option>
                 </select>
               </div>
-              <div class="field-wrap">
+              <div v-if="!usingPlugin" class="field-wrap">
                 <label class="label" for="smtp-user">{{ t('sec.username') }}</label>
                 <input id="smtp-user" v-model="form.smtp_username" class="field" autocomplete="off" />
               </div>
-              <div class="field-wrap">
+              <div v-if="!usingPlugin" class="field-wrap">
                 <label class="label" for="smtp-pass">{{ t('login.password') }}</label>
                 <input
                   id="smtp-pass"

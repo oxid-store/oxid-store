@@ -32,6 +32,9 @@ const qrImage = computed(() => {
   const data = text('qr_code_image')
   return /^[A-Za-z0-9+/=]+$/.test(data) && data.length > 100 ? `data:image/png;base64,${data}` : ''
 })
+const METHODS: Record<string, string> = { pix: 'Pix', boleto: 'Boleto', credit_card: 'Cartão de crédito' }
+const methodLabel = computed(() => METHODS[text('method')] ?? '')
+const notice = computed(() => text('notice'))
 const digitableLine = computed(() => text('digitable_line'))
 const boletoUrl = computed(() => (text('boleto_url').startsWith('https://') ? text('boleto_url') : ''))
 // Gateways externos costumam devolver um link; só https é seguido.
@@ -66,68 +69,81 @@ function cancel() {
 </script>
 
 <template>
-  <section class="bg-white rounded-3xl border border-amber-300 p-6 space-y-4">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <h2 class="font-semibold text-stone-900">Pagamento pendente · {{ formatCents(order.total_cents) }}</h2>
-      <span v-if="secondsLeft !== null && !expired" class="text-xs font-mono text-amber-800">
-        Estoque reservado por {{ countdown }}
-      </span>
+  <section class="bg-white rounded-3xl border border-stone-200 overflow-hidden">
+    <header class="flex flex-wrap items-end justify-between gap-3 bg-amber-50 border-b border-amber-200 px-6 py-5">
+      <div>
+        <p class="text-sm text-amber-900">Aguardando pagamento{{ methodLabel ? ` · ${methodLabel}` : '' }}</p>
+        <p class="text-3xl font-semibold tracking-tight text-stone-900">{{ formatCents(order.total_cents) }}</p>
+      </div>
+      <p v-if="secondsLeft !== null && !expired" class="rounded-full bg-white border border-amber-300 px-3 py-1 text-sm text-amber-900">
+        Reservado por <span class="font-mono tabular-nums font-semibold">{{ countdown }}</span>
+      </p>
+    </header>
+
+    <div class="px-6 py-6 space-y-5">
+      <p v-if="expired" class="text-sm text-stone-600">
+        O prazo de pagamento terminou. O pedido será cancelado em instantes; não pague o código anterior.
+      </p>
+
+      <template v-else>
+        <div v-if="pixCode" class="grid sm:grid-cols-[auto_1fr] gap-6 items-center">
+          <img v-if="qrImage" :src="qrImage" alt="QR code do Pix" width="176" height="176" class="mx-auto rounded-2xl border border-stone-200" />
+          <div class="space-y-3 min-w-0">
+            <p class="text-sm text-stone-700">Abra o app do seu banco, escolha pagar com Pix e leia o código ao lado, ou copie o código abaixo.</p>
+            <pre class="bg-stone-100 border border-stone-200 rounded-xl p-3 text-xs font-mono whitespace-pre-wrap break-all max-h-24 overflow-auto">{{ pixCode }}</pre>
+            <div class="flex flex-wrap gap-3">
+              <button type="button" class="rounded-xl bg-stone-900 hover:bg-stone-800 text-white px-5 py-2.5 text-sm font-semibold cursor-pointer" @click="copy">
+                Copiar código Pix
+              </button>
+              <button
+                v-if="order.payment_plugin_id === 'pix-mock' && order.payment_external_id"
+                type="button"
+                :disabled="busy"
+                class="rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white px-5 py-2.5 text-sm font-semibold cursor-pointer"
+                @click="run(() => simulatePixPayment(order.payment_external_id!), 'Pagamento confirmado!')"
+              >
+                Simular pagamento (demo)
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div v-else-if="boletoUrl || digitableLine" class="space-y-3">
+          <p class="text-sm text-stone-700">Pague o boleto no app do banco com o número abaixo, ou abra o boleto para imprimir.</p>
+          <pre v-if="digitableLine" class="bg-stone-100 border border-stone-200 rounded-xl p-3 text-xs font-mono whitespace-pre-wrap break-all">{{ digitableLine }}</pre>
+          <a v-if="boletoUrl" :href="boletoUrl" target="_blank" rel="noopener noreferrer" class="inline-block rounded-xl bg-stone-900 hover:bg-stone-800 text-white px-5 py-2.5 text-sm font-semibold">
+            Abrir o boleto
+          </a>
+        </div>
+
+        <div v-else-if="paymentUrl" class="space-y-3">
+          <p class="text-sm text-stone-700">
+            {{ notice ? 'Não foi possível mostrar o código aqui, mas você pode pagar na página segura de pagamento.' : 'Você conclui o pagamento na página segura do provedor e volta para cá.' }}
+          </p>
+          <a :href="paymentUrl" target="_blank" rel="noopener noreferrer" class="inline-block rounded-xl bg-stone-900 hover:bg-stone-800 text-white px-5 py-2.5 text-sm font-semibold">
+            Ir para o pagamento
+          </a>
+        </div>
+
+        <button
+          v-else-if="!order.payment_external_id"
+          type="button"
+          :disabled="busy"
+          class="rounded-xl bg-stone-900 disabled:opacity-40 text-white px-5 py-2.5 text-sm font-semibold cursor-pointer"
+          @click="run(() => orderAction(order.id, 'pay'), 'Cobrança gerada')"
+        >
+          Gerar pagamento
+        </button>
+        <p v-else class="text-sm text-stone-600">Siga as instruções do meio de pagamento escolhido.</p>
+      </template>
+
+      <p v-if="error" class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">{{ error }}</p>
     </div>
 
-    <p v-if="expired" class="text-sm text-stone-600">
-      O prazo de pagamento terminou. O pedido será cancelado em instantes; não pague o código anterior.
-    </p>
-
-    <template v-else>
-      <template v-if="pixCode">
-        <img v-if="qrImage" :src="qrImage" alt="QR code do Pix" width="200" height="200" class="mx-auto rounded-xl border border-stone-200" />
-        <pre class="bg-stone-100 border border-stone-200 rounded-xl p-3.5 text-xs font-mono whitespace-pre-wrap break-all">{{ pixCode }}</pre>
-        <div class="flex flex-wrap gap-3">
-          <button type="button" class="rounded-xl bg-stone-900 text-white px-5 py-2.5 text-sm font-semibold cursor-pointer" @click="copy">
-            Copiar código Pix
-          </button>
-          <button
-            v-if="order.payment_plugin_id === 'pix-mock' && order.payment_external_id"
-            type="button"
-            :disabled="busy"
-            class="rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white px-5 py-2.5 text-sm font-semibold cursor-pointer"
-            @click="run(() => simulatePixPayment(order.payment_external_id!), 'Pagamento confirmado!')"
-          >
-            Simular pagamento (demo)
-          </button>
-        </div>
-      </template>
-      <template v-else-if="boletoUrl || digitableLine">
-        <pre v-if="digitableLine" class="bg-stone-100 border border-stone-200 rounded-xl p-3.5 text-xs font-mono whitespace-pre-wrap break-all">{{ digitableLine }}</pre>
-        <a v-if="boletoUrl" :href="boletoUrl" target="_blank" rel="noopener noreferrer" class="inline-block rounded-xl bg-stone-900 text-white px-5 py-2.5 text-sm font-semibold">
-          Abrir o boleto
-        </a>
-      </template>
-      <a
-        v-else-if="paymentUrl"
-        :href="paymentUrl"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="inline-block rounded-xl bg-stone-900 text-white px-5 py-2.5 text-sm font-semibold"
-      >
-        Ir para o pagamento
-      </a>
-      <button
-        v-else-if="!order.payment_external_id"
-        type="button"
-        :disabled="busy"
-        class="rounded-xl bg-stone-900 disabled:opacity-40 text-white px-5 py-2.5 text-sm font-semibold cursor-pointer"
-        @click="run(() => orderAction(order.id, 'pay'), 'Cobrança gerada')"
-      >
-        Gerar pagamento
+    <footer class="border-t border-stone-100 px-6 py-3">
+      <button type="button" :disabled="busy" class="text-xs text-stone-500 hover:text-red-700 hover:underline cursor-pointer" @click="cancel">
+        Cancelar pedido
       </button>
-      <p v-else class="text-sm text-stone-600">Siga as instruções do meio de pagamento escolhido.</p>
-    </template>
-
-    <p v-if="error" class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">{{ error }}</p>
-
-    <button type="button" :disabled="busy" class="text-xs font-semibold text-red-700 hover:underline cursor-pointer" @click="cancel">
-      Cancelar pedido
-    </button>
+    </footer>
   </section>
 </template>

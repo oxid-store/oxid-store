@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import FavoriteButton from '../components/FavoriteButton.vue'
 import ProductCard from '../components/ProductCard.vue'
 import ProductShelf from '../components/ProductShelf.vue'
+import SubscribeBox from '../components/SubscribeBox.vue'
 import {
   addToCart,
   discountPercent,
@@ -359,6 +360,8 @@ async function handleAddToCart() {
             }}
           </button>
         </div>
+
+        <SubscribeBox :variant-ids="product.variants.map((v) => v.id)" />
 
         <div v-if="error" class="rounded-xl bg-red-50 border border-red-200 text-red-700 px-3.5 py-2.5 text-sm">
           {{ error }}

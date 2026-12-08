@@ -7,6 +7,7 @@ pub mod media;
 pub mod privacy;
 pub mod products;
 pub mod spa;
+pub mod subscriptions;
 pub mod webhooks;
 
 use loco_rs::prelude::*;

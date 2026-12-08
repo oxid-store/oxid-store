@@ -75,6 +75,10 @@ pub async fn order_has_access(ctx: &AppContext, order: &orders::Model) -> Result
     if !PAID_STATUSES.contains(&order.status.as_str()) {
         return Ok(false);
     }
+    // A subscription order gives access only while the subscription lasts.
+    if super::subscriptions::blocks_access(ctx, order.id).await? {
+        return Ok(false);
+    }
     let refunded: i64 = refunds::Entity::find()
         .filter(refunds::Column::OrderId.eq(order.id))
         .filter(refunds::Column::Status.ne("failed"))

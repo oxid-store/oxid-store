@@ -40,6 +40,7 @@ impl Initializer for WebhookDispatcherInitializer {
             Arc::new(WebhookEventSubscriber),
             Arc::new(OrderEmailSubscriber { ctx: ctx.clone() }),
             Arc::new(IntegrationSubscriber),
+            Arc::new(crate::services::subscriptions::SubscriptionSubscriber { ctx: ctx.clone() }),
         ];
         // Plugins run in their own loop too: they may call slow services.
         let plugin_ctx = ctx.clone();

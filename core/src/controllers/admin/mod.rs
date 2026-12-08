@@ -15,6 +15,7 @@ pub mod privacy;
 pub mod products;
 pub mod spa;
 pub mod storefront_theme;
+pub mod subscriptions;
 pub mod system;
 pub mod team;
 pub mod webhooks;

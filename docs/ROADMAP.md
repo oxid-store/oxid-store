@@ -168,19 +168,26 @@ never stores card data.
 | Retry schedule after a failed charge, then suspension | Gateway-specific retry rules |
 | Access to digital products while the subscription is active | |
 
-- [ ] Plans: price, billing period, trial and which products or access they include.
-- [ ] Subscription lifecycle: start, renew, pause, resume, cancel at the end of the period or now,
-  and change plan.
-- [ ] Renewal creates an order each cycle, so reports, refunds and after-sales keep working.
-- [ ] Failed charges: retries, past-due state, e-mail to the customer and suspension of access.
-- [ ] Customer account: see the next charge, change the payment method, pause and cancel.
-- [ ] Admin and MCP: list and filter subscriptions, pause, cancel, change plan and see renewals.
+- [x] Plans: price and billing period (week, month, year), for digital products. The plan's price
+  is copied to each subscription, so a price change only affects new subscribers.
+- [ ] Trial period, and plans that give access to several products.
+- [x] Subscription lifecycle: start (the first payment activates it), renew, pause, resume, cancel at
+  the end of the period or now. Still open: change plan.
+- [x] Renewal creates an order each cycle, three days before the period ends, so reports, refunds
+  and after-sales keep working. The customer pays it from the order page and gets the usual
+  new-order e-mail.
+- [x] Failed charges: an unpaid renewal turns the subscription past due when the period ends, and
+  it is canceled after 7 days. The customer gets an e-mail at each step, and access to digital
+  products closes with the subscription. Still open: automatic retries (they need the plugin).
+- [x] Customer account: see the next charge, pause, resume and cancel. Still open: change the
+  payment method.
+- [x] Admin and MCP: plans, list and filter subscriptions, pause, resume and cancel. Still open:
+  change plan and see the renewals of one subscription.
 - [ ] Payment plugin contract for recurring charges (`charge_subscription`) and its webhook.
-- [ ] Domain events `subscription.created`, `subscription.renewed`, `subscription.past_due` and
+- [x] Domain events `subscription.created`, `subscription.renewed`, `subscription.past_due` and
   `subscription.canceled`.
-- [ ] Price changes apply to new subscribers, and existing ones keep their price until the owner
-  changes it.
-- [ ] Notice e-mail before a renewal, and a visible way to cancel.
+- [x] Price changes apply to new subscribers, and existing ones keep their price.
+- [ ] Notice e-mail before a renewal (today the new-order e-mail serves as the notice).
 
 ## Phase 13 · E-mail plugins
 

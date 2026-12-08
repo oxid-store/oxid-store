@@ -788,6 +788,30 @@ fn all_tools() -> Vec<(String, Value)> {
             id_schema("id"),
         ),
         tool_def(
+            "list_subscription_plans",
+            "orders",
+            "Subscription plans: name, product, price and billing period.",
+            json!({ "type": "object", "properties": {} }),
+        ),
+        tool_def(
+            "list_subscriptions",
+            "orders",
+            "Subscriptions with customer, status (pending, active, past_due, paused, canceled), price and next renewal date.",
+            json!({ "type": "object", "properties": {
+                "status": { "type": "string", "enum": ["pending", "active", "past_due", "paused", "canceled"] },
+                "customer_id": { "type": "string", "format": "uuid" }
+            } }),
+        ),
+        tool_def(
+            "update_subscription",
+            "orders",
+            "Pauses, resumes or cancels a subscription. cancel_at_period_end lets the paid period finish; cancel_now ends access at once.",
+            obj(&["id", "action"], json!({
+                "id": uuid_prop(),
+                "action": { "type": "string", "enum": ["pause", "resume", "cancel_at_period_end", "cancel_now", "keep_subscription"] }
+            })),
+        ),
+        tool_def(
             "list_product_files",
             "catalog",
             "Files sold with a digital product: name, type, size and checksum. Never the file contents.",
@@ -1040,6 +1064,9 @@ fn required_scope_for_tool(name: &str) -> Option<&'static str> {
         | "list_orders"
         | "get_order"
         | "list_order_downloads"
+        | "list_subscription_plans"
+        | "list_subscriptions"
+        | "update_subscription"
         | "update_order_download"
         | "update_order"
         | "update_order_status"
@@ -1483,6 +1510,24 @@ async fn execute_tool(
                 .filter(|u| u.role == "customer")
                 .ok_or(Error::NotFound)?;
             privacy::export(ctx, &user).await
+        }
+        "list_subscription_plans" => Ok(serde_json::to_value(
+            crate::services::subscriptions::plan_views(ctx, false).await?,
+        )?),
+        "list_subscriptions" => {
+            let customer = args["customer_id"].as_str().and_then(|s| Uuid::parse_str(s).ok());
+            let status = args["status"].as_str().map(ToString::to_string);
+            Ok(serde_json::to_value(
+                crate::services::subscriptions::list(ctx, customer, status).await?,
+            )?)
+        }
+        "update_subscription" => {
+            let action: crate::services::subscriptions::Action =
+                serde_json::from_value(args["action"].clone())
+                    .map_err(|_| Error::BadRequest("invalid action".to_string()))?;
+            Ok(serde_json::to_value(
+                crate::services::subscriptions::act(ctx, uuid_arg(&args, "id")?, None, action, actor).await?,
+            )?)
         }
         "list_product_files" => Ok(serde_json::to_value(
             crate::services::product_files::list(ctx, uuid_arg(&args, "product_id")?).await?,

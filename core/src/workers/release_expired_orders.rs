@@ -41,6 +41,20 @@ impl Initializer for ReservationReaperInitializer {
             }
         });
 
+        // Renewals: create the order a few days before a period ends, and close what is not paid.
+        let renewal_ctx = ctx.clone();
+        tokio::spawn(async move {
+            let mut interval = tokio::time::interval(Duration::from_secs(300));
+            loop {
+                interval.tick().await;
+                match crate::services::subscriptions::tick(&renewal_ctx).await {
+                    Ok(count) if count > 0 => tracing::info!(changed = count, "subscriptions updated"),
+                    Err(err) => tracing::error!(error = %err, "subscription renewal pass failed"),
+                    _ => {}
+                }
+            }
+        });
+
         Ok(router)
     }
 }

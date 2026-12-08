@@ -10,6 +10,7 @@ import ProductEditView from './views/ProductEditView.vue'
 import CollectionsView from './views/CollectionsView.vue'
 import ManufacturersView from './views/ManufacturersView.vue'
 import DiscountsView from './views/DiscountsView.vue'
+import SubscriptionsView from './views/SubscriptionsView.vue'
 import MediaView from './views/MediaView.vue'
 import OrdersView from './views/OrdersView.vue'
 import OrderDetailView from './views/OrderDetailView.vue'
@@ -41,6 +42,7 @@ const router = createRouter({
     { path: '/collections', name: 'collections', component: CollectionsView },
     { path: '/manufacturers', name: 'manufacturers', component: ManufacturersView },
     { path: '/discounts', name: 'discounts', component: DiscountsView },
+    { path: '/subscriptions', name: 'subscriptions', component: SubscriptionsView },
     { path: '/media', name: 'media', component: MediaView },
     { path: '/orders', name: 'orders', component: OrdersView },
     { path: '/orders/:id', name: 'order-detail', component: OrderDetailView },

@@ -18,9 +18,11 @@ import AddressBook from '../components/account/AddressBook.vue'
 import ProfileForm from '../components/account/ProfileForm.vue'
 import SecurityForm from '../components/account/SecurityForm.vue'
 import PrivacyForm from '../components/account/PrivacyForm.vue'
+import AccountSubscriptions from '../components/account/AccountSubscriptions.vue'
 
 const TABS = [
   { id: 'orders', label: 'Pedidos' },
+  { id: 'subscriptions', label: 'Assinaturas' },
   { id: 'addresses', label: 'Endereços' },
   { id: 'profile', label: 'Meus dados' },
   { id: 'security', label: 'Segurança' },
@@ -126,7 +128,8 @@ watch(() => customer.value?.id, loadOrders, { immediate: true })
         </router-link>
       </nav>
 
-      <AddressBook v-if="tab === 'addresses'" :key="customer.id" />
+      <AccountSubscriptions v-if="tab === 'subscriptions'" :key="customer.id" />
+      <AddressBook v-else-if="tab === 'addresses'" :key="customer.id" />
       <ProfileForm v-else-if="tab === 'profile'" :key="customer.id" />
       <div v-else-if="tab === 'security'" :key="customer.id" class="space-y-6">
         <SecurityForm />

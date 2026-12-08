@@ -34,6 +34,7 @@ pub fn register(routes: AppRoutes) -> AppRoutes {
         .add_route(admin_discounts())
         .add_route(admin_media())
         .add_route(admin_orders())
+        .add_route(admin_subscriptions())
         .add_route(admin_plugins())
         .add_route(admin_storefront_theme())
         .add_route(admin_system())
@@ -169,7 +170,7 @@ fn storefront_carts() -> Routes {
 }
 
 fn storefront_checkout() -> Routes {
-    use crate::controllers::storefront::checkout as handlers;
+    use crate::controllers::storefront::{checkout as handlers, subscriptions as subscriptions_sf};
 
     Routes::new()
         .prefix("/api/v1/storefront")
@@ -184,6 +185,10 @@ fn storefront_checkout() -> Routes {
         .add("/orders/{id}/messages", get(handlers::list_my_messages))
         .add("/orders/{id}/messages", post(handlers::post_my_message))
         .add("/orders/{id}/downloads", get(handlers::list_my_downloads))
+        .add("/subscription-plans", get(subscriptions_sf::plans))
+        .add("/subscriptions", get(subscriptions_sf::mine))
+        .add("/subscriptions", post(subscriptions_sf::subscribe))
+        .add("/subscriptions/{id}", post(subscriptions_sf::act))
         .add(
             "/downloads/{grant_id}",
             get(handlers::download_file).layer(from_fn(rate_limit::download)),
@@ -348,6 +353,18 @@ fn admin_media() -> Routes {
         .add("/", get(handlers::list))
         .add("/upload", post(handlers::upload))
         .add("/{id}", delete(handlers::remove))
+}
+
+fn admin_subscriptions() -> Routes {
+    use crate::controllers::admin::subscriptions as handlers;
+
+    Routes::new()
+        .prefix("/api/v1/admin")
+        .add("/subscription-plans", get(handlers::list_plans))
+        .add("/subscription-plans", post(handlers::create_plan))
+        .add("/subscription-plans/{id}", patch(handlers::update_plan))
+        .add("/subscriptions", get(handlers::list))
+        .add("/subscriptions/{id}", post(handlers::act))
 }
 
 fn admin_orders() -> Routes {

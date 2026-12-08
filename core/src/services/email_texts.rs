@@ -75,6 +75,37 @@ pub fn downloads_message(language: Language, store: &str, to: &str, order: &str,
     message(to, store, subject, format!("{intro}\n\n{block}"))
 }
 
+/// `kind`: `past_due`, `canceled` or `suspended`.
+pub fn subscription_message(language: Language, store: &str, to: &str, kind: &str, plan: &str) -> Email {
+    let (subject, body) = match kind {
+        "past_due" => (
+            language.pick("Pagamento da assinatura pendente", "Pago de la suscripción pendiente", "Subscription payment due"),
+            language.pick(
+                "O pagamento da assinatura {plan} está pendente. Pague o pedido na sua conta para manter o acesso.",
+                "El pago de la suscripción {plan} está pendiente. Pague el pedido en su cuenta para mantener el acceso.",
+                "The payment for your {plan} subscription is due. Pay the order in your account to keep access.",
+            ),
+        ),
+        "suspended" => (
+            language.pick("Assinatura encerrada", "Suscripción finalizada", "Subscription ended"),
+            language.pick(
+                "A assinatura {plan} foi encerrada por falta de pagamento.",
+                "La suscripción {plan} finalizó por falta de pago.",
+                "Your {plan} subscription ended because it was not paid.",
+            ),
+        ),
+        _ => (
+            language.pick("Assinatura cancelada", "Suscripción cancelada", "Subscription canceled"),
+            language.pick(
+                "A assinatura {plan} foi cancelada e não será mais cobrada.",
+                "La suscripción {plan} fue cancelada y no se cobrará más.",
+                "Your {plan} subscription is canceled and will not be charged again.",
+            ),
+        ),
+    };
+    message(to, store, subject, body.replace("{plan}", plan))
+}
+
 pub fn test_message(language: Language, store: &str, to: &str) -> Email {
     let subject = language.pick("E-mail de teste", "Correo de prueba", "Test e-mail");
     let body = language.pick(

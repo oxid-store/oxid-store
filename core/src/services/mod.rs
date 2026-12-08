@@ -32,6 +32,7 @@ pub mod privacy;
 pub mod rate_limit;
 pub mod seo;
 pub mod storage;
+pub mod subscriptions;
 pub mod store_settings;
 pub mod team;
 pub mod themes;

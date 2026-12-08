@@ -35,6 +35,7 @@ mod m20250123_000110_plugin_data;
 mod m20250124_000120_plugin_data_version;
 mod m20250125_000130_digital_products;
 mod m20250126_000140_download_grants;
+mod m20250127_000150_subscriptions;
 
 pub struct Migrator;
 
@@ -77,6 +78,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20250124_000120_plugin_data_version::Migration),
             Box::new(m20250125_000130_digital_products::Migration),
             Box::new(m20250126_000140_download_grants::Migration),
+            Box::new(m20250127_000150_subscriptions::Migration),
         ]
     }
 }

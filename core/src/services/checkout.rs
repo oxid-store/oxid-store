@@ -223,7 +223,7 @@ pub struct DashboardStats {
     pub low_stock_variants: u64,
 }
 
-fn generate_order_number() -> String {
+pub(crate) fn generate_order_number() -> String {
     let date = Utc::now().format("%Y%m%d");
     let suffix = Uuid::new_v4().simple().to_string();
     format!("OX-{}-{}", date, suffix[..6].to_uppercase())

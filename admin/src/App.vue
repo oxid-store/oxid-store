@@ -75,6 +75,7 @@ const navGroups = computed(() => [
       { to: '/messages', icon: 'messages' as NavIconName, label: t('nav.messages'), badge: awaitingCount.value },
       { to: '/customers', icon: 'customers' as NavIconName, label: t('nav.customers') },
       { to: '/discounts', icon: 'discounts' as NavIconName, label: t('nav.discounts') },
+      { to: '/subscriptions', icon: 'orders' as NavIconName, label: t('nav.subscriptions') },
     ],
   },
   {

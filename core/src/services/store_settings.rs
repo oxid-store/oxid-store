@@ -76,6 +76,10 @@ pub struct StoreSettingsDto {
     /// Customers can send messages about their orders.
     pub customer_messages_enabled: bool,
     pub tracking_scripts: Vec<TrackingScript>,
+    /// `#rrggbb`, used in the header of the e-mails.
+    pub brand_color: Option<String>,
+    /// The logo shown in the e-mails: an `https://` address or a path on this store.
+    pub logo_url: Option<String>,
     pub updated_at: chrono::DateTime<chrono::FixedOffset>,
 }
 
@@ -96,6 +100,8 @@ pub struct UpdateStoreSettingsInput {
     pub show_cookie_notice: Option<bool>,
     pub customer_messages_enabled: Option<bool>,
     pub tracking_scripts: Option<Vec<TrackingScript>>,
+    pub brand_color: Option<String>,
+    pub logo_url: Option<String>,
 }
 
 impl From<store_settings::Model> for StoreSettingsDto {
@@ -118,6 +124,8 @@ impl From<store_settings::Model> for StoreSettingsDto {
             show_cookie_notice: m.show_cookie_notice,
             customer_messages_enabled: m.customer_messages_enabled,
             tracking_scripts: serde_json::from_value(m.tracking_scripts).unwrap_or_default(),
+            brand_color: m.brand_color,
+            logo_url: m.logo_url,
             updated_at: m.updated_at,
         }
     }
@@ -149,6 +157,8 @@ async fn ensure_row(ctx: &AppContext) -> Result<store_settings::Model> {
         show_cookie_notice: Set(true),
         customer_messages_enabled: Set(true),
         tracking_scripts: Set(json!([])),
+        brand_color: Set(None),
+        logo_url: Set(None),
         updated_at: Set(now),
     }
     .insert(&ctx.db)
@@ -179,6 +189,8 @@ fn settings_snapshot(dto: &StoreSettingsDto) -> Value {
         "show_cookie_notice": dto.show_cookie_notice,
         "customer_messages_enabled": dto.customer_messages_enabled,
         "tracking_scripts": dto.tracking_scripts,
+        "brand_color": dto.brand_color,
+        "logo_url": dto.logo_url,
     })
 }
 
@@ -333,6 +345,39 @@ pub async fn update_settings(
     if let Some(scripts) = input.tracking_scripts {
         validate_scripts(&scripts)?;
         active.tracking_scripts = Set(json!(scripts));
+    }
+
+    if let Some(color) = input.brand_color {
+        let color = color.trim().to_ascii_lowercase();
+        if color.is_empty() {
+            active.brand_color = Set(None);
+        } else {
+            let valid = color.len() == 7
+                && color.starts_with('#')
+                && color[1..].chars().all(|c| c.is_ascii_hexdigit());
+            if !valid {
+                return Err(Error::BadRequest("brand_color must look like #1a2b3c".to_string()));
+            }
+            active.brand_color = Set(Some(color));
+        }
+    }
+
+    if let Some(logo) = input.logo_url {
+        let logo = logo.trim().to_string();
+        if logo.is_empty() {
+            active.logo_url = Set(None);
+        } else {
+            let valid = logo.len() <= 500
+                && (logo.starts_with("https://") || logo.starts_with("http://") || logo.starts_with('/'))
+                && !logo.starts_with("//")
+                && !logo.chars().any(|c| c.is_whitespace() || c == '"' || c == '<' || c == '>');
+            if !valid {
+                return Err(Error::BadRequest(
+                    "logo_url must be an http(s) address or a path on this store".to_string(),
+                ));
+            }
+            active.logo_url = Set(Some(logo));
+        }
     }
 
     active.updated_at = Set(Utc::now().fixed_offset());

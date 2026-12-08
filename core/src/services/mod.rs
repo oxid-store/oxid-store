@@ -13,6 +13,8 @@ pub mod checkout;
 pub mod collections;
 pub mod customers;
 pub mod discounts;
+pub mod email_render;
+pub mod email_templates;
 pub mod email_texts;
 pub mod events;
 pub mod integrations;

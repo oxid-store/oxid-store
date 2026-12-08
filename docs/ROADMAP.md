@@ -209,6 +209,21 @@ the first two official ones, each in its own repository.
   keys: wrong key and missing settings. Still open: delivered and rejected address (they need a
   verified account), and a provider outage.
 
+## Phase 13b · E-mail templates and branding
+
+The e-mails the store sends today are plain text with fixed wording. The owner should be able to
+make them look like the store, without a marketing tool.
+
+- [x] Branding: a logo and one brand color in the store settings, used in a standard HTML layout.
+- [x] An "E-mails" area in the Admin to edit the subject and text of each transactional message
+  (order received, paid, shipped, delivered, canceled, sign-in code, password reset, downloads and
+  subscription notices), with variables such as `{order}` and `{total}`, a preview, a reset to the
+  default wording and a test send.
+- [x] E-mail plugins get an `html` field next to `text`, and SMTP sends both. Plugins that ignore
+  `html` keep working with the text.
+- [ ] Not included: campaigns and newsletters. A CRM or marketing tool does that, as an
+  integration plugin, and it needs the marketing opt-in of Phase 10 first.
+
 ## Phase 14 · AI chat in the Admin
 
 The store owner talks to an AI inside the Admin, with their own account at the AI provider. The

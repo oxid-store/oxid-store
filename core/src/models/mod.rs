@@ -12,6 +12,7 @@ pub mod customer_addresses;
 pub mod discounts;
 pub mod domain_events;
 pub mod email_outbox;
+pub mod email_templates;
 pub mod email_settings;
 pub mod legal_pages;
 pub mod manufacturers;

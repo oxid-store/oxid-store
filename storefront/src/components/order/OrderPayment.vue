@@ -27,6 +27,13 @@ function text(key: string): string {
   return typeof value === 'string' ? value : ''
 }
 const pixCode = computed(() => text('copy_paste'))
+// The QR code image comes as base64 PNG; only that is accepted, so nothing else can be injected.
+const qrImage = computed(() => {
+  const data = text('qr_code_image')
+  return /^[A-Za-z0-9+/=]+$/.test(data) && data.length > 100 ? `data:image/png;base64,${data}` : ''
+})
+const digitableLine = computed(() => text('digitable_line'))
+const boletoUrl = computed(() => (text('boleto_url').startsWith('https://') ? text('boleto_url') : ''))
 // Gateways externos costumam devolver um link; só https é seguido.
 const paymentUrl = computed(
   () => ['checkout_url', 'payment_url', 'url'].map(text).find((u) => u.startsWith('https://')) ?? '',
@@ -73,6 +80,7 @@ function cancel() {
 
     <template v-else>
       <template v-if="pixCode">
+        <img v-if="qrImage" :src="qrImage" alt="QR code do Pix" width="200" height="200" class="mx-auto rounded-xl border border-stone-200" />
         <pre class="bg-stone-100 border border-stone-200 rounded-xl p-3.5 text-xs font-mono whitespace-pre-wrap break-all">{{ pixCode }}</pre>
         <div class="flex flex-wrap gap-3">
           <button type="button" class="rounded-xl bg-stone-900 text-white px-5 py-2.5 text-sm font-semibold cursor-pointer" @click="copy">
@@ -88,6 +96,12 @@ function cancel() {
             Simular pagamento (demo)
           </button>
         </div>
+      </template>
+      <template v-else-if="boletoUrl || digitableLine">
+        <pre v-if="digitableLine" class="bg-stone-100 border border-stone-200 rounded-xl p-3.5 text-xs font-mono whitespace-pre-wrap break-all">{{ digitableLine }}</pre>
+        <a v-if="boletoUrl" :href="boletoUrl" target="_blank" rel="noopener noreferrer" class="inline-block rounded-xl bg-stone-900 text-white px-5 py-2.5 text-sm font-semibold">
+          Abrir o boleto
+        </a>
       </template>
       <a
         v-else-if="paymentUrl"

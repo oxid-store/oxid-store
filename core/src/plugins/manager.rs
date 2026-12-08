@@ -876,6 +876,10 @@ pub async fn send_with_email_plugin(
     let config = crypto::decrypt_config(&model.config_encrypted)?;
     let allowed_hosts = storage_allowed_hosts(&manifest, &config);
     message["config"] = config;
+    // A plugin has no clock, and a signed request (Amazon SES) needs the time.
+    let now = chrono::Utc::now();
+    message["amz_date"] = Value::String(now.format("%Y%m%dT%H%M%SZ").to_string());
+    message["date_stamp"] = Value::String(now.format("%Y%m%d").to_string());
     let output = wasm_host::call_extism_json(
         plugins_base_path(ctx).join(&model.slug).join("plugin.wasm"),
         allowed_hosts,

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { formatCents, orderAction, simulatePixPayment, type OrderDetail } from '../../lib/api'
-import { notify } from '../../lib/ui'
+import { askConfirm, notify } from '../../lib/ui'
 
 const props = defineProps<{ order: OrderDetail }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -62,8 +62,15 @@ async function copy() {
   notify('Código Pix copiado', 'success')
 }
 
-function cancel() {
-  if (!window.confirm('Cancelar este pedido?')) return
+async function cancel() {
+  const ok = await askConfirm({
+    title: 'Cancelar este pedido?',
+    message: 'O estoque reservado é liberado. Se você já pagou, não cancele: o pagamento será confirmado em instantes.',
+    confirmLabel: 'Cancelar pedido',
+    cancelLabel: 'Voltar',
+    danger: true,
+  })
+  if (!ok) return
   run(() => orderAction(props.order.id, 'cancel'), 'Pedido cancelado')
 }
 </script>

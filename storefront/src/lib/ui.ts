@@ -22,6 +22,31 @@ export const toasts = ref<ToastItem[]>([])
 
 let nextToastId = 1
 
+export interface ConfirmOptions {
+  title: string
+  message?: string
+  confirmLabel?: string
+  cancelLabel?: string
+  /** Ação que não tem volta: o botão fica vermelho. */
+  danger?: boolean
+}
+
+export const confirmState = ref<(ConfirmOptions & { resolve: (ok: boolean) => void }) | null>(null)
+
+/** Pergunta antes de uma ação. Troca o `window.confirm`; devolve `true` se a pessoa confirmou. */
+export function askConfirm(options: ConfirmOptions): Promise<boolean> {
+  confirmState.value?.resolve(false)
+  return new Promise((resolve) => {
+    confirmState.value = { ...options, resolve }
+  })
+}
+
+export function answerConfirm(ok: boolean) {
+  const current = confirmState.value
+  confirmState.value = null
+  current?.resolve(ok)
+}
+
 export function openCartDrawer() {
   searchOpen.value = false
   mobileMenuOpen.value = false

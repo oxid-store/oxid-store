@@ -18,6 +18,8 @@ pub struct Model {
     pub seo_title: Option<String>,
     pub seo_description: Option<String>,
     pub status: String,
+    /// `physical` (default) or `digital`. A digital product ships no goods and has no stock.
+    pub product_type: String,
     #[sea_orm(column_type = "JsonBinary")]
     pub metadata: Json,
     pub created_at: DateTimeWithTimeZone,

@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use crate::services::{
     auth::AuthAdmin,
+    product_files,
     catalog::{
         self, CreateProductInput, CreateVariantInput, ListProductsFilter, UpdateProductInput,
         UpdateVariantInput,
@@ -84,6 +85,62 @@ pub(crate) async fn delete_variant(
     Path((id, variant_id)): Path<(Uuid, Uuid)>,
 ) -> Result<Response> {
     catalog::delete_variant(&ctx, id, variant_id, &admin.audit_actor()).await?;
+    format::empty()
+}
+
+pub(crate) async fn list_files(
+    _admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    Path(id): Path<Uuid>,
+) -> Result<Response> {
+    format::json(product_files::list(&ctx, id).await?)
+}
+
+/// Receives one file for a digital product, straight to disk and in pieces.
+pub(crate) async fn upload_file(
+    admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    Path(id): Path<Uuid>,
+    mut multipart: Multipart,
+) -> Result<Response> {
+    while let Some(mut field) = multipart
+        .next_field()
+        .await
+        .map_err(|e| Error::BadRequest(format!("invalid multipart payload: {e}")))?
+    {
+        if field.name() != Some("file") {
+            continue;
+        }
+        let name = field.file_name().unwrap_or("file").to_string();
+        let content_type = field.content_type().map(ToString::to_string);
+        let mut upload = product_files::TempUpload::create(&ctx).await?;
+        while let Some(chunk) = field
+            .chunk()
+            .await
+            .map_err(|e| Error::BadRequest(format!("failed to read the file: {e}")))?
+        {
+            upload.write(&chunk).await?;
+        }
+        let saved = product_files::attach(
+            &ctx,
+            id,
+            upload,
+            &name,
+            content_type.as_deref(),
+            &admin.audit_actor(),
+        )
+        .await?;
+        return format::json(saved);
+    }
+    Err(Error::BadRequest("multipart field 'file' is required".to_string()))
+}
+
+pub(crate) async fn delete_file(
+    admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    Path((id, file_id)): Path<(Uuid, Uuid)>,
+) -> Result<Response> {
+    product_files::delete(&ctx, id, file_id, &admin.audit_actor()).await?;
     format::empty()
 }
 

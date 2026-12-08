@@ -1453,6 +1453,7 @@ mod tests {
             seo_title: None,
             seo_description: None,
             status: "active".into(),
+            product_type: "physical".to_string(),
             metadata: json!({}),
             created_at: now,
             updated_at: now,

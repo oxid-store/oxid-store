@@ -80,7 +80,10 @@ pub async fn report(ctx: &AppContext) -> Result<Value> {
         }
         if own.is_empty() {
             flag("no_variant", about.clone());
-        } else if p.status == "active" && own.iter().all(|v| v.available_stock() == 0) {
+        } else if p.status == "active"
+            && p.product_type != "digital"
+            && own.iter().all(|v| v.available_stock() == 0)
+        {
             flag("active_without_stock", about.clone());
         }
         if p.status == "draft" {

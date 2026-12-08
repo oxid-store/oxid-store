@@ -145,6 +145,15 @@ export interface ProductImage {
   position: number
 }
 
+export interface ProductFile {
+  id: string
+  file_name: string
+  content_type: string
+  size_bytes: number
+  sha256: string
+  created_at: string
+}
+
 export interface ProductDetail {
   id: string
   title: string
@@ -159,6 +168,7 @@ export interface ProductDetail {
   seo_title: string | null
   seo_description: string | null
   status: 'draft' | 'active' | 'archived'
+  product_type: 'physical' | 'digital'
   metadata: Record<string, unknown>
   collection_ids: string[]
   collections: CollectionModel[]

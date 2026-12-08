@@ -232,6 +232,7 @@ pub struct ProductDetail {
     pub seo_title: Option<String>,
     pub seo_description: Option<String>,
     pub status: String,
+    pub product_type: String,
     pub metadata: Value,
     pub collection_ids: Vec<Uuid>,
     pub collections: Vec<collections::Model>,
@@ -254,6 +255,7 @@ pub struct StorefrontProductDetail {
     pub seo_title: Option<String>,
     pub seo_description: Option<String>,
     pub status: String,
+    pub product_type: String,
     pub metadata: Value,
     pub collection_ids: Vec<Uuid>,
     pub collections: Vec<collections::Model>,
@@ -276,6 +278,7 @@ impl From<ProductDetail> for StorefrontProductDetail {
             seo_title: p.seo_title,
             seo_description: p.seo_description,
             status: p.status,
+            product_type: p.product_type,
             metadata: p.metadata,
             collection_ids: p.collection_ids,
             collections: p.collections,
@@ -337,6 +340,8 @@ pub struct CreateProductInput {
     pub seo_title: Option<String>,
     pub seo_description: Option<String>,
     pub status: Option<String>,
+    /// `physical` (default) or `digital`.
+    pub product_type: Option<String>,
     pub metadata: Option<Value>,
     pub collection_ids: Option<Vec<Uuid>>,
 }
@@ -355,6 +360,8 @@ pub struct UpdateProductInput {
     pub seo_title: Option<String>,
     pub seo_description: Option<String>,
     pub status: Option<String>,
+    /// `physical` (default) or `digital`.
+    pub product_type: Option<String>,
     pub metadata: Option<Value>,
     pub collection_ids: Option<Vec<Uuid>>,
 }
@@ -414,6 +421,21 @@ pub fn slugify(input: &str) -> String {
     }
 
     slug.trim_matches('-').to_string()
+}
+
+pub const PRODUCT_TYPES: [&str; 2] = ["physical", "digital"];
+
+/// What the stores shows as available for a digital product: it has no stock to run out.
+pub const UNLIMITED_STOCK: i32 = 999_999;
+
+fn validate_product_type(product_type: &str) -> Result<()> {
+    if PRODUCT_TYPES.contains(&product_type) {
+        Ok(())
+    } else {
+        Err(Error::BadRequest(format!(
+            "invalid product_type '{product_type}'. Allowed: physical, digital"
+        )))
+    }
 }
 
 fn validate_status(status: &str) -> Result<()> {
@@ -518,8 +540,14 @@ async fn hydrate_products<C: ConnectionTrait>(
                 .as_ref()
                 .map(|m| m.name.clone())
                 .or(p.brand);
+            let mut variants = variants_by_product.remove(&p.id).unwrap_or_default();
+            if p.product_type == "digital" {
+                for v in &mut variants {
+                    v.available_stock = UNLIMITED_STOCK;
+                }
+            }
             ProductDetail {
-                variants: variants_by_product.remove(&p.id).unwrap_or_default(),
+                variants,
                 images: images_by_product.remove(&p.id).unwrap_or_default(),
                 collection_ids,
                 collections: cols,
@@ -536,6 +564,7 @@ async fn hydrate_products<C: ConnectionTrait>(
                 seo_title: p.seo_title,
                 seo_description: p.seo_description,
                 status: p.status,
+                product_type: p.product_type,
                 metadata: p.metadata,
                 created_at: p.created_at,
                 updated_at: p.updated_at,
@@ -806,6 +835,8 @@ pub async fn create_product(
 
     let status = input.status.unwrap_or_else(|| "draft".to_string());
     validate_status(&status)?;
+    let product_type = input.product_type.unwrap_or_else(|| "physical".to_string());
+    validate_product_type(&product_type)?;
 
     let existing = products::Entity::find()
         .filter(products::Column::Slug.eq(&slug))
@@ -860,6 +891,7 @@ pub async fn create_product(
         seo_title: Set(input.seo_title),
         seo_description: Set(input.seo_description),
         status: Set(status),
+        product_type: Set(product_type),
         metadata: Set(input.metadata.unwrap_or_else(|| serde_json::json!({}))),
         created_at: Set(now),
         updated_at: Set(now),
@@ -1030,6 +1062,22 @@ pub async fn update_product(
         active.status = Set(status);
     }
 
+    if let Some(product_type) = input.product_type {
+        validate_product_type(&product_type)?;
+        if product_type != "digital" {
+            let files = crate::models::product_files::Entity::find()
+                .filter(crate::models::product_files::Column::ProductId.eq(id))
+                .count(&ctx.db)
+                .await?;
+            if files > 0 {
+                return Err(Error::BadRequest(
+                    "remove the product's files before making it physical".to_string(),
+                ));
+            }
+        }
+        active.product_type = Set(product_type);
+    }
+
     if let Some(metadata) = input.metadata {
         active.metadata = Set(metadata);
     }
@@ -1109,6 +1157,7 @@ async fn release_variants(
 }
 
 pub async fn delete_product(ctx: &AppContext, id: Uuid, actor: &AuditActor) -> Result<()> {
+    let file_ids = crate::services::product_files::ids_of_product(ctx, id).await?;
     let txn = ctx.db.begin().await?;
 
     let existing = products::Entity::find_by_id(id)
@@ -1166,6 +1215,8 @@ pub async fn delete_product(ctx: &AppContext, id: Uuid, actor: &AuditActor) -> R
     .await?;
 
     txn.commit().await?;
+    // The rows went with the product (cascade); now the bytes.
+    crate::services::product_files::remove_bytes(ctx, &file_ids).await;
     Ok(())
 }
 
@@ -1819,6 +1870,7 @@ mod tests {
             seo_title: None,
             seo_description: None,
             status: "active".to_string(),
+            product_type: "physical".to_string(),
             metadata: json!({}),
             collection_ids: vec![],
             collections: vec![],
@@ -1918,6 +1970,7 @@ mod tests {
                 available_stock: 10,
                 weight_grams: 100,
                 image_url: None,
+                is_digital: false,
             }],
             items_count: 1,
             subtotal_cents: 9990,

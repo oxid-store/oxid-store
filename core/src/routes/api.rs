@@ -260,6 +260,14 @@ fn admin_products() -> Routes {
             "/{id}/variants/{variant_id}",
             delete(handlers::delete_variant),
         )
+        .add("/{id}/files", get(handlers::list_files))
+        .add(
+            "/{id}/files",
+            post(handlers::upload_file).layer(DefaultBodyLimit::max(
+                crate::services::product_files::max_bytes() as usize + 1024 * 1024,
+            )),
+        )
+        .add("/{id}/files/{file_id}", delete(handlers::delete_file))
         .add("/{id}/images", post(handlers::upload_image))
         .add("/{id}/images/attach", post(handlers::attach_image))
         .add("/{id}/images/reorder", put(handlers::reorder_images))

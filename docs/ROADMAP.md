@@ -280,14 +280,16 @@ repository, `oxid-store/oxid-store-plugin-asaas`.
   (`pix`, `boleto`, `credit_card`) and `requires_document`; the checkout collects the method, the
   name and the CPF or CNPJ (checked by its digits) and sends them with today's date to
   `create_payment`. They are kept on the order and erased with the customer's account.
-- [ ] Checkout screens (the sample storefront and the one that ships with the core): the payment
-  method choice, the CPF or CNPJ field, and the boleto and card-link payloads.
-- [ ] Plugin of type `payment` for Asaas: Pix, boleto and credit card, created from the checkout
+- [x] Checkout screens (the sample storefront and the one that ships with the core): the payment
+  method choice, the CPF or CNPJ field, and the Pix QR code, boleto and card-link payloads.
+- [x] Plugin of type `payment` for Asaas (v0.1.0, written and checked against the sandbox API with a
+  false key; not yet run with a real sandbox key): Pix, boleto and credit card, created from the checkout
   with the customer's name and CPF or CNPJ.
-- [ ] Asaas webhook: the plugin checks the access token Asaas sends, and the core marks the order
+- [x] Asaas webhook: the plugin checks the access token Asaas sends, and the core marks the order
   paid, overdue or refunded. Repeated notifications do not change an order twice.
-- [ ] Settings in the Admin: API key (secret), sandbox or production, and the webhook token.
-- [ ] Refunds from the order screen go through the plugin.
+- [x] Settings in the Admin: API key (secret), sandbox or production, and the webhook token.
+- [x] Refunds from the order screen go through the plugin (`refund_payment`; boleto cannot be
+  refunded through the Asaas API).
 - [ ] Recurring charges for subscriptions (`charge_subscription`) once Phase 12 defines the contract.
 - [ ] Test the full flow in the Asaas sandbox: Pix paid, boleto paid, card refused, webhook sent
   twice, and a refund.

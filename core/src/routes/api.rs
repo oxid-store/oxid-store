@@ -362,6 +362,7 @@ fn admin_orders() -> Routes {
         .add("/orders/{id}", patch(handlers::update))
         .add("/orders/{id}/status", patch(handlers::update_status))
         .add("/orders/{id}/downloads", get(handlers::list_downloads))
+        .add("/orders/{id}/downloads/send", post(handlers::resend_downloads))
         .add("/orders/{id}/downloads/{grant_id}/reset", post(handlers::reset_download))
         .add("/orders/{id}/downloads/{grant_id}/revoke", post(handlers::revoke_download))
         .add("/orders/{id}/downloads/{grant_id}/restore", post(handlers::restore_download))

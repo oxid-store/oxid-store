@@ -63,6 +63,18 @@ pub fn password_reset(language: Language, store: &str, to: &str, link: &str) -> 
     message(to, store, subject, body.replace("{link}", link))
 }
 
+pub fn downloads_message(language: Language, store: &str, to: &str, order: &str, block: &str) -> Email {
+    let subject = language.pick("Seus downloads", "Sus descargas", "Your downloads");
+    let intro = language
+        .pick(
+            "Downloads do pedido {order}.",
+            "Descargas del pedido {order}.",
+            "Downloads for order {order}.",
+        )
+        .replace("{order}", order);
+    message(to, store, subject, format!("{intro}\n\n{block}"))
+}
+
 pub fn test_message(language: Language, store: &str, to: &str) -> Email {
     let subject = language.pick("E-mail de teste", "Correo de prueba", "Test e-mail");
     let body = language.pick(

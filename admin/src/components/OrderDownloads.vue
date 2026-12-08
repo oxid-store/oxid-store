@@ -15,6 +15,7 @@ interface DownloadRow {
 const props = defineProps<{ orderId: string }>()
 const rows = ref<DownloadRow[]>([])
 const failure = ref('')
+const sent = ref(false)
 
 async function load() {
   try {
@@ -34,12 +35,27 @@ async function act(row: DownloadRow, action: 'reset' | 'revoke' | 'restore') {
   }
 }
 
+async function send() {
+  failure.value = ''
+  sent.value = false
+  try {
+    await apiRequest(`/api/v1/admin/orders/${props.orderId}/downloads/send`, { method: 'POST' })
+    sent.value = true
+  } catch (err) {
+    failure.value = err instanceof Error ? err.message : String(err)
+  }
+}
+
 onMounted(load)
 </script>
 
 <template>
   <section v-if="rows.length > 0" class="card col-12" style="display: grid; gap: 12px">
-    <div class="card__head" style="margin-bottom: 0">{{ t('dl.title') }}</div>
+    <div class="card__head" style="margin-bottom: 0">
+      <span>{{ t('dl.title') }}</span>
+      <button type="button" class="btn btn--sm" @click="send">{{ t('dl.send') }}</button>
+    </div>
+    <p v-if="sent" role="status" style="margin: 0">{{ t('dl.sent') }}</p>
     <p v-if="failure" role="alert" style="margin: 0; color: var(--color-primary)">{{ failure }}</p>
     <ul class="list">
       <li v-for="r in rows" :key="r.grant_id" style="flex-wrap: wrap; gap: 10px">

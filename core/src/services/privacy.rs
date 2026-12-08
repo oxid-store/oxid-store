@@ -14,7 +14,7 @@ use uuid::Uuid;
 use crate::{
     models::{
         audit_logs, cart_items, carts, consent_records, customer_addresses, domain_events,
-        email_outbox, legal_pages, order_items, order_messages, orders, password_resets, plugin_jobs, return_requests,
+        download_grants, email_outbox, legal_pages, order_items, order_messages, orders, password_resets, plugin_jobs, return_requests,
         trusted_devices,
         users::{self, PublicUser},
         webhook_deliveries,
@@ -340,6 +340,16 @@ pub async fn anonymize(ctx: &AppContext, customer_id: Uuid, actor: &AuditActor) 
         active.updated_at = Set(Utc::now().fixed_offset());
         active.update(&txn).await?;
     }
+    // Links already in the customer's hands stop working along with the account.
+    download_grants::Entity::update_many()
+        .col_expr(
+            download_grants::Column::RevokedAt,
+            Expr::value(Utc::now().fixed_offset()),
+        )
+        .filter(download_grants::Column::OrderId.is_in(order_ids.clone()))
+        .filter(download_grants::Column::RevokedAt.is_null())
+        .exec(&txn)
+        .await?;
     return_requests::Entity::update_many()
         .col_expr(return_requests::Column::Reason, Expr::value(""))
         .col_expr(

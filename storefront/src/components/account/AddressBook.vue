@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { deleteAddress, listAddresses, setDefaultAddress, type CustomerAddress } from '../../lib/api'
-import { notify } from '../../lib/ui'
+import { askConfirm, notify } from '../../lib/ui'
 import AddressForm from './AddressForm.vue'
 
 const addresses = ref<CustomerAddress[]>([])
@@ -41,8 +41,15 @@ async function run(action: () => Promise<unknown>, message: string) {
   }
 }
 
-function remove(a: CustomerAddress) {
-  if (!window.confirm(`Excluir o endereço "${a.label || a.street}"?`)) return
+async function remove(a: CustomerAddress) {
+  const ok = await askConfirm({
+    title: 'Excluir este endereço?',
+    message: a.label || a.street,
+    confirmLabel: 'Excluir',
+    cancelLabel: 'Voltar',
+    danger: true,
+  })
+  if (!ok) return
   run(() => deleteAddress(a.id), 'Endereço excluído')
 }
 

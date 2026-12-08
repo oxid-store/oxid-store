@@ -4,6 +4,7 @@ import CookieNotice from './components/CookieNotice.vue'
 import SearchModal from './components/SearchModal.vue'
 import SiteFooter from './components/SiteFooter.vue'
 import SiteHeader from './components/SiteHeader.vue'
+import ConfirmHost from './components/ConfirmHost.vue'
 import ToastHost from './components/ToastHost.vue'
 </script>
 
@@ -19,6 +20,7 @@ import ToastHost from './components/ToastHost.vue'
     <CartDrawer />
     <SearchModal />
     <ToastHost />
+    <ConfirmHost />
     <CookieNotice />
   </div>
 </template>

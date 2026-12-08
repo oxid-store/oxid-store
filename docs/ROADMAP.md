@@ -245,15 +245,6 @@ store builds the look of its e-mails. The store's own wording stays as the fallb
   sent and not queued. The sign-in code and the password reset cannot be switched off. The general
   "order e-mails" switch keeps working, and each change is written to the audit log.
 
-## Phase 13d · Richer order e-mails
-
-The order e-mails are short: the owner found the purchase e-mail dry.
-
-- [ ] List the products of the order (name, variation, quantity, price) and the totals, shipping
-  address and payment method, as variables the text and the theme can use (for example `{items}`).
-- [ ] Product image next to each line in the HTML version.
-- [ ] A link to the order page, and the sample storefront's e-mails updated to use all of it.
-
 ## Phase 14 · AI chat in the Admin
 
 The store owner talks to an AI inside the Admin, with their own account at the AI provider. The
@@ -310,3 +301,13 @@ Done when the owner's store takes a real order through Asaas.
 - [ ] CSV export.
 - [ ] Taxes.
 - [ ] Official server-rendered storefront template.
+
+## Last · Richer order e-mails
+
+The order e-mails are short: the owner found the purchase e-mail dry. To be done when the owner sets
+up the real store, adjusting these points as they come up.
+
+- [ ] List the products of the order (name, variation, quantity, price) and the totals, shipping
+  address and payment method, as variables the text and the theme can use (for example `{items}`).
+- [ ] Product image next to each line in the HTML version.
+- [ ] A link to the order page, and the sample storefront's e-mails updated to use all of it.

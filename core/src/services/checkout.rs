@@ -50,6 +50,63 @@ pub struct CheckoutInput {
     pub coupon_code: Option<String>,
     pub payment_plugin_id: Option<String>,
     pub customer_email: Option<String>,
+    /// Who pays. Needed only by gateways that ask for it (see `requires_document` of the plugin);
+    /// the name falls back to the recipient of the shipping address.
+    pub customer_name: Option<String>,
+    /// CPF or CNPJ, with or without the mask. Checked by its digits.
+    pub customer_document: Option<String>,
+    /// `pix`, `boleto` or `credit_card`, for plugins that offer several (`payment_methods`).
+    pub payment_method: Option<String>,
+}
+
+/// What the payment plugin asked the checkout to collect, checked: the payer's name and document,
+/// and the way to pay.
+pub struct Payer {
+    pub name: Option<String>,
+    pub document: Option<String>,
+    pub method: Option<String>,
+}
+
+pub fn check_payer(
+    methods: &[String],
+    requires_document: bool,
+    name: Option<&str>,
+    document: Option<&str>,
+    method: Option<&str>,
+    recipient_name: Option<&str>,
+) -> Result<Payer> {
+    let clean = |v: Option<&str>| v.map(str::trim).filter(|v| !v.is_empty()).map(String::from);
+    let method = match (methods.is_empty(), clean(method)) {
+        (true, _) => None,
+        (false, Some(m)) if methods.contains(&m) => Some(m),
+        (false, Some(m)) => {
+            return Err(Error::BadRequest(format!(
+                "payment_method '{m}' is not offered. Choose one of: {}",
+                methods.join(", ")
+            )))
+        }
+        (false, None) => {
+            return Err(Error::BadRequest(format!(
+                "payment_method is required. Choose one of: {}",
+                methods.join(", ")
+            )))
+        }
+    };
+    if !requires_document {
+        return Ok(Payer { name: None, document: None, method });
+    }
+    let name = clean(name)
+        .or_else(|| clean(recipient_name))
+        .filter(|n| n.chars().count() <= 150)
+        .ok_or_else(|| Error::BadRequest("customer_name is required for this payment method".to_string()))?;
+    let document = document
+        .and_then(crate::services::tax_id::normalize)
+        .ok_or_else(|| Error::BadRequest("customer_document must be a valid CPF or CNPJ".to_string()))?;
+    Ok(Payer { name: Some(name), document: Some(document), method })
+}
+
+fn today() -> String {
+    Utc::now().format("%Y-%m-%d").to_string()
 }
 
 #[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
@@ -398,6 +455,16 @@ pub async fn checkout_from_cart(
         .unwrap_or_else(|| "pix-mock".to_string());
     let (provider, canonical_slug, provider_config) =
         plugins::manager::resolve_payment_provider(ctx, &provider_slug).await?;
+    let (offered_methods, requires_document) =
+        plugins::manager::payment_requirements(ctx, &canonical_slug).await?;
+    let payer = check_payer(
+        &offered_methods,
+        requires_document,
+        input.customer_name.as_deref(),
+        input.customer_document.as_deref(),
+        input.payment_method.as_deref(),
+        input.shipping_address.get("recipient_name").and_then(Value::as_str),
+    )?;
 
     // Calcula o frete no servidor fora da transação SQL para não segurar locks durante I/O de plugin
     let pre_cart = carts::Entity::find_by_id(input.cart_id)
@@ -678,6 +745,9 @@ pub async fn checkout_from_cart(
         total_cents: Set(total_cents),
         shipping_address: Set(input.shipping_address),
         payment_plugin_id: Set(Some(canonical_slug.clone())),
+        customer_name: Set(payer.name.clone()),
+        customer_document: Set(payer.document.clone()),
+        payment_method: Set(payer.method.clone()),
         payment_external_id: Set(None),
         external_id: Set(None),
         payment_payload: Set(json!({})),
@@ -800,6 +870,10 @@ pub async fn checkout_from_cart(
                 total_cents,
                 currency: cart_currency,
                 customer_email: input.customer_email,
+                customer_name: payer.name,
+                customer_document: payer.document,
+                payment_method: payer.method,
+                today: today(),
             },
             provider_config,
         )
@@ -858,6 +932,10 @@ pub async fn resume_payment(
                 total_cents: order.total_cents,
                 currency,
                 customer_email: Some(customer_email),
+                customer_name: order.customer_name,
+                customer_document: order.customer_document,
+                payment_method: order.payment_method,
+                today: today(),
             },
             provider_config,
         )
@@ -893,8 +971,9 @@ pub async fn confirm_payment_by_external_id(
 
     let order_id = order.id;
 
-    // Idempotência: se já foi pago, apenas retorna o pedido
-    if order.status == "paid" {
+    // Idempotência: se já foi pago (ou já andou depois de pago), apenas retorna o pedido. Um gateway
+    // pode avisar de novo semanas depois, e responder com erro faria ele repetir o aviso para sempre.
+    if matches!(order.status.as_str(), "paid" | "processing" | "shipped" | "delivered") {
         txn.commit().await?;
         return get_order_by_id(ctx, order_id).await;
     }
@@ -1606,6 +1685,24 @@ pub async fn get_dashboard_stats(ctx: &AppContext) -> Result<DashboardStats> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_payer_is_checked_only_when_the_plugin_asks_for_it() {
+        let methods = vec!["pix".to_string(), "boleto".to_string()];
+        // Nothing asked: nothing kept.
+        let free = check_payer(&[], false, Some("Ana"), Some("123"), Some("pix"), None).unwrap();
+        assert!(free.name.is_none() && free.document.is_none() && free.method.is_none());
+        // Methods without a choice, or an unknown one, are refused.
+        assert!(check_payer(&methods, false, None, None, None, None).is_err());
+        assert!(check_payer(&methods, false, None, None, Some("cash"), None).is_err());
+        assert_eq!(check_payer(&methods, false, None, None, Some("pix"), None).unwrap().method.as_deref(), Some("pix"));
+        // The document is checked and kept as digits; the recipient names the payer when no name is sent.
+        let payer = check_payer(&methods, true, None, Some("529.982.247-25"), Some("boleto"), Some("Ana Souza")).unwrap();
+        assert_eq!(payer.document.as_deref(), Some("52998224725"));
+        assert_eq!(payer.name.as_deref(), Some("Ana Souza"));
+        assert!(check_payer(&methods, true, Some("Ana"), Some("529.982.247-24"), Some("pix"), None).is_err());
+        assert!(check_payer(&methods, true, None, Some("529.982.247-25"), Some("pix"), None).is_err());
+    }
     use crate::plugins::{manager::resolve_origin_zip, traits::ShippingRate};
 
     fn sample_quotes() -> Vec<PluginShippingQuote> {

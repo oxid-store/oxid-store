@@ -111,6 +111,10 @@ export interface PaymentMethod {
   slug: string
   name: string
   is_native: boolean
+  /** The ways to pay this plugin offers (`pix`, `boleto`, `credit_card`); empty when it has one. */
+  methods?: string[]
+  /** The checkout asks for the payer's name and CPF or CNPJ. */
+  requires_document?: boolean
 }
 
 export interface ShippingRate {

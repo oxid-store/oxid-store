@@ -38,6 +38,8 @@ mod m20250126_000140_download_grants;
 mod m20250127_000150_subscriptions;
 mod m20250128_000160_email_templates;
 mod m20250129_000170_email_switches;
+mod m20250130_000180_email_outbox_template;
+mod m20250131_000190_order_payer;
 
 pub struct Migrator;
 
@@ -83,6 +85,8 @@ impl MigratorTrait for Migrator {
             Box::new(m20250127_000150_subscriptions::Migration),
             Box::new(m20250128_000160_email_templates::Migration),
             Box::new(m20250129_000170_email_switches::Migration),
+            Box::new(m20250130_000180_email_outbox_template::Migration),
+            Box::new(m20250131_000190_order_payer::Migration),
         ]
     }
 }

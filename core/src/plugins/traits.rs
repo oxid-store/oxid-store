@@ -14,6 +14,18 @@ pub struct OrderPaymentContext {
     pub total_cents: i64,
     pub currency: String,
     pub customer_email: Option<String>,
+    /// Who pays. `customer_document` is a valid CPF or CNPJ, digits only; both are `None` unless the
+    /// plugin declared `requires_document`.
+    #[serde(default)]
+    pub customer_name: Option<String>,
+    #[serde(default)]
+    pub customer_document: Option<String>,
+    /// One of the manifest's `payment_methods`, when the plugin declares any.
+    #[serde(default)]
+    pub payment_method: Option<String>,
+    /// Today, `YYYY-MM-DD` (a plugin has no clock), for due dates.
+    #[serde(default)]
+    pub today: String,
 }
 
 /// Retorno padronizado de um gateway de pagamento (Pix QR Code, URL checkout, etc.).

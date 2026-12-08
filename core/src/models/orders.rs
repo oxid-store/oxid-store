@@ -19,6 +19,11 @@ pub struct Model {
     #[sea_orm(column_type = "JsonBinary")]
     pub shipping_address: Json,
     pub payment_plugin_id: Option<String>,
+    /// Who pays, for gateways that ask for it. Cleared when the customer's data is erased.
+    pub customer_name: Option<String>,
+    pub customer_document: Option<String>,
+    /// What the customer chose to pay with (`pix`, `boleto`, `credit_card`), for plugins that offer several.
+    pub payment_method: Option<String>,
     pub payment_external_id: Option<String>,
     pub external_id: Option<String>,
     #[sea_orm(column_type = "JsonBinary")]

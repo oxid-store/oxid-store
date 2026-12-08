@@ -24,6 +24,31 @@ import { notify } from '../lib/ui'
 const router = useRouter()
 const paymentMethods = ref<PaymentMethod[]>([])
 const selectedPayment = ref('pix-mock')
+const selectedMethod = ref('')
+const payerName = ref('')
+const payerDocument = ref('')
+const METHOD_LABELS: Record<string, string> = { pix: 'Pix', boleto: 'Boleto', credit_card: 'Cartão de crédito' }
+const currentPayment = computed(() => paymentMethods.value.find((m) => m.slug === selectedPayment.value))
+watch(
+  currentPayment,
+  (plugin) => {
+    // A plugin with several ways to pay starts on its first one.
+    selectedMethod.value = plugin?.methods?.[0] ?? ''
+  },
+  { immediate: true },
+)
+/** CPF and CNPJ with the mask as the customer types; the server checks the digits. */
+function maskDocument(raw: string): string {
+  const d = raw.replace(/\D/g, '').slice(0, 14)
+  if (d.length <= 11) {
+    return d.replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2')
+  }
+  return d
+    .replace(/(\d{2})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d)/, '$1/$2')
+    .replace(/(\d{4})(\d{1,2})$/, '$1-$2')
+}
 const shippingRates = ref<(ShippingRate & { plugin_slug: string })[]>([])
 const selectedShippingCode = ref<string>('')
 const createdOrder = ref<OrderDetail | null>(null)
@@ -188,6 +213,9 @@ async function submitCheckout() {
       body: JSON.stringify({
         cart_id: cart.value.id,
         payment_plugin_id: selectedPayment.value,
+        payment_method: selectedMethod.value || undefined,
+        customer_name: currentPayment.value?.requires_document ? payerName.value || address.recipient_name : undefined,
+        customer_document: currentPayment.value?.requires_document ? payerDocument.value : undefined,
         customer_email: address.email || null,
         shipping_service_code: selectedShippingCode.value || undefined,
         shipping_plugin_slug: selectedShippingRate.value?.plugin_slug || undefined,
@@ -537,6 +565,29 @@ async function copyPix() {
                 <div class="text-xs font-mono text-stone-400">{{ m.slug }}</div>
               </div>
             </label>
+          </div>
+
+          <div v-if="currentPayment?.methods?.length" class="flex flex-wrap gap-2" role="radiogroup" aria-label="Como pagar">
+            <label
+              v-for="method in currentPayment.methods"
+              :key="method"
+              class="cursor-pointer rounded-full border px-4 py-2 text-sm font-semibold transition-colors"
+              :class="selectedMethod === method ? 'border-stone-900 bg-stone-900 text-white' : 'border-stone-300 text-stone-700 hover:border-stone-500'"
+            >
+              <input v-model="selectedMethod" type="radio" :value="method" class="sr-only" />
+              {{ METHOD_LABELS[method] ?? method }}
+            </label>
+          </div>
+
+          <div v-if="currentPayment?.requires_document" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5" for="payer-name">Nome de quem paga</label>
+              <input id="payer-name" v-model="payerName" :placeholder="address.recipient_name" maxlength="150" autocomplete="name" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900" />
+            </div>
+            <div>
+              <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5" for="payer-document">CPF ou CNPJ</label>
+              <input id="payer-document" :value="payerDocument" required inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-stone-900" @input="payerDocument = maskDocument(($event.target as HTMLInputElement).value)" />
+            </div>
           </div>
         </div>
 

@@ -12,7 +12,8 @@ tela **E-mails** do Admin mostra: `order.pending_payment`, `order.paid`, `order.
 - Variáveis de cada e-mail: `{order}`, `{total}`, `{plan}`, `{code}`, `{link}`, `{downloads}`. Valem
   também `{store}`, `{color}`, `{logo}`, `{logo_url}`, `{subject}` e `{extra}` (código de rastreio ou
   links de download, quando houver).
-- Os valores entram escapados. Nada neste arquivo executa.
+- Os valores entram escapados. Nada neste arquivo executa. Dentro de um atributo (como `href`) use
+  a variante `{link_attr}`, que só escapa o valor, em vez de `{link}`.
 - Use CSS inline e tabelas: clientes de e-mail ignoram folhas de estilo e `flex`.
 - O assunto e o texto puro vêm do Admin (ou do texto padrão).
 - A pasta `emails/` do tema é lida pelo núcleo e nunca é servida ao público.

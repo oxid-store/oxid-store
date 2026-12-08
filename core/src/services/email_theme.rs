@@ -67,7 +67,11 @@ pub fn render(branding: &Branding, tpl: &Tpl, subject: &str) -> Option<String> {
             "logo_url" => Some(email_render::escape(branding.logo_url.as_deref().unwrap_or(""))),
             "subject" => Some(email_render::escape(subject)),
             "extra" => Some(extra.clone().unwrap_or_default()),
-            other => tpl.vars.iter().find(|(n, _)| *n == other).map(|(_, v)| text_to_html(v)),
+            // `{link_attr}` is the value only escaped, for use inside an attribute such as href.
+            other => match other.strip_suffix("_attr") {
+                Some(base) => tpl.vars.iter().find(|(n, _)| *n == base).map(|(_, v)| email_render::escape(v)),
+                None => tpl.vars.iter().find(|(n, _)| *n == other).map(|(_, v)| text_to_html(v)),
+            },
         }
     };
     let mut out = email_texts::replace_tokens(&page, &lookup);
@@ -94,6 +98,19 @@ mod tests {
             vars: vec![("plan", plan.to_string())],
             extra: None,
         }
+    }
+
+    #[test]
+    fn attribute_variants_are_only_escaped() {
+        let branding = Branding { store: "Shop".into(), color: "#112233".into(), logo_url: None };
+        let dir = std::env::temp_dir().join(format!("oxid-theme-attr-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(DIR)).unwrap();
+        std::fs::write(dir.join(DIR).join("subscription.canceled.html"), "<a href=\"{plan_attr}\">{plan}</a>").unwrap();
+        std::env::set_var("STOREFRONT_PATH", &dir);
+        let out = render(&branding, &tpl("https://a.co/?x=1&y=\"2"), "S").unwrap();
+        assert!(out.starts_with("<a href=\"https://a.co/?x=1&amp;y=&quot;2\">"));
+        std::env::remove_var("STOREFRONT_PATH");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

@@ -38,7 +38,8 @@ pub(crate) async fn update_status(
     Json(input): Json<UpdateOrderStatusInput>,
 ) -> Result<Response> {
     let order =
-        checkout::update_order_status(&ctx, id, input.status, &admin.audit_actor()).await?;
+        checkout::update_order_status(&ctx, id, input.status, input.refund.unwrap_or(true), &admin.audit_actor())
+            .await?;
     format::json(order)
 }
 

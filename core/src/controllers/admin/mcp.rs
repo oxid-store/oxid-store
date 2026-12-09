@@ -126,6 +126,18 @@ fn all_tools() -> Vec<(String, Value)> {
             json!({ "type": "object", "properties": {} }),
         ),
         tool_def(
+            "get_sales_report",
+            "orders",
+            "Sales of the last days compared with the period before: net revenue in cents (refunds taken out), paid orders, average ticket, sales per day, best products, payment methods and new versus returning customers.",
+            json!({ "type": "object", "properties": { "days": { "type": "integer", "minimum": 1, "maximum": 365 }, "tz_offset": { "type": "integer", "description": "Minutes from UTC, e.g. -180" } } }),
+        ),
+        tool_def(
+            "get_store_alerts",
+            "orders",
+            "What needs the owner's attention (sold out or running out, paid orders waiting, open refunds, e-mails failing, a fall in sales), the stock to restock and the stock that does not sell.",
+            json!({ "type": "object", "properties": {} }),
+        ),
+        tool_def(
             "get_import_schema",
             "catalog",
             "Call first when the owner wants to import or bulk-update products from a spreadsheet or any file you can read. Returns the accepted row fields, limits and rules.",
@@ -1062,6 +1074,8 @@ fn all_tools() -> Vec<(String, Value)> {
 fn required_scope_for_tool(name: &str) -> Option<&'static str> {
     match name {
         "get_dashboard_stats"
+        | "get_sales_report"
+        | "get_store_alerts"
         | "list_orders"
         | "get_order"
         | "list_order_downloads"
@@ -1175,6 +1189,12 @@ async fn execute_tool(
         "get_dashboard_stats" => Ok(serde_json::to_value(
             checkout::get_dashboard_stats(ctx).await?,
         )?),
+        "get_sales_report" => {
+            let query = serde_json::from_value(args)
+                .map_err(|e| Error::BadRequest(format!("invalid args: {e}")))?;
+            Ok(serde_json::to_value(crate::services::reports::sales(ctx, query).await?)?)
+        }
+        "get_store_alerts" => Ok(serde_json::to_value(crate::services::reports::health(ctx).await?)?),
         "list_products" => {
             let filter: ListProductsFilter = serde_json::from_value(args)
                 .map_err(|e| Error::BadRequest(format!("invalid args: {e}")))?;

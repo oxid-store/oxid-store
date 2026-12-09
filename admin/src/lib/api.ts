@@ -579,6 +579,54 @@ export function currencySymbol(): string {
   }
 }
 
+export interface SalesTotals {
+  net_revenue_cents: number
+  refunded_cents: number
+  paid_orders: number
+  orders: number
+  average_ticket_cents: number
+}
+
+export interface Ranked {
+  name: string
+  quantity: number
+  revenue_cents: number
+}
+
+export interface SalesReport {
+  days: number
+  current: SalesTotals
+  previous: SalesTotals
+  daily: { date: string; revenue_cents: number; orders: number }[]
+  top_products: Ranked[]
+  payment_methods: Ranked[]
+  new_customers: number
+  returning_customers: number
+}
+
+export interface StoreAlert {
+  kind: string
+  severity: 'critical' | 'warning'
+  count: number
+  examples: string[]
+}
+
+export interface StockRow {
+  product_id: string
+  name: string
+  sku: string
+  available: number
+  sold_30d: number
+  days_left: number | null
+}
+
+export interface StoreHealth {
+  alerts: StoreAlert[]
+  restock: StockRow[]
+  idle: StockRow[]
+  stock_cost_cents: number
+}
+
 export function formatCents(cents: number): string {
   try {
     return (cents / 100).toLocaleString(storeLocale.value, {

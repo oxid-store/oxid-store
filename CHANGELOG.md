@@ -34,6 +34,9 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 - Categories, manufacturers, plugin and theme versions.
 - Cost, GTIN, NCM and origin per variant; customer document and phone; external ids.
 - Admin menu search, dashboard of pending work and tabbed product editor.
+- Dashboard tabs: alerts (stock, waiting orders, refunds, e-mails, a fall in sales), sales of 7, 30
+  or 90 days compared with the period before, and stock to restock or standing still. The same data
+  is in the API and in the MCP tools `get_sales_report` and `get_store_alerts`.
 - Log files in `storage/logs/`.
 - E-mail delivery by SMTP or an `email` plugin, and order e-mails.
 - Code on new devices for the Admin, remembered devices and a server command for recovery.

@@ -42,6 +42,7 @@ impl PaymentProvider for PixMockProvider {
         Ok(PaymentIntent {
             external_id: external_id.clone(),
             status: "pending_payment".to_string(),
+            card_token: None,
             payload: json!({
                 "method": "pix",
                 "provider": "pix-mock",

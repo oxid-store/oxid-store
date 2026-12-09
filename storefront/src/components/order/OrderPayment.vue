@@ -40,26 +40,53 @@ const notice = computed(() => text('notice'))
 // A card paid in the store: shown when the gateway's plugin has its own card form on and the order
 // still has no charge (the first card failed, or the page was left before paying).
 const card = ref<CardInput | null>(null)
-const cardFormOn = ref(false)
+const gateway = ref<PaymentMethod | null>(null)
+// A subscription's order: it can be created without the way to pay, and its card can be kept.
+const isSubscription = ref(false)
+const method = ref('')
+const payerName = ref(props.order.customer_name ?? '')
+const payerDocument = ref('')
+const saveCard = ref(true)
 onMounted(async () => {
   if (props.order.payment_external_id || !props.order.payment_plugin_id) return
   try {
     const methods = await api<PaymentMethod[]>('/api/v1/storefront/payment-methods')
-    cardFormOn.value = !!methods.find((m) => m.slug === props.order.payment_plugin_id)?.card_form
+    gateway.value = methods.find((m) => m.slug === props.order.payment_plugin_id) ?? null
+    method.value = gateway.value?.methods?.[0] ?? ''
   } catch {
-    cardFormOn.value = false
+    gateway.value = null
+  }
+  try {
+    const subs = await api<{ open_order_id: string | null }[]>('/api/v1/storefront/subscriptions')
+    isSubscription.value = subs.some((s) => s.open_order_id === props.order.id)
+  } catch {
+    isSubscription.value = false
   }
 })
-const askForCard = computed(() => cardFormOn.value && !props.order.payment_external_id && text('method') === 'credit_card')
+const needsPayer = computed(
+  () => isSubscription.value && !text('method') && !!(gateway.value?.methods?.length || gateway.value?.requires_document),
+)
+const chosenMethod = computed(() => (needsPayer.value ? method.value : text('method')))
+const askForCard = computed(
+  () => !!gateway.value?.card_form && !props.order.payment_external_id && chosenMethod.value === 'credit_card',
+)
 // An order without delivery (digital) has no address to give the gateway.
 const hasAddress = computed(() => {
   const a = props.order.shipping_address ?? {}
   return typeof a.zip === 'string' && !!a.zip && typeof a.number === 'string' && !!a.number
 })
-async function payWithCard() {
-  if (!card.value) return
-  const sent = card.value
-  await run(() => orderAction(props.order.id, 'pay', sent), 'Cobrança gerada')
+async function pay() {
+  if (askForCard.value && !card.value) return
+  await run(
+    () =>
+      orderAction(props.order.id, 'pay', {
+        ...(needsPayer.value
+          ? { payment_method: method.value || undefined, customer_name: payerName.value, customer_document: payerDocument.value }
+          : {}),
+        ...(askForCard.value ? { card: card.value!, save_card: isSubscription.value && saveCard.value } : {}),
+      }),
+    'Cobrança gerada',
+  )
   card.value = null
 }
 const digitableLine = computed(() => text('digitable_line'))
@@ -159,12 +186,30 @@ async function cancel() {
           </a>
         </div>
 
-        <form v-else-if="askForCard" class="space-y-4 max-w-md" @submit.prevent="payWithCard">
+        <form v-else-if="askForCard || (needsPayer && !order.payment_external_id)" class="space-y-4 max-w-md" @submit.prevent="pay">
           <p v-if="notice" class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">
             O pagamento não passou: {{ notice }} Confira os dados ou use outro cartão.
           </p>
-          <CardForm v-model="card" :has-delivery="hasAddress" />
-          <button type="submit" :disabled="busy || !card" class="rounded-xl bg-stone-900 disabled:opacity-40 text-white px-5 py-2.5 text-sm font-semibold cursor-pointer">
+          <template v-if="needsPayer">
+            <fieldset v-if="gateway?.methods?.length" class="flex flex-wrap gap-4 text-sm">
+              <legend class="sr-only">Forma de pagamento</legend>
+              <label v-for="m in gateway.methods" :key="m" class="flex items-center gap-2 cursor-pointer">
+                <input v-model="method" type="radio" :value="m" /> {{ METHODS[m] ?? m }}
+              </label>
+            </fieldset>
+            <div v-if="gateway?.requires_document" class="grid sm:grid-cols-2 gap-3">
+              <input v-model="payerName" required maxlength="150" autocomplete="name" aria-label="Nome de quem paga" placeholder="Nome de quem paga" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm" />
+              <input v-model="payerDocument" required inputmode="numeric" autocomplete="off" aria-label="CPF ou CNPJ" placeholder="CPF ou CNPJ" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-mono" />
+            </div>
+          </template>
+          <template v-if="askForCard">
+            <CardForm v-model="card" :has-delivery="hasAddress" />
+            <label v-if="isSubscription" class="flex items-start gap-2 text-sm text-stone-700 cursor-pointer">
+              <input v-model="saveCard" type="checkbox" class="mt-1" />
+              Cobrar as próximas renovações neste cartão. Você pode cancelar a assinatura na sua conta quando quiser.
+            </label>
+          </template>
+          <button type="submit" :disabled="busy || (askForCard && !card)" class="rounded-xl bg-stone-900 disabled:opacity-40 text-white px-5 py-2.5 text-sm font-semibold cursor-pointer">
             {{ busy ? 'Processando...' : `Pagar ${formatCents(order.total_cents)}` }}
           </button>
         </form>

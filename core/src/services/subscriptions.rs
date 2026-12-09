@@ -14,7 +14,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
 
+use sea_orm::sea_query::Expr;
+
 use crate::{
+    plugins::{crypto, traits::CardToken},
     models::{
         order_items, orders, product_variants, products, subscription_orders, subscription_plans,
         subscriptions, users,
@@ -73,6 +76,8 @@ pub struct PlanView {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct SubscriptionView {
+    /// Renewals are charged to a saved card.
+    pub auto_charge: bool,
     pub id: Uuid,
     pub plan_id: Uuid,
     pub plan_name: String,
@@ -221,6 +226,17 @@ async fn create_cycle_order<C: sea_orm::ConnectionTrait>(
         .await?
         .ok_or_else(|| Error::BadRequest("the plan's product no longer exists".to_string()))?;
     let now = Utc::now().fixed_offset();
+    // Who pays and how, as in the last cycle, so a renewal is ready to be charged.
+    let last = subscription_orders::Entity::find()
+        .filter(subscription_orders::Column::SubscriptionId.eq(sub.id))
+        .order_by_desc(subscription_orders::Column::Cycle)
+        .one(conn)
+        .await?;
+    let last = match last {
+        Some(link) => orders::Entity::find_by_id(link.order_id).one(conn).await?,
+        None => None,
+    };
+    let method = last.as_ref().and_then(|o| o.payment_method.clone());
     let order_id = Uuid::new_v4();
     let number = checkout::generate_order_number();
     let title = format!("{} ({})", plan.name, product.title);
@@ -237,12 +253,12 @@ async fn create_cycle_order<C: sea_orm::ConnectionTrait>(
         total_cents: Set(sub.price_cents),
         shipping_address: Set(json!({})),
         payment_plugin_id: Set(sub.payment_plugin_id.clone()),
-        customer_name: Set(None),
-        customer_document: Set(None),
-        payment_method: Set(None),
+        customer_name: Set(last.as_ref().and_then(|o| o.customer_name.clone())),
+        customer_document: Set(last.as_ref().and_then(|o| o.customer_document.clone())),
+        payment_method: Set(method.clone()),
         payment_external_id: Set(None),
         external_id: Set(None),
-        payment_payload: Set(json!({})),
+        payment_payload: Set(method.map_or_else(|| json!({}), |m| json!({ "method": m }))),
         // No reservation: the subscription decides when an unpaid renewal ends.
         reservation_expires_at: Set(None),
         created_at: Set(now),
@@ -338,6 +354,7 @@ pub async fn subscribe(
         cancel_at_period_end: Set(false),
         canceled_at: Set(None),
         paused_at: Set(None),
+        saved_card_encrypted: Set(None),
         created_at: Set(now),
         updated_at: Set(now),
     }
@@ -434,13 +451,56 @@ async fn set_status(ctx: &AppContext, sub: &subscriptions::Model, status: &str) 
     let mut active: subscriptions::ActiveModel = sub.clone().into();
     active.status = Set(status.to_string());
     match status {
-        "canceled" => active.canceled_at = Set(Some(now)),
+        "canceled" => {
+            active.canceled_at = Set(Some(now));
+            active.saved_card_encrypted = Set(None);
+        }
         "paused" => active.paused_at = Set(Some(now)),
         "active" => active.paused_at = Set(None),
         _ => {}
     }
     active.updated_at = Set(now);
     Ok(active.update(&ctx.db).await?)
+}
+
+/// The subscription an order belongs to, if any.
+pub async fn of_order(ctx: &AppContext, order_id: Uuid) -> Result<Option<Uuid>> {
+    Ok(subscription_orders::Entity::find_by_id(order_id)
+        .one(&ctx.db)
+        .await?
+        .map(|link| link.subscription_id))
+}
+
+/// Keeps the gateway's token, encrypted, with the IP address the customer agreed from (gateways ask
+/// for it on each charge).
+pub async fn save_card(
+    ctx: &AppContext,
+    order_id: Uuid,
+    plugin: &str,
+    token: &CardToken,
+    remote_ip: Option<String>,
+) -> Result<()> {
+    let Some(id) = of_order(ctx, order_id).await? else { return Ok(()) };
+    let saved = crypto::encrypt_config(&json!({ "token": token.0, "remote_ip": remote_ip }))?;
+    subscriptions::Entity::update_many()
+        .col_expr(subscriptions::Column::SavedCardEncrypted, Expr::value(saved))
+        .col_expr(subscriptions::Column::PaymentPluginId, Expr::value(plugin.to_string()))
+        .filter(subscriptions::Column::Id.eq(id))
+        .filter(subscriptions::Column::Status.ne("canceled"))
+        .exec(&ctx.db)
+        .await?;
+    Ok(())
+}
+
+async fn charge_renewal(
+    ctx: &AppContext,
+    sub: &subscriptions::Model,
+    order: orders::Model,
+) -> Result<()> {
+    let saved = crypto::decrypt_config(sub.saved_card_encrypted.as_deref().unwrap_or_default())?;
+    let Some(token) = saved["token"].as_str() else { return Ok(()) };
+    let ip = saved["remote_ip"].as_str().map(String::from);
+    checkout::charge_saved_card(ctx, order, CardToken(token.to_string()), ip).await
 }
 
 /// One pass of the renewal worker. Returns how many subscriptions changed.
@@ -483,6 +543,18 @@ pub async fn tick(ctx: &AppContext) -> Result<u64> {
                                 create_cycle_order(&ctx.db, &sub, &plan, &customer, cycle).await?;
                                 changed += 1;
                             }
+                        }
+                        // A saved card is charged a day early, so the answer arrives in time.
+                        Some(order)
+                            if sub.saved_card_encrypted.is_some()
+                                && order.payment_external_id.is_none()
+                                && order.payment_payload.get("auto_charge").is_none()
+                                && sub.current_period_end - Duration::days(1) <= now =>
+                        {
+                            if let Err(err) = charge_renewal(ctx, &sub, order).await {
+                                tracing::error!(subscription = %sub.id, error = %err, "renewal charge failed");
+                            }
+                            changed += 1;
                         }
                         Some(_) if sub.current_period_end <= now => {
                             let late = set_status(ctx, &sub, "past_due").await?;
@@ -598,6 +670,7 @@ async fn build_views(ctx: &AppContext, subs: Vec<subscriptions::Model>) -> Resul
         out.push(SubscriptionView {
             id: sub.id,
             plan_id: sub.plan_id,
+            auto_charge: sub.saved_card_encrypted.is_some(),
             plan_name: plan.map(|p| p.name).unwrap_or_default(),
             customer_id: sub.customer_id,
             customer_email: email,

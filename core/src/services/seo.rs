@@ -675,8 +675,13 @@ pub async fn llms(ctx: &AppContext) -> Result<Option<String>> {
         out.push_str(&format!("> {}\n\n", markdown_line(d)));
     }
     out.push_str(&format!(
-        "Prices are in {}.\n\n## Data\n\n- [Product feed]({base}/feeds/products.xml)\n- [Sitemap]({base}/sitemap.xml)\n- [Public catalog API]({base}/api/v1/storefront/products)\n",
-        store.default_currency
+        "Prices are in {}.\n\n## Data\n\n{feed}- [Sitemap]({base}/sitemap.xml)\n- [Public catalog API]({base}/api/v1/storefront/products)\n",
+        store.default_currency,
+        feed = if store.merchant_feed_enabled {
+            format!("- [Product feed]({base}/feeds/products.xml)\n")
+        } else {
+            String::new()
+        }
     ));
     let cols = collection_service::list_collections(ctx).await?;
     if !cols.is_empty() {
@@ -780,10 +785,14 @@ fn feed_body(base: &str, store: &StoreSettingsDto, items: &[StorefrontProductDet
     xml
 }
 
-pub async fn product_feed(ctx: &AppContext) -> Result<String> {
+/// `None` while the built-in Google Merchant Center plugin is off.
+pub async fn product_feed(ctx: &AppContext) -> Result<Option<String>> {
     let store = store_settings::get_settings(ctx).await?;
+    if !store.merchant_feed_enabled {
+        return Ok(None);
+    }
     let items = all_products(ctx).await?;
-    Ok(feed_body(&public_url(ctx), &store, &items))
+    Ok(Some(feed_body(&public_url(ctx), &store, &items)))
 }
 
 #[cfg(test)]

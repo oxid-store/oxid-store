@@ -60,7 +60,7 @@ by e-mail. A customer token is never accepted by the Admin API, even for an admi
 
 ### Payment, Shipping, Checkout & Orders
 - `GET /api/v1/storefront/payment-methods`
-  - Lists active payment methods (native `pix-mock` + active `payment` Wasm plugins).
+  - Lists active payment methods (native `pix-mock` + active `payment` Wasm plugins). `card_form: true` means the plugin takes the card in the checkout: when the customer picks `credit_card`, show card fields and send them as `card`.
 - `POST /api/v1/storefront/shipping/rates`
   - Body: `{ "dest_zip": "94107", "items": [{ "sku": "...", "quantity": 1, "weight_grams": 300 }] }` (an optional `origin_zip` is only used as fallback if `shipping_origin_zip` is not configured in Admin → Settings).
 ### Customer account *(Requires Customer JWT)*
@@ -95,11 +95,13 @@ by e-mail. A customer token is never accepted by the Admin API, even for an admi
       }
     }
     ```
+  - `card` *(only when the method has `card_form: true` and `payment_method` is `credit_card`; required then, refused otherwise)*: `{ "holder_name", "number", "expiry_month", "expiry_year", "cvv" }`. The core checks it, hands it to the plugin to create the charge and drops it: it is never stored or logged. Send it only over HTTPS and never keep it in the browser. If the card is refused the order is still created, awaiting payment, and `payment_payload.notice` says why: let the customer try another card with `POST /orders/{id}/pay`.
   - All prices, discounts, and shipping rates are computed on the server. Any client-sent `discount_cents` or `shipping_cents` is ignored: discounts come exclusively from server-evaluated coupons (`coupon_code` or the coupon attached to the cart), and shipping is recalculated via active shipping plugins using `store_settings.shipping_origin_zip`, the destination ZIP, and cart item weights (`shipping_service_code` is required when shipping plugins are active, optional/0 when none are active, and unknown codes return `400`). Optionally pass `shipping_plugin_slug` to disambiguate identical service codes across multiple plugins.
   - Runs an ACID transaction locking SKUs and coupons with `SELECT ... FOR UPDATE`, reserves stock for 30 minutes, and returns `payment_payload`.
 - `GET /api/v1/storefront/orders` and `GET /api/v1/storefront/orders/{id}` *(Requires Customer JWT)*
 - `POST /api/v1/storefront/orders/{id}/pay` *(Customer JWT)*
   - Creates the charge for a `pending_payment` order that has none (the gateway failed at checkout). An existing charge is returned unchanged.
+  - The body is optional. For a plugin with `card_form`, send `{ "card": { ... } }` as in the checkout; a refused card leaves the order without a charge and the reason in `payment_payload.notice`.
   - To let the customer pay later, show `payment_payload` while `reservation_expires_at` is in the future. Expired orders become `canceled`: offer to add the items to the cart again.
 - `POST /api/v1/storefront/orders/{id}/cancel` *(Customer JWT)* — only while `pending_payment`; releases the reserved stock.
 - `GET` / `POST /api/v1/storefront/orders/{id}/messages` *(Customer JWT)*

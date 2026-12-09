@@ -76,6 +76,16 @@ Two optional fields in the manifest tell the checkout what to ask the customer:
   digits and sends `customer_name` and `customer_document` (digits only); without the field both are
   `null`. They are personal data: do not log them. They are erased with the customer's account.
 
+- `"card_form": { "when": { "setting": "card_checkout", "equals": "own_form" } }`: the plugin can take the
+  card typed in the checkout instead of sending the customer to the gateway's page. It needs
+  `credit_card` in `payment_methods`. `when` ties the form to a `select` field of `config_schema`, so
+  the owner chooses; without `when` the form is always on. With the form on, a `credit_card` payment
+  arrives with `order.card` (`holder_name`, `number`, `expiry_month` as `MM`, `expiry_year` as
+  `YYYY`, `cvv`), checked by the core, plus `order.remote_ip` (the customer's address, which some
+  gateways ask for) and `order.payer_address` (`zip`, `number`, `phone`). **Never store, log or return
+  the card**, not even part of it: it is present only during `create_payment`. Keep the token the
+  gateway returns, never the card. The core refuses a card for a plugin without the form.
+
 Optional export:
 
 - `refund_payment(input_json) -> output_json` — returns money for an order paid through the plugin.

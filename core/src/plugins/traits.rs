@@ -6,6 +6,32 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
+/// Card details typed in the checkout, handed to a payment plugin only while it creates the charge.
+/// The core never stores them, never logs them and keeps them out of the audit log; `Debug` hides
+/// every field so a stray `{:?}` cannot leak them.
+#[derive(Clone, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct CardData {
+    pub holder_name: String,
+    pub number: String,
+    pub expiry_month: String,
+    pub expiry_year: String,
+    pub cvv: String,
+}
+
+impl std::fmt::Debug for CardData {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("CardData(hidden)")
+    }
+}
+
+/// Where the payer lives, for gateways that ask for it with a card (zip code, street number, phone).
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct PayerAddress {
+    pub zip: Option<String>,
+    pub number: Option<String>,
+    pub phone: Option<String>,
+}
+
 /// Contexto owned do pedido passado aos plugins de pagamento.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct OrderPaymentContext {
@@ -26,6 +52,15 @@ pub struct OrderPaymentContext {
     /// Today, `YYYY-MM-DD` (a plugin has no clock), for due dates.
     #[serde(default)]
     pub today: String,
+    /// Only for a plugin whose `card_form` is on and a `credit_card` payment: the card the customer
+    /// typed, already checked. Never stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<CardData>,
+    /// The customer's own address (not the store's), as the gateway wants it with a card payment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_ip: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payer_address: Option<PayerAddress>,
 }
 
 /// Retorno padronizado de um gateway de pagamento (Pix QR Code, URL checkout, etc.).

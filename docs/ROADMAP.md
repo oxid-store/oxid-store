@@ -300,22 +300,22 @@ Done when the owner's store takes a real order through Asaas.
 
 ## Phase 15b · Card form inside the store
 
-Paying by card without leaving the store matters for conversion and trust. Today a card is paid on
-the gateway's own page (Asaas `invoiceUrl`). This phase puts the form in the checkout.
+Paying by card without leaving the store matters for conversion and trust. Gateways differ: Mercado
+Pago gives an embedded form that sends the card straight from the browser to the gateway (the store
+only passes a token on); Asaas only takes the card through its API, so the card crosses the store's
+server once. The plugin can offer both ways and the owner chooses.
 
-The rule that shapes it: the card number must not cross the store's server. Gateways such as
-Mercado Pago give an embedded form (hosted fields or an iframe) that sends the card straight from the
-browser to the gateway and hands the store a token. The store only passes the token on.
-
-- [ ] Contract: a payment plugin can declare a card form (the script or fields the gateway provides)
-  and receives a token, never the card, in `create_payment`.
-- [ ] Checkout screens render the form the plugin declares, in the sample storefront and in the one
-  that ships with the core, and let the customer try another card on the same order.
-- [ ] Mercado Pago plugin, the first one to use it (it has the embedded form).
-- [ ] Asaas: check whether it offers a form that keeps the card off the store's server. If it only
-  takes the card through the API (`creditCard`, `creditCardHolderInfo`), decide with the owner
-  whether to accept that responsibility; until then the card stays on the Asaas page.
-- [ ] Tokens for recurring charges, shared with `charge_subscription` in Phase 12.
+- [x] Contract: a payment plugin declares `card_form` (optionally tied to one of its settings). With
+  it on, `create_payment` receives the card, `remote_ip` and the payer's address. The core checks the
+  card, refuses it for a plugin without the form, and never stores or logs it.
+- [x] Checkout and order page of the storefront that ships with the core: card fields, and another
+  try on the same order when the card is refused.
+- [ ] The same in the sample storefront.
+- [ ] Asaas plugin: the setting "own form or Asaas page" (page by default), the charge with the card,
+  and the `creditCardToken` kept for recurring charges.
+- [ ] Test refused and approved cards in the Asaas sandbox.
+- [ ] A hosted-fields contract (token instead of card) and the Mercado Pago plugin, the first to use it.
+- [ ] Saved cards for one-click purchases, and tokens for `charge_subscription` in Phase 12.
 
 ## Phase 16 · Several instances
 

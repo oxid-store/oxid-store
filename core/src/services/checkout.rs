@@ -19,7 +19,7 @@ use crate::{
     plugins::{
         self,
         manager::PluginShippingQuote,
-        traits::{OrderPaymentContext, ShippingItem},
+        traits::{CardData, OrderPaymentContext, PayerAddress, ShippingItem},
     },
     services::{
         audit::{self, AuditActor, StockChangeEntry},
@@ -57,6 +57,19 @@ pub struct CheckoutInput {
     pub customer_document: Option<String>,
     /// `pix`, `boleto` or `credit_card`, for plugins that offer several (`payment_methods`).
     pub payment_method: Option<String>,
+    /// The card typed in the checkout, only for a plugin that shows its own card form. Handed to
+    /// the plugin and dropped: it is never stored or logged.
+    pub card: Option<CardData>,
+    /// The customer's address, set by the controller from the request; the client cannot send it.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub remote_ip: Option<String>,
+}
+
+/// Body of `POST /orders/{id}/pay`, optional: the card, only for a plugin that shows its own card form.
+#[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
+pub struct PayOrderInput {
+    pub card: Option<CardData>,
 }
 
 /// What the payment plugin asked the checkout to collect, checked: the payer's name and document,
@@ -103,6 +116,98 @@ pub fn check_payer(
         .and_then(crate::services::tax_id::normalize)
         .ok_or_else(|| Error::BadRequest("customer_document must be a valid CPF or CNPJ".to_string()))?;
     Ok(Payer { name: Some(name), document: Some(document), method })
+}
+
+/// The card of a `credit_card` payment, checked and normalized. Present only when the plugin shows
+/// its own card form (`card_form`); then it is required. Anywhere else a card is refused, so the
+/// number never goes to a plugin that did not ask for it.
+pub fn check_card(
+    card_form: bool,
+    method: Option<&str>,
+    card: Option<CardData>,
+) -> Result<Option<CardData>> {
+    let wants_card = card_form && method == Some("credit_card");
+    let Some(card) = card else {
+        return if wants_card {
+            Err(Error::BadRequest("card details are required".to_string()))
+        } else {
+            Ok(None)
+        };
+    };
+    if !wants_card {
+        return Err(Error::BadRequest(
+            "this payment method does not take card details".to_string(),
+        ));
+    }
+
+    let number: String = card.number.chars().filter(|c| !c.is_whitespace() && *c != '-').collect();
+    if !(12..=19).contains(&number.len()) || !number.chars().all(|c| c.is_ascii_digit()) || !luhn(&number) {
+        return Err(Error::BadRequest("the card number is not valid".to_string()));
+    }
+    let month: u32 = card
+        .expiry_month
+        .trim()
+        .parse()
+        .ok()
+        .filter(|m| (1..=12).contains(m))
+        .ok_or_else(|| Error::BadRequest("the card expiry month is not valid".to_string()))?;
+    let year: u32 = card
+        .expiry_year
+        .trim()
+        .parse()
+        .ok()
+        .map(|y: u32| if y < 100 { 2000 + y } else { y })
+        .filter(|y| (2000..=2100).contains(y))
+        .ok_or_else(|| Error::BadRequest("the card expiry year is not valid".to_string()))?;
+    let cvv = card.cvv.trim().to_string();
+    if !(3..=4).contains(&cvv.len()) || !cvv.chars().all(|c| c.is_ascii_digit()) {
+        return Err(Error::BadRequest("the card security code is not valid".to_string()));
+    }
+    let holder = card.holder_name.trim().to_string();
+    if holder.is_empty() || holder.chars().count() > 100 {
+        return Err(Error::BadRequest("the name on the card is not valid".to_string()));
+    }
+    Ok(Some(CardData {
+        holder_name: holder,
+        number,
+        expiry_month: format!("{month:02}"),
+        expiry_year: year.to_string(),
+        cvv,
+    }))
+}
+
+fn luhn(number: &str) -> bool {
+    let sum: u32 = number
+        .chars()
+        .rev()
+        .filter_map(|c| c.to_digit(10))
+        .enumerate()
+        .map(|(i, d)| if i % 2 == 1 { let x = d * 2; if x > 9 { x - 9 } else { x } } else { d })
+        .sum();
+    sum % 10 == 0
+}
+
+/// Zip code, street number and phone of the shipping address, for the card payment.
+fn payer_address(shipping_address: &Value) -> PayerAddress {
+    let text = |key: &str| {
+        shipping_address
+            .get(key)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(String::from)
+    };
+    PayerAddress { zip: extract_dest_zip(shipping_address), number: text("number"), phone: text("phone") }
+}
+
+/// A card that fails leaves the order awaiting payment with the reason, so the customer can try
+/// another card from the order page instead of starting over.
+fn payment_failure_notice(err: &Error) -> String {
+    let text = match err {
+        Error::BadRequest(m) | Error::Message(m) => m.clone(),
+        other => other.to_string(),
+    };
+    text.split_once("failed: ").map(|(_, rest)| rest.to_string()).unwrap_or(text)
 }
 
 fn today() -> String {
@@ -455,16 +560,17 @@ pub async fn checkout_from_cart(
         .unwrap_or_else(|| "pix-mock".to_string());
     let (provider, canonical_slug, provider_config) =
         plugins::manager::resolve_payment_provider(ctx, &provider_slug).await?;
-    let (offered_methods, requires_document) =
-        plugins::manager::payment_requirements(ctx, &canonical_slug).await?;
+    let requirements = plugins::manager::payment_requirements(ctx, &canonical_slug).await?;
     let payer = check_payer(
-        &offered_methods,
-        requires_document,
+        &requirements.methods,
+        requirements.requires_document,
         input.customer_name.as_deref(),
         input.customer_document.as_deref(),
         input.payment_method.as_deref(),
         input.shipping_address.get("recipient_name").and_then(Value::as_str),
     )?;
+    let card = check_card(requirements.card_form, payer.method.as_deref(), input.card.clone())?;
+    let payer_address = card.as_ref().map(|_| payer_address(&input.shipping_address));
 
     // Calcula o frete no servidor fora da transação SQL para não segurar locks durante I/O de plugin
     let pre_cart = carts::Entity::find_by_id(input.cart_id)
@@ -862,7 +968,9 @@ pub async fn checkout_from_cart(
     txn.commit().await?;
 
     // Chama o PaymentProvider fora da transação de banco para não segurar locks durante I/O externo
-    let intent = provider
+    let had_card = card.is_some();
+    let method = payer.method.clone();
+    let created = provider
         .create_payment(
             OrderPaymentContext {
                 order_id,
@@ -874,10 +982,21 @@ pub async fn checkout_from_cart(
                 customer_document: payer.document,
                 payment_method: payer.method,
                 today: today(),
+                card,
+                remote_ip: input.remote_ip,
+                payer_address,
             },
             provider_config,
         )
-        .await?;
+        .await;
+    let intent = match created {
+        Ok(intent) => intent,
+        Err(err) if had_card => {
+            record_payment_notice(ctx, order_id, method.as_deref(), &err).await?;
+            return get_order_by_id(ctx, order_id).await;
+        }
+        Err(err) => return Err(err),
+    };
 
     let saved = orders::Entity::find_by_id(order_id)
         .one(&ctx.db)
@@ -893,12 +1012,34 @@ pub async fn checkout_from_cart(
     get_order_by_id(ctx, order_id).await
 }
 
+/// Keeps why the card was refused on the order, so the order page can show it next to the form.
+async fn record_payment_notice(
+    ctx: &AppContext,
+    order_id: Uuid,
+    method: Option<&str>,
+    err: &Error,
+) -> Result<()> {
+    orders::Entity::update_many()
+        .col_expr(
+            orders::Column::PaymentPayload,
+            Expr::value(json!({ "method": method, "notice": payment_failure_notice(err) })),
+        )
+        .col_expr(orders::Column::UpdatedAt, Expr::value(Utc::now().fixed_offset()))
+        .filter(orders::Column::Id.eq(order_id))
+        .filter(orders::Column::PaymentExternalId.is_null())
+        .exec(&ctx.db)
+        .await?;
+    Ok(())
+}
+
 /// Gera a cobrança de um pedido pendente que ficou sem ela (o gateway falhou no checkout).
 /// Uma cobrança existente nunca é substituída: o webhook da antiga deixaria de ser reconhecido.
 pub async fn resume_payment(
     ctx: &AppContext,
     order_id: Uuid,
     customer_email: String,
+    card: Option<CardData>,
+    remote_ip: Option<String>,
 ) -> Result<OrderDetail> {
     let order = orders::Entity::find_by_id(order_id)
         .one(&ctx.db)
@@ -921,10 +1062,15 @@ pub async fn resume_payment(
         .payment_plugin_id
         .clone()
         .unwrap_or_else(|| "pix-mock".to_string());
-    let (provider, _, provider_config) =
+    let (provider, canonical_slug, provider_config) =
         plugins::manager::resolve_payment_provider(ctx, &slug).await?;
+    let requirements = plugins::manager::payment_requirements(ctx, &canonical_slug).await?;
+    let card = check_card(requirements.card_form, order.payment_method.as_deref(), card)?;
+    let payer_address = card.as_ref().map(|_| payer_address(&order.shipping_address));
+    let had_card = card.is_some();
+    let method = order.payment_method.clone();
     let currency = store_settings::get_settings(ctx).await?.default_currency;
-    let intent = provider
+    let created = provider
         .create_payment(
             OrderPaymentContext {
                 order_id,
@@ -936,10 +1082,21 @@ pub async fn resume_payment(
                 customer_document: order.customer_document,
                 payment_method: order.payment_method,
                 today: today(),
+                card,
+                remote_ip,
+                payer_address,
             },
             provider_config,
         )
-        .await?;
+        .await;
+    let intent = match created {
+        Ok(intent) => intent,
+        Err(err) if had_card => {
+            record_payment_notice(ctx, order_id, method.as_deref(), &err).await?;
+            return get_order_by_id(ctx, order_id).await;
+        }
+        Err(err) => return Err(err),
+    };
 
     // Só grava se ninguém gravou antes: em chamadas concorrentes vale a primeira cobrança.
     orders::Entity::update_many()
@@ -1932,5 +2089,51 @@ mod tests {
             Some("10001".to_string())
         );
         assert_eq!(extract_dest_zip(&json!({ "zip": "   " })), None);
+    }
+
+    fn card(number: &str) -> CardData {
+        CardData {
+            holder_name: " Ana Souza ".into(),
+            number: number.into(),
+            expiry_month: "7".into(),
+            expiry_year: "29".into(),
+            cvv: "123".into(),
+        }
+    }
+
+    #[test]
+    fn a_card_is_taken_only_where_the_plugin_shows_its_form() {
+        // No form: a card is refused, so the number never reaches a plugin that did not ask for it.
+        assert!(check_card(false, Some("credit_card"), Some(card("4111 1111 1111 1111"))).is_err());
+        assert!(check_card(true, Some("pix"), Some(card("4111111111111111"))).is_err());
+        assert!(check_card(false, Some("credit_card"), None).unwrap().is_none());
+        // With the form on, the card is required.
+        assert!(check_card(true, Some("credit_card"), None).is_err());
+        let ok = check_card(true, Some("credit_card"), Some(card("4111 1111 1111 1111")))
+            .unwrap()
+            .unwrap();
+        assert_eq!(ok.number, "4111111111111111");
+        assert_eq!(ok.expiry_month, "07");
+        assert_eq!(ok.expiry_year, "2029");
+        assert_eq!(ok.holder_name, "Ana Souza");
+    }
+
+    #[test]
+    fn a_bad_card_is_refused_before_the_gateway_sees_it() {
+        for number in ["4111111111111112", "1234", "abcd efgh ijkl mnop"] {
+            assert!(check_card(true, Some("credit_card"), Some(card(number))).is_err(), "{number}");
+        }
+        let mut c = card("4111111111111111");
+        c.expiry_month = "13".into();
+        assert!(check_card(true, Some("credit_card"), Some(c)).is_err());
+        let mut c = card("4111111111111111");
+        c.cvv = "12".into();
+        assert!(check_card(true, Some("credit_card"), Some(c)).is_err());
+    }
+
+    #[test]
+    fn the_card_never_shows_in_debug_output() {
+        let text = format!("{:?}", card("4111111111111111"));
+        assert!(!text.contains("4111") && !text.contains("123"));
     }
 }

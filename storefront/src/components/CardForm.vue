@@ -1,0 +1,66 @@
+<script setup lang="ts">
+import { computed, reactive, watch } from 'vue'
+import type { CardInput } from '../lib/api'
+
+/** Card fields of the checkout. The card goes to the server once, to be charged, and is never kept. */
+const model = defineModel<CardInput | null>({ required: true })
+
+const form = reactive({ holder_name: '', number: '', expiry: '', cvv: '' })
+
+function maskNumber(value: string): string {
+  return value.replace(/\D/g, '').slice(0, 19).replace(/(.{4})/g, '$1 ').trim()
+}
+function maskExpiry(value: string): string {
+  const digits = value.replace(/\D/g, '').slice(0, 4)
+  return digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits
+}
+
+const complete = computed(() => {
+  const [month, year] = form.expiry.split('/')
+  return (
+    form.holder_name.trim().length > 1 &&
+    form.number.replace(/\D/g, '').length >= 12 &&
+    month?.length === 2 &&
+    year?.length === 2 &&
+    form.cvv.length >= 3
+  )
+})
+
+watch(
+  form,
+  () => {
+    const [month = '', year = ''] = form.expiry.split('/')
+    model.value = complete.value
+      ? { holder_name: form.holder_name.trim(), number: form.number.replace(/\s/g, ''), expiry_month: month, expiry_year: year, cvv: form.cvv }
+      : null
+  },
+  { deep: true, immediate: true },
+)
+
+const input = 'w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-stone-900'
+const label = 'block text-xs font-mono uppercase text-stone-500 mb-1.5'
+</script>
+
+<template>
+  <fieldset class="space-y-3" aria-label="Dados do cartão">
+    <div>
+      <label :class="label" for="card-number">Número do cartão</label>
+      <input id="card-number" :value="form.number" required inputmode="numeric" autocomplete="cc-number" placeholder="0000 0000 0000 0000" :class="input" @input="form.number = maskNumber(($event.target as HTMLInputElement).value)" />
+    </div>
+    <div>
+      <label :class="label" for="card-name">Nome impresso no cartão</label>
+      <input id="card-name" v-model="form.holder_name" required maxlength="100" autocomplete="cc-name" :class="input.replace('font-mono', '')" />
+    </div>
+    <div class="grid grid-cols-2 gap-3">
+      <div>
+        <label :class="label" for="card-expiry">Validade</label>
+        <input id="card-expiry" :value="form.expiry" required inputmode="numeric" autocomplete="cc-exp" placeholder="MM/AA" :class="input" @input="form.expiry = maskExpiry(($event.target as HTMLInputElement).value)" />
+      </div>
+      <div>
+        <label :class="label" for="card-cvv">Código de segurança</label>
+        <input id="card-cvv" v-model="form.cvv" required inputmode="numeric" autocomplete="cc-csc" maxlength="4" placeholder="CVV" :class="input" @input="form.cvv = form.cvv.replace(/\D/g, '')" />
+      </div>
+    </div>
+    <p class="text-xs text-stone-500">Os dados do cartão são enviados com segurança só para cobrar e não ficam guardados na loja.</p>
+  </fieldset>
+</template>

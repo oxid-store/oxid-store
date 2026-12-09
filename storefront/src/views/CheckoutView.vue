@@ -17,8 +17,10 @@ import {
   type CustomerAddress,
   type OrderDetail,
   type PaymentMethod,
+  type CardInput,
   type ShippingRate,
 } from '../lib/api'
+import CardForm from '../components/CardForm.vue'
 import { notify } from '../lib/ui'
 
 const router = useRouter()
@@ -27,8 +29,10 @@ const selectedPayment = ref('pix-mock')
 const selectedMethod = ref('')
 const payerName = ref('')
 const payerDocument = ref('')
+const card = ref<CardInput | null>(null)
 const METHOD_LABELS: Record<string, string> = { pix: 'Pix', boleto: 'Boleto', credit_card: 'Cartão de crédito' }
 const currentPayment = computed(() => paymentMethods.value.find((m) => m.slug === selectedPayment.value))
+const showCardForm = computed(() => !!currentPayment.value?.card_form && selectedMethod.value === 'credit_card')
 watch(
   currentPayment,
   (plugin) => {
@@ -216,6 +220,7 @@ async function submitCheckout() {
         payment_method: selectedMethod.value || undefined,
         customer_name: currentPayment.value?.requires_document ? payerName.value || address.recipient_name : undefined,
         customer_document: currentPayment.value?.requires_document ? payerDocument.value : undefined,
+        card: showCardForm.value ? card.value : undefined,
         customer_email: address.email || null,
         shipping_service_code: selectedShippingCode.value || undefined,
         shipping_plugin_slug: selectedShippingRate.value?.plugin_slug || undefined,
@@ -235,9 +240,16 @@ async function submitCheckout() {
       }),
     })
     createdOrder.value = order
+    card.value = null
     await rememberNewAddress()
-    notify(`Pedido ${order.order_number} criado com sucesso`, 'success')
     await ensureCart()
+    const refused = !order.payment_external_id && typeof order.payment_payload?.notice === 'string'
+    if (refused && !(order.customer_id && customer.value)) {
+      // Quem não tem conta não volta ao pedido: o motivo aparece aqui.
+      error.value = `${order.payment_payload.notice}`
+      return
+    }
+    notify(refused ? `Pedido ${order.order_number} criado, mas o pagamento não passou` : `Pedido ${order.order_number} criado com sucesso`, refused ? 'error' : 'success')
     // Quem tem conta acompanha e paga na página do pedido.
     if (order.customer_id && customer.value) router.push(`/orders/${order.id}`)
   } catch (err) {
@@ -579,6 +591,8 @@ async function copyPix() {
             </label>
           </div>
 
+          <CardForm v-if="showCardForm" v-model="card" />
+
           <div v-if="currentPayment?.requires_document" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5" for="payer-name">Nome de quem paga</label>
@@ -593,7 +607,7 @@ async function copyPix() {
 
         <button
           type="submit"
-          :disabled="submitting || !cart || cart.items.length === 0"
+          :disabled="submitting || !cart || cart.items.length === 0 || (showCardForm && !card)"
           class="w-full rounded-xl bg-stone-900 hover:bg-stone-800 disabled:opacity-40 text-white font-semibold py-3.5 text-sm cursor-pointer transition-colors"
         >
           {{ submitting ? 'Reservando estoque e gerando pedido...' : `Finalizar Pedido · ${formatCents(grandTotal)}` }}

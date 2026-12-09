@@ -42,6 +42,19 @@ const MAX_AGENTS_MD_BYTES: u64 = 64 * 1024;
 const WASM_MAGIC: [u8; 4] = [0x00, 0x61, 0x73, 0x6d]; // \0asm
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CardForm {
+    #[serde(default)]
+    pub when: Option<CardFormWhen>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CardFormWhen {
+    /// `key` of a field of `config_schema`.
+    pub setting: String,
+    pub equals: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ConfigField {
     pub key: String,
     pub label: String,
@@ -231,6 +244,11 @@ pub struct PluginManifest {
     /// Only `payment`: the gateway needs the payer's name and CPF or CNPJ.
     #[serde(default, skip_serializing_if = "is_false")]
     pub requires_document: bool,
+    /// Only `payment`: the plugin can take the card typed in the checkout. With `when`, only while
+    /// that setting of the plugin has that value, so the owner can choose between the form in the
+    /// store and the gateway's own page. Needs `credit_card` in `payment_methods`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_form: Option<CardForm>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub integration: Option<IntegrationSpec>,
     /// Capacidades extras (armazenamento próprio). Só plugins `integration` podem usar.
@@ -254,6 +272,29 @@ pub struct ExtractedPluginPackage {
 
 /// Valor devolvido pelo Admin no lugar de um segredo salvo. Recebê-lo de volta mantém o segredo.
 pub const SECRET_MASK: &str = "••••••••";
+
+impl PluginManifest {
+    /// Whether the checkout must show the card form, given the plugin's saved settings. A setting
+    /// that was never saved counts as its default.
+    pub fn card_form_enabled(&self, config: &Value) -> bool {
+        let Some(form) = &self.card_form else {
+            return false;
+        };
+        let Some(when) = &form.when else {
+            return true;
+        };
+        let saved = config.get(&when.setting).and_then(Value::as_str).map(String::from);
+        let current = saved.or_else(|| {
+            self.config_schema
+                .iter()
+                .find(|f| f.key == when.setting)
+                .and_then(|f| f.default.as_ref())
+                .and_then(Value::as_str)
+                .map(String::from)
+        });
+        current.as_deref() == Some(when.equals.as_str())
+    }
+}
 
 impl ConfigField {
     pub fn is_secret(&self) -> bool {
@@ -529,6 +570,21 @@ pub fn parse_plugin_zip(bytes: Vec<u8>) -> Result<ExtractedPluginPackage> {
             "payment_methods and requires_document are only for payment plugins".to_string(),
         ));
     }
+    if let Some(form) = &manifest.card_form {
+        if manifest.plugin_type != "payment" || !manifest.payment_methods.iter().any(|m| m == "credit_card") {
+            return Err(Error::BadRequest(
+                "card_form is only for payment plugins that offer credit_card".to_string(),
+            ));
+        }
+        if let Some(when) = &form.when {
+            if !manifest.config_schema.iter().any(|f| f.key == when.setting) {
+                return Err(Error::BadRequest(format!(
+                    "card_form.when.setting '{}' is not a field of config_schema",
+                    when.setting
+                )));
+            }
+        }
+    }
     if let Some(unknown) = manifest
         .payment_methods
         .iter()
@@ -606,6 +662,26 @@ mod tests {
             ]
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn the_card_form_follows_the_setting_the_owner_chose() {
+        let manifest: PluginManifest = serde_json::from_value(json!({
+            "slug": "x", "name": "X", "version": "1", "type": "payment",
+            "payment_methods": ["pix", "credit_card"],
+            "config_schema": [
+                { "key": "card_checkout", "label": "Card", "type": "select", "default": "hosted",
+                  "options": ["hosted", "own_form"] }
+            ],
+            "card_form": { "when": { "setting": "card_checkout", "equals": "own_form" } }
+        }))
+        .unwrap();
+        // Never saved: the default (the gateway's page) applies.
+        assert!(!manifest.card_form_enabled(&json!({})));
+        assert!(!manifest.card_form_enabled(&json!({ "card_checkout": "hosted" })));
+        assert!(manifest.card_form_enabled(&json!({ "card_checkout": "own_form" })));
+        // A plugin without `card_form` never shows one.
+        assert!(!self::tests::manifest().card_form_enabled(&json!({})));
     }
 
     fn integration_with(capabilities: serde_json::Value) -> PluginManifest {

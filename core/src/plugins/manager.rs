@@ -664,6 +664,8 @@ pub struct PublicPaymentMethod {
     pub methods: Vec<String>,
     /// The checkout must ask for the payer's name and CPF or CNPJ.
     pub requires_document: bool,
+    /// The checkout must show the card form when the customer picks `credit_card`.
+    pub card_form: bool,
 }
 
 pub(crate) fn mock_payments_enabled() -> bool {
@@ -688,6 +690,7 @@ pub async fn list_active_payment_methods(ctx: &AppContext) -> Result<Vec<PublicP
             is_native: true,
             methods: Vec::new(),
             requires_document: false,
+            card_form: false,
         });
     }
 
@@ -700,32 +703,54 @@ pub async fn list_active_payment_methods(ctx: &AppContext) -> Result<Vec<PublicP
 
     for p in active_plugins {
         let manifest: Option<PluginManifest> = serde_json::from_value(p.manifest.clone()).ok();
+        let card_form = match &manifest {
+            Some(m) if m.card_form.is_some() => {
+                m.card_form_enabled(&crypto::decrypt_config(&p.config_encrypted)?)
+            }
+            _ => false,
+        };
         methods.push(PublicPaymentMethod {
             slug: p.slug,
             name: p.name,
             is_native: false,
             methods: manifest.as_ref().map(|m| m.payment_methods.clone()).unwrap_or_default(),
             requires_document: manifest.is_some_and(|m| m.requires_document),
+            card_form,
         });
     }
 
     Ok(methods)
 }
 
-/// What the checkout must ask for before this payment plugin can charge: the ways to pay it offers
-/// and whether it needs the payer's CPF or CNPJ. The native mock needs nothing.
-pub async fn payment_requirements(ctx: &AppContext, slug: &str) -> Result<(Vec<String>, bool)> {
+/// What the checkout must ask for before this payment plugin can charge.
+pub struct PaymentRequirements {
+    /// The ways to pay the plugin offers.
+    pub methods: Vec<String>,
+    /// The payer's CPF or CNPJ.
+    pub requires_document: bool,
+    /// The card typed in the checkout (see `card_form` in the manifest), with the plugin's current settings.
+    pub card_form: bool,
+}
+
+/// The native mock needs nothing.
+pub async fn payment_requirements(ctx: &AppContext, slug: &str) -> Result<PaymentRequirements> {
     let Some(model) = plugins_model::Entity::find()
         .filter(plugins_model::Column::Slug.eq(slug))
         .filter(plugins_model::Column::PluginType.eq("payment"))
         .one(&ctx.db)
         .await?
     else {
-        return Ok((Vec::new(), false));
+        return Ok(PaymentRequirements { methods: Vec::new(), requires_document: false, card_form: false });
     };
     let manifest: PluginManifest = serde_json::from_value(model.manifest)
         .map_err(|e| Error::string(&format!("invalid plugin manifest: {e}")))?;
-    Ok((manifest.payment_methods, manifest.requires_document))
+    let card_form = manifest.card_form.is_some()
+        && manifest.card_form_enabled(&crypto::decrypt_config(&model.config_encrypted)?);
+    Ok(PaymentRequirements {
+        methods: manifest.payment_methods,
+        requires_document: manifest.requires_document,
+        card_form,
+    })
 }
 
 /// Resolve um `PaymentProvider` pelo slug (nativo `pix-mock` ou plugin Extism/Wasm ativo)

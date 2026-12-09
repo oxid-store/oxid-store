@@ -302,6 +302,7 @@ const messages: Record<Locale, Record<string, string>> = {
     'status.processing': 'Em preparo',
     'status.shipped': 'Enviado',
     'status.delivered': 'Entregue',
+    'status.returned': 'Devolvido',
     'status.canceled': 'Cancelado',
 
     // Login
@@ -1300,6 +1301,7 @@ const messages: Record<Locale, Record<string, string>> = {
     'status.processing': 'Processing',
     'status.shipped': 'Shipped',
     'status.delivered': 'Delivered',
+    'status.returned': 'Returned',
     'status.canceled': 'Canceled',
 
     'login.badge': 'ADMIN ACCESS',
@@ -2290,6 +2292,7 @@ const messages: Record<Locale, Record<string, string>> = {
     'status.processing': 'En preparación',
     'status.shipped': 'Enviado',
     'status.delivered': 'Entregado',
+    'status.returned': 'Devuelto',
     'status.canceled': 'Cancelado',
 
     'login.badge': 'ACCESO ADMIN',

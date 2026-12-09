@@ -230,6 +230,8 @@ All routes need the customer token and only reach the customer's own orders.
   (`preparing`, `shipped`, `delivered`, `failed`).
 - Offer a return only when the order is `delivered`. For each item, subtract the quantities of
   returns that are not `rejected` or `canceled`.
+- When the store receives the returns of every unit of an order, the order becomes `returned`. A partial
+  return leaves the order `delivered`.
 - Return `status`: `requested`, `approved`, `rejected`, `received`, `canceled`. Show `store_note`,
   `return_code` and `return_url` when present.
 - Refund `status`: `pending`, `completed`, `failed`. Amounts are integer cents.

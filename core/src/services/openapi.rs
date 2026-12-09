@@ -71,7 +71,7 @@ const ENDPOINTS: &[(&str, &str, Auth, Body, &str)] = &[
     ("GET", "/api/v1/storefront/address/{zip}", Auth::Public, Body::None, "Look up an address by ZIP"),
     ("GET", "/api/v1/storefront/orders", Auth::Customer, Body::Query(schema::<crate::services::checkout::ListOrdersFilter>), "The customer's orders"),
     ("GET", "/api/v1/storefront/orders/{id}", Auth::Customer, Body::None, "One order"),
-    ("POST", "/api/v1/storefront/orders/{id}/pay", Auth::Customer, Body::None, "Pay an order"),
+    ("POST", "/api/v1/storefront/orders/{id}/pay", Auth::Customer, Body::Json(schema::<crate::services::checkout::PayOrderInput>), "Pay an order; the body is optional and carries a card only for a plugin with its own card form"),
     ("POST", "/api/v1/storefront/orders/{id}/cancel", Auth::Customer, Body::None, "Cancel an order"),
     ("POST", "/api/v1/storefront/orders/{id}/received", Auth::Customer, Body::None, "Confirm that an order arrived"),
     ("GET", "/api/v1/storefront/orders/{id}/downloads", Auth::Customer, Body::None, "Downloads of a digital order, with signed links"),

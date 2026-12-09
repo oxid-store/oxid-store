@@ -29,6 +29,7 @@ pub(crate) async fn create_order(
         input.customer_email = user.as_ref().map(|u| u.email.clone());
     }
     let ip = audit::extract_ip(&headers);
+    input.remote_ip = ip.clone();
     let actor = match &user {
         Some(u) => AuditActor::customer(u, ip),
         None => AuditActor::guest_customer(input.customer_email.as_deref(), ip),
@@ -72,9 +73,20 @@ pub(crate) async fn pay_my_order(
     auth: AuthUser,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
 ) -> Result<Response> {
     own_order(&ctx, &auth, id).await?;
-    let order = checkout::resume_payment(&ctx, id, auth.user.email).await?;
+    // The body is optional: most payments have none.
+    let card = if body.is_empty() {
+        None
+    } else {
+        serde_json::from_slice::<checkout::PayOrderInput>(&body)
+            .map_err(|_| Error::BadRequest("invalid request body".to_string()))?
+            .card
+    };
+    let ip = audit::extract_ip(&headers);
+    let order = checkout::resume_payment(&ctx, id, auth.user.email, card, ip).await?;
     format::json(StorefrontOrderDetail::from(order))
 }
 

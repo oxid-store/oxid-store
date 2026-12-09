@@ -115,6 +115,17 @@ export interface PaymentMethod {
   methods?: string[]
   /** The checkout asks for the payer's name and CPF or CNPJ. */
   requires_document?: boolean
+  /** The checkout shows a card form when the customer picks `credit_card`. */
+  card_form?: boolean
+}
+
+/** Card typed in the checkout. Sent to the server once and never kept. */
+export interface CardInput {
+  holder_name: string
+  number: string
+  expiry_month: string
+  expiry_year: string
+  cvv: string
 }
 
 export interface ShippingRate {
@@ -541,8 +552,11 @@ export function getOrder(id: string) {
   return api<OrderDetail>(`${ORDERS}/${id}`)
 }
 
-export function orderAction(id: string, action: 'pay' | 'cancel' | 'received') {
-  return api<OrderDetail>(`${ORDERS}/${id}/${action}`, { method: 'POST' })
+export function orderAction(id: string, action: 'pay' | 'cancel' | 'received', card?: CardInput) {
+  return api<OrderDetail>(`${ORDERS}/${id}/${action}`, {
+    method: 'POST',
+    ...(card ? { body: JSON.stringify({ card }) } : {}),
+  })
 }
 
 export function listOrderMessages(id: string) {

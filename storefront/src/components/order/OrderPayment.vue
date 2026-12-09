@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
-import { formatCents, orderAction, simulatePixPayment, type OrderDetail } from '../../lib/api'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { api, formatCents, orderAction, simulatePixPayment, type CardInput, type OrderDetail, type PaymentMethod } from '../../lib/api'
 import { askConfirm, notify } from '../../lib/ui'
+import CardForm from '../CardForm.vue'
 
 const props = defineProps<{ order: OrderDetail }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -35,6 +36,27 @@ const qrImage = computed(() => {
 const METHODS: Record<string, string> = { pix: 'Pix', boleto: 'Boleto', credit_card: 'Cartão de crédito' }
 const methodLabel = computed(() => METHODS[text('method')] ?? '')
 const notice = computed(() => text('notice'))
+
+// A card paid in the store: shown when the gateway's plugin has its own card form on and the order
+// still has no charge (the first card failed, or the page was left before paying).
+const card = ref<CardInput | null>(null)
+const cardFormOn = ref(false)
+onMounted(async () => {
+  if (props.order.payment_external_id || !props.order.payment_plugin_id) return
+  try {
+    const methods = await api<PaymentMethod[]>('/api/v1/storefront/payment-methods')
+    cardFormOn.value = !!methods.find((m) => m.slug === props.order.payment_plugin_id)?.card_form
+  } catch {
+    cardFormOn.value = false
+  }
+})
+const askForCard = computed(() => cardFormOn.value && !props.order.payment_external_id && text('method') === 'credit_card')
+async function payWithCard() {
+  if (!card.value) return
+  const sent = card.value
+  await run(() => orderAction(props.order.id, 'pay', sent), 'Cobrança gerada')
+  card.value = null
+}
 const digitableLine = computed(() => text('digitable_line'))
 const boletoUrl = computed(() => (text('boleto_url').startsWith('https://') ? text('boleto_url') : ''))
 // Gateways externos costumam devolver um link; só https é seguido.
@@ -131,6 +153,16 @@ async function cancel() {
             Ir para o pagamento
           </a>
         </div>
+
+        <form v-else-if="askForCard" class="space-y-4 max-w-md" @submit.prevent="payWithCard">
+          <p v-if="notice" class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">
+            O pagamento não passou: {{ notice }} Confira os dados ou use outro cartão.
+          </p>
+          <CardForm v-model="card" />
+          <button type="submit" :disabled="busy || !card" class="rounded-xl bg-stone-900 disabled:opacity-40 text-white px-5 py-2.5 text-sm font-semibold cursor-pointer">
+            {{ busy ? 'Processando...' : `Pagar ${formatCents(order.total_cents)}` }}
+          </button>
+        </form>
 
         <button
           v-else-if="!order.payment_external_id"

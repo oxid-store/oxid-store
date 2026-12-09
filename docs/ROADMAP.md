@@ -289,7 +289,7 @@ repository, `oxid-store/oxid-store-plugin-asaas`.
   paid, overdue or refunded. Repeated notifications do not change an order twice.
 - [x] Settings in the Admin: API key (secret), sandbox or production, and the webhook token.
 - [x] Refunds from the order screen go through the plugin (`refund_payment`; boleto cannot be
-  refunded through the Asaas API).
+  refunded by this plugin yet: Asaas uses another route for it, which is asynchronous).
 - [ ] Recurring charges for subscriptions (`charge_subscription`) once Phase 12 defines the contract.
 - [ ] Test the full flow in the Asaas sandbox: Pix paid, boleto paid, card refused, webhook sent
   twice, and a refund.

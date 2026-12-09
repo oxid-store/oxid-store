@@ -7,6 +7,7 @@ import {
   formatCents,
   formatDate,
   getOrder,
+  orderAction,
   statusMeta,
   storeSettings,
   type OrderDetail,
@@ -24,6 +25,7 @@ const router = useRouter()
 const order = ref<OrderDetail | null>(null)
 const error = ref('')
 const reordering = ref(false)
+const confirming = ref(false)
 
 const orderId = computed(() => String(route.params.id))
 const step = computed(() => STEPS.indexOf(order.value?.status ?? ''))
@@ -43,6 +45,19 @@ async function load() {
     error.value = ''
   } catch {
     if (!order.value) error.value = 'Pedido não encontrado.'
+  }
+}
+
+async function markReceived() {
+  if (!order.value) return
+  confirming.value = true
+  try {
+    order.value = await orderAction(order.value.id, 'received')
+    notify('Obrigado por avisar! Se algo não estiver certo, você pode pedir a devolução aqui.', 'success')
+  } catch (err) {
+    notify(err instanceof Error ? err.message : 'Não foi possível confirmar agora', 'error')
+  } finally {
+    confirming.value = false
   }
 }
 
@@ -114,6 +129,13 @@ onBeforeUnmount(() => clearInterval(timer))
       </ol>
 
       <OrderPayment v-if="order.status === 'pending_payment'" :order="order" @changed="load" />
+
+      <section v-if="order.status === 'shipped'" class="bg-white rounded-3xl border border-stone-200 p-6 flex flex-wrap items-center justify-between gap-3">
+        <p class="text-sm text-stone-600">Seu pedido chegou? Avise a loja para concluir a compra.</p>
+        <button type="button" :disabled="confirming" class="rounded-xl bg-stone-900 disabled:opacity-40 text-white px-5 py-2.5 text-sm font-semibold cursor-pointer" @click="markReceived">
+          {{ confirming ? 'Confirmando...' : 'Recebi meu pedido' }}
+        </button>
+      </section>
 
       <OrderDownloads :order-id="order.id" :status="order.status" />
 

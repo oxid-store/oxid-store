@@ -76,6 +76,8 @@ Externally hosted frontends handle their own SEO through the public API.
 - [x] `integration` plugin type: receives domain events, returns a limited set of actions validated
   by the core, accepts inbound webhooks and runs scheduled tasks.
 - [x] Shipments, returns and refunds.
+- [x] The customer confirms receipt: a shipped order becomes delivered from the order page
+  (`POST /api/v1/storefront/orders/{id}/received`), which opens the return window.
 
 ## Phase 7 · Complete default storefront
 

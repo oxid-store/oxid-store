@@ -1580,6 +1580,77 @@ pub async fn update_order_status(
     get_order_by_id(ctx, order_id).await
 }
 
+/// The customer confirms that a shipped order arrived. Only `shipped` moves to `delivered`; an order
+/// already delivered stays as it is, so pressing the button twice is harmless. The check runs with
+/// the row locked, so an order the store canceled or changed in the meantime is not overwritten.
+pub async fn confirm_receipt(
+    ctx: &AppContext,
+    order_id: Uuid,
+    actor: &AuditActor,
+) -> Result<OrderDetail> {
+    let txn = ctx.db.begin().await?;
+    let order = orders::Entity::find_by_id(order_id)
+        .lock_exclusive()
+        .one(&txn)
+        .await?
+        .ok_or_else(|| Error::NotFound)?;
+
+    match order.status.as_str() {
+        "delivered" => {
+            txn.commit().await?;
+            return get_order_by_id(ctx, order_id).await;
+        }
+        "shipped" => {}
+        _ => {
+            return Err(Error::BadRequest(
+                "only a shipped order can be marked as received".to_string(),
+            ))
+        }
+    }
+
+    let order_number = order.order_number.clone();
+    let customer_id = order.customer_id;
+    let total_cents = order.total_cents;
+    let now = Utc::now().fixed_offset();
+    let mut active: orders::ActiveModel = order.into();
+    active.status = Set("delivered".to_string());
+    active.updated_at = Set(now);
+    active.update(&txn).await?;
+
+    audit::record(
+        &txn,
+        actor,
+        "order.received",
+        "order",
+        order_id.to_string(),
+        json!({
+            "order_number": order_number,
+            "status": { "before": "shipped", "after": "delivered" },
+        }),
+    )
+    .await?;
+    events::publish(
+        &txn,
+        DomainEventInput::new(
+            events::ORDER_STATUS_CHANGED,
+            "order",
+            order_id,
+            json!({
+                "id": order_id,
+                "order_number": order_number,
+                "customer_id": customer_id,
+                "previous_status": "shipped",
+                "status": "delivered",
+                "total_cents": total_cents,
+                "updated_at": now.to_rfc3339(),
+            }),
+        ),
+    )
+    .await?;
+    txn.commit().await?;
+    get_order_by_id(ctx, order_id).await
+}
+
 pub async fn update_order(
     ctx: &AppContext,
     order_id: Uuid,

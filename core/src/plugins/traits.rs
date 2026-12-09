@@ -48,6 +48,10 @@ pub struct WebhookResult {
 pub enum WebhookAction {
     MarkPaid,
     MarkCanceled,
+    /// The gateway returned the money (a refund made in its own panel, for example).
+    Refunded,
+    /// The customer disputed the charge with the card issuer. The money is not lost yet.
+    ChargebackOpened,
     Ignore,
 }
 

@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import type { CardInput } from '../lib/api'
 
 /** Card fields of the checkout. The card goes to the server once, to be charged, and is never kept. */
 const model = defineModel<CardInput | null>({ required: true })
-/** Ask for the card holder's zip code, street number and phone: the gateway needs them and an order without delivery has none. */
-const props = defineProps<{ askAddress?: boolean }>()
+/**
+ * `hasDelivery`: the order has a delivery address, so the billing address can be "the same", which
+ * is the default. Without it (a digital order) the billing address is always asked, because the
+ * gateway needs the zip code, street number and phone of whoever holds the card.
+ */
+const props = defineProps<{ hasDelivery?: boolean }>()
+const sameAsDelivery = ref(true)
+const askAddress = computed(() => !props.hasDelivery || !sameAsDelivery.value)
 
 const form = reactive({ holder_name: '', number: '', expiry: '', cvv: '', zip: '', street_number: '', phone: '' })
 
@@ -29,12 +35,12 @@ const complete = computed(() => {
     month?.length === 2 &&
     year?.length === 2 &&
     form.cvv.length >= 3 &&
-    (!props.askAddress || (form.zip.replace(/\D/g, '').length === 8 && form.street_number.trim() !== '' && form.phone.replace(/\D/g, '').length >= 10))
+    (!askAddress.value || (form.zip.replace(/\D/g, '').length === 8 && form.street_number.trim() !== '' && form.phone.replace(/\D/g, '').length >= 10))
   )
 })
 
 watch(
-  form,
+  [form, sameAsDelivery],
   () => {
     const [month = '', year = ''] = form.expiry.split('/')
     model.value = complete.value
@@ -44,7 +50,7 @@ watch(
           expiry_month: month,
           expiry_year: year,
           cvv: form.cvv,
-          ...(props.askAddress ? { billing_zip: form.zip, billing_number: form.street_number.trim(), billing_phone: form.phone } : {}),
+          ...(askAddress.value ? { billing_zip: form.zip, billing_number: form.street_number.trim(), billing_phone: form.phone } : {}),
         }
       : null
   },
@@ -75,6 +81,10 @@ const label = 'block text-xs font-mono uppercase text-stone-500 mb-1.5'
         <input id="card-cvv" v-model="form.cvv" required inputmode="numeric" autocomplete="cc-csc" maxlength="4" placeholder="CVV" :class="input" @input="form.cvv = form.cvv.replace(/\D/g, '')" />
       </div>
     </div>
+    <label v-if="hasDelivery" class="flex items-center gap-2 text-sm text-stone-700 cursor-pointer">
+      <input v-model="sameAsDelivery" type="checkbox" class="rounded border-stone-300" />
+      O endereço de fatura é o mesmo da entrega
+    </label>
     <div v-if="askAddress" class="grid grid-cols-2 gap-3">
       <div>
         <label :class="label" for="card-zip">CEP</label>

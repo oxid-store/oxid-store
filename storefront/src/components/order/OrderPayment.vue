@@ -163,7 +163,7 @@ async function cancel() {
           <p v-if="notice" class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">
             O pagamento não passou: {{ notice }} Confira os dados ou use outro cartão.
           </p>
-          <CardForm v-model="card" :ask-address="!hasAddress" />
+          <CardForm v-model="card" :has-delivery="hasAddress" />
           <button type="submit" :disabled="busy || !card" class="rounded-xl bg-stone-900 disabled:opacity-40 text-white px-5 py-2.5 text-sm font-semibold cursor-pointer">
             {{ busy ? 'Processando...' : `Pagar ${formatCents(order.total_cents)}` }}
           </button>

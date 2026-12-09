@@ -11,7 +11,7 @@ use serde_json::json;
 
 use crate::{
     plugins::{self, traits::WebhookAction},
-    services::{audit::AuditActor, checkout, integrations},
+    services::{after_sales, audit::AuditActor, checkout, integrations},
 };
 
 pub(crate) async fn handle_plugin_webhook(
@@ -69,6 +69,21 @@ pub(crate) async fn handle_plugin_webhook(
                 "action": "mark_canceled",
                 "order_id": order.id,
                 "status": order.status
+            }))
+        }
+        WebhookAction::Refunded | WebhookAction::ChargebackOpened => {
+            let disputed = result.action == WebhookAction::ChargebackOpened;
+            let refund = after_sales::record_gateway_refund(
+                &ctx,
+                &result.external_id,
+                disputed,
+                &plugin_actor,
+            )
+            .await?;
+            format::json(json!({
+                "processed": true,
+                "action": if disputed { "chargeback_opened" } else { "refunded" },
+                "refund_id": refund.map(|r| r.id)
             }))
         }
         WebhookAction::Ignore => format::json(json!({

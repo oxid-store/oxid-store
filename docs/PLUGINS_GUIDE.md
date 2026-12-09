@@ -61,7 +61,7 @@ Exported Wasm functions:
 ### `payment` — Payment Gateways
 Exported Wasm functions:
 - `create_payment(input_json) -> output_json` — creates a charge and returns `external_id`, `status`, and the `payload` rendered on the checkout screen.
-- `handle_webhook(input_json) -> output_json` — validates and translates incoming webhooks at `POST /api/v1/webhooks/plugins/{slug}` into order status events (`paid`, `canceled`, etc.).
+- `handle_webhook(input_json) -> output_json` — validates and translates incoming webhooks at `POST /api/v1/webhooks/plugins/{slug}` into an `action`: `mark_paid`, `mark_canceled`, `refunded` (the gateway returned the money, for example a refund made in its own panel: the core records a completed refund for what is left of the order), `chargeback_opened` (the customer disputed the charge: the core records a pending refund for the owner to close when the dispute ends) or `ignore`. The core ignores a notice that changes nothing, so a repeated one is safe.
 
 `create_payment` receives `{ "order": { "order_id", "order_number", "total_cents", "currency",
 "customer_email", "customer_name", "customer_document", "payment_method", "today" }, "config" }`.

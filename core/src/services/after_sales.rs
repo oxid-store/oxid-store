@@ -920,6 +920,94 @@ pub async fn create_refund(
     }
 }
 
+/// What a gateway notice about a refund or a chargeback does to the refunds of an order.
+#[derive(Debug, PartialEq, Eq)]
+enum GatewayRefund {
+    Nothing,
+    /// A refund that waited for the gateway is now done.
+    ClosePending(Uuid),
+    Create { amount_cents: i64, pending: bool },
+}
+
+fn plan_gateway_refund(
+    total_cents: i64,
+    committed_cents: i64,
+    pending: Option<Uuid>,
+    disputed: bool,
+) -> GatewayRefund {
+    let left = total_cents - committed_cents;
+    match (disputed, pending) {
+        // Same notice twice, or the money is already accounted for.
+        (true, Some(_)) => GatewayRefund::Nothing,
+        (false, Some(id)) => GatewayRefund::ClosePending(id),
+        (_, None) if left <= 0 => GatewayRefund::Nothing,
+        (_, None) => GatewayRefund::Create { amount_cents: left, pending: disputed },
+    }
+}
+
+/// Records that the gateway returned the money (`disputed` false) or that the customer opened a
+/// chargeback (`disputed` true). A chargeback stays pending: the owner closes it when the dispute
+/// ends. Repeated notices change nothing, because only what is left of the order is recorded.
+pub async fn record_gateway_refund(
+    ctx: &AppContext,
+    payment_external_id: &str,
+    disputed: bool,
+    actor: &AuditActor,
+) -> Result<Option<refunds::Model>> {
+    let found = orders::Entity::find()
+        .filter(orders::Column::PaymentExternalId.eq(payment_external_id))
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::NotFound)?;
+
+    let txn = ctx.db.begin().await?;
+    let order = lock_order(&txn, found.id).await?;
+    if order.status == "pending_payment" || order.status == "canceled" {
+        return Ok(None);
+    }
+    let all = refunds::Entity::find()
+        .filter(refunds::Column::OrderId.eq(order.id))
+        .filter(refunds::Column::Status.ne("failed"))
+        .all(&txn)
+        .await?;
+    let committed: i64 = all.iter().map(|r| r.amount_cents).sum();
+    let pending = all.iter().find(|r| r.status == "pending").map(|r| r.id);
+
+    match plan_gateway_refund(order.total_cents, committed, pending, disputed) {
+        GatewayRefund::Nothing => Ok(None),
+        GatewayRefund::ClosePending(id) => {
+            txn.commit().await?;
+            let note = Some("Confirmed by the payment gateway.".to_string());
+            Ok(Some(finish_refund(ctx, id, "completed", None, note, actor).await?))
+        }
+        GatewayRefund::Create { amount_cents, pending } => {
+            let now = Utc::now().fixed_offset();
+            let note = if pending {
+                "Chargeback opened at the payment gateway. Close this refund when the dispute ends: completed if the money is lost, failed if you win."
+            } else {
+                "Reported by the payment gateway."
+            };
+            let refund = refunds::ActiveModel {
+                id: Set(Uuid::new_v4()),
+                order_id: Set(order.id),
+                return_id: Set(None),
+                amount_cents: Set(amount_cents),
+                method: Set("gateway".to_string()),
+                status: Set(if pending { "pending" } else { "completed" }.to_string()),
+                external_id: Set(None),
+                note: Set(Some(note.to_string())),
+                created_at: Set(now),
+                updated_at: Set(now),
+            }
+            .insert(&txn)
+            .await?;
+            announce_refund(&txn, &refund, actor).await?;
+            txn.commit().await?;
+            Ok(Some(refund))
+        }
+    }
+}
+
 pub async fn update_refund(
     ctx: &AppContext,
     id: Uuid,
@@ -938,6 +1026,26 @@ pub async fn update_refund(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_gateway_refund_notice_records_what_is_left_once() {
+        let id = Uuid::new_v4();
+        // Refunded at the gateway: the whole order is recorded as completed.
+        assert_eq!(
+            plan_gateway_refund(10_000, 0, None, false),
+            GatewayRefund::Create { amount_cents: 10_000, pending: false }
+        );
+        // The same notice again: nothing left, nothing recorded.
+        assert_eq!(plan_gateway_refund(10_000, 10_000, None, false), GatewayRefund::Nothing);
+        // A refund asked in the Admin that waited for the gateway is closed, not duplicated.
+        assert_eq!(plan_gateway_refund(10_000, 10_000, Some(id), false), GatewayRefund::ClosePending(id));
+        // A chargeback waits for the owner; a second notice does not add another.
+        assert_eq!(
+            plan_gateway_refund(10_000, 4_000, None, true),
+            GatewayRefund::Create { amount_cents: 6_000, pending: true }
+        );
+        assert_eq!(plan_gateway_refund(10_000, 10_000, Some(id), true), GatewayRefund::Nothing);
+    }
 
     #[test]
     fn closed_returns_stay_closed() {

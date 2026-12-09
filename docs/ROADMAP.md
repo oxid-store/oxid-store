@@ -80,6 +80,9 @@ Externally hosted frontends handle their own SEO through the public API.
   (`POST /api/v1/storefront/orders/{id}/received`), which opens the return window.
 - [x] Order status `returned`: set by the core when the returns received cover every unit of the order,
   so the status says the goods are back in the store. It does not depend on refunds, which can be partial.
+- [x] The customer cancels a paid order from the order page until it enters preparation: the units go
+  back to stock and the payment is refunded. From preparation on the customer asks the store, through
+  the order conversation.
 - [x] Canceling a paid order from the Admin, before preparation, refunds it through the payment plugin
   (`refund: false` in `PATCH /api/v1/admin/orders/{id}/status` or the `update_order_status` MCP tool
   skips it). The cancellation stands even if the gateway fails; the refund record shows the failure.
@@ -332,6 +335,8 @@ server once. The plugin can offer both ways and the owner chooses.
 ## Later
 
 - [ ] Google Drive and other integration plugins.
+- [ ] Google Merchant Center plugin: publishes the catalog as a product feed. It ships inside the core
+  and stays disabled until the owner turns it on.
 - [ ] Category tree with images.
 - [ ] CSV export.
 - [ ] Taxes.

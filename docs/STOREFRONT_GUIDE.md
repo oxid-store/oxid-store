@@ -103,7 +103,7 @@ by e-mail. A customer token is never accepted by the Admin API, even for an admi
   - Creates the charge for a `pending_payment` order that has none (the gateway failed at checkout). An existing charge is returned unchanged.
   - The body is optional. For a plugin with `card_form`, send `{ "card": { ... } }` as in the checkout; a refused card leaves the order without a charge and the reason in `payment_payload.notice`.
   - To let the customer pay later, show `payment_payload` while `reservation_expires_at` is in the future. Expired orders become `canceled`: offer to add the items to the cart again.
-- `POST /api/v1/storefront/orders/{id}/cancel` *(Customer JWT)* — only while `pending_payment`; releases the reserved stock.
+- `POST /api/v1/storefront/orders/{id}/cancel` *(Customer JWT)* — while `pending_payment` (releases the reserved stock) or `paid` (the units go back to stock and the payment is refunded through its plugin). From `processing` on it is refused: let the customer ask the store with a message on the order.
 - `GET` / `POST /api/v1/storefront/orders/{id}/messages` *(Customer JWT)*
   - Body: `{ "body" }` (up to 2000 characters). `GET` marks store replies as read; `unread_from_staff` on the order counts the unread ones.
   - The store answers in **Admin → Orders**.

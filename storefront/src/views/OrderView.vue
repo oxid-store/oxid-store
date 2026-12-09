@@ -8,11 +8,12 @@ import {
   formatDate,
   getOrder,
   orderAction,
+  sendOrderMessage,
   statusMeta,
   storeSettings,
   type OrderDetail,
 } from '../lib/api'
-import { notify } from '../lib/ui'
+import { askConfirm, notify } from '../lib/ui'
 import OrderAfterSales from '../components/order/OrderAfterSales.vue'
 import OrderChat from '../components/order/OrderChat.vue'
 import OrderDownloads from '../components/order/OrderDownloads.vue'
@@ -26,6 +27,8 @@ const order = ref<OrderDetail | null>(null)
 const error = ref('')
 const reordering = ref(false)
 const confirming = ref(false)
+const cancelling = ref(false)
+const asked = ref(false)
 
 const orderId = computed(() => String(route.params.id))
 const step = computed(() => STEPS.indexOf(order.value?.status ?? ''))
@@ -58,6 +61,44 @@ async function markReceived() {
     notify(err instanceof Error ? err.message : 'Não foi possível confirmar agora', 'error')
   } finally {
     confirming.value = false
+  }
+}
+
+/** Pago e ainda não em preparo: o cliente cancela e o valor é estornado. */
+async function cancelPaid() {
+  if (!order.value) return
+  const ok = await askConfirm({
+    title: 'Cancelar este pedido?',
+    message: `O valor de ${formatCents(order.value.total_cents)} será estornado pelo meio de pagamento. Isso não dá para desfazer.`,
+    confirmLabel: 'Cancelar e estornar',
+    cancelLabel: 'Voltar',
+    danger: true,
+  })
+  if (!ok) return
+  cancelling.value = true
+  try {
+    order.value = await orderAction(order.value.id, 'cancel')
+    notify('Pedido cancelado. O estorno foi pedido ao meio de pagamento.', 'success')
+  } catch (err) {
+    notify(err instanceof Error ? err.message : 'Não foi possível cancelar agora', 'error')
+    await load()
+  } finally {
+    cancelling.value = false
+  }
+}
+
+/** Já em preparo: só a loja decide, então o pedido de cancelamento vai pela conversa do pedido. */
+async function askCancel() {
+  if (!order.value) return
+  cancelling.value = true
+  try {
+    await sendOrderMessage(order.value.id, 'Pedido de cancelamento: gostaria de cancelar este pedido.')
+    asked.value = true
+    notify('Pedido de cancelamento enviado. A loja responde pela conversa do pedido.', 'success')
+  } catch (err) {
+    notify(err instanceof Error ? err.message : 'Não foi possível enviar agora', 'error')
+  } finally {
+    cancelling.value = false
   }
 }
 
@@ -134,6 +175,22 @@ onBeforeUnmount(() => clearInterval(timer))
         <p class="text-sm text-stone-600">Seu pedido chegou? Avise a loja para concluir a compra.</p>
         <button type="button" :disabled="confirming" class="rounded-xl bg-stone-900 disabled:opacity-40 text-white px-5 py-2.5 text-sm font-semibold cursor-pointer" @click="markReceived">
           {{ confirming ? 'Confirmando...' : 'Recebi meu pedido' }}
+        </button>
+      </section>
+
+      <section v-if="order.status === 'paid'" class="bg-white rounded-3xl border border-stone-200 p-6 flex flex-wrap items-center justify-between gap-3">
+        <p class="text-sm text-stone-600">Mudou de ideia? Você pode cancelar até o pedido entrar em preparo, e o valor pago é estornado.</p>
+        <button type="button" :disabled="cancelling" class="rounded-xl border border-stone-300 hover:border-red-600 hover:text-red-700 disabled:opacity-40 px-5 py-2.5 text-sm font-semibold cursor-pointer" @click="cancelPaid">
+          {{ cancelling ? 'Cancelando...' : 'Cancelar pedido' }}
+        </button>
+      </section>
+
+      <section v-if="order.status === 'processing'" class="bg-white rounded-3xl border border-stone-200 p-6 flex flex-wrap items-center justify-between gap-3">
+        <p class="text-sm text-stone-600">
+          {{ asked ? 'Pedido de cancelamento enviado. A loja responde pela conversa deste pedido.' : 'Seu pedido já está em preparo. Para cancelar, peça à loja: ela decide e responde pela conversa.' }}
+        </p>
+        <button v-if="!asked && storeSettings?.customer_messages_enabled !== false" type="button" :disabled="cancelling" class="rounded-xl border border-stone-300 hover:border-stone-500 disabled:opacity-40 px-5 py-2.5 text-sm font-semibold cursor-pointer" @click="askCancel">
+          {{ cancelling ? 'Enviando...' : 'Pedir cancelamento' }}
         </button>
       </section>
 

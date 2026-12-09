@@ -186,6 +186,13 @@ example `order.paid`, `order.shipped`, `downloads` and `password_reset`.
 
 - `emails/_layout.html` wraps the other files: the file goes where `{content}` is.
 - Variables depend on the message (`{order}`, `{total}`, `{plan}`, `{code}`, `{link}`, `{downloads}`).
+- The order messages (`order.*`) also have `{items}` (the products: a table with image, name,
+  quantity and price; one line per product in the plain-text part), `{totals}` (subtotal, shipping,
+  discount when there is one, total), `{address}` (shipping address; empty for digital orders),
+  `{payment_method}` (empty when unknown) and `{order_link}` (the customer's order page,
+  `/orders/<id>`; use `{order_link_attr}` in `href`). `{totals}`, `{address}` and
+  `{payment_method}` carry their own labels, so an empty one leaves nothing behind. The link is
+  built from `APP_HOST`.
   `{store}`, `{color}`, `{logo}`, `{logo_url}`, `{subject}` and `{extra}` work everywhere. `{extra}`
   holds the tracking code or the download links; if a file does not place it, the core adds it at the
   end so it never gets lost.

@@ -240,8 +240,8 @@ pub async fn set_enabled(ctx: &AppContext, key: &str, enabled: bool, actor: &Aud
     Ok(())
 }
 
-/// The message with sample values, from the draft when there is one, else from what is saved. The
-/// theme's HTML, when it has one for the message, comes with it.
+/// The message with sample values, from the draft when there is one, else from what is saved, with
+/// its HTML version.
 async fn sample(ctx: &AppContext, key: &str, draft: &DraftInput, to: &str) -> Result<Email> {
     let view = list(ctx)
         .await?
@@ -252,16 +252,18 @@ async fn sample(ctx: &AppContext, key: &str, draft: &DraftInput, to: &str) -> Re
     let body = draft.body.clone().unwrap_or(view.body);
     check(key, &subject, &body)?;
     let store = store_settings::get_settings(ctx).await?;
+    let language = Language::from_locale(&store.default_locale);
     let tpl = mail::Tpl {
         key: email_texts::template(key).map(|t| t.key).ok_or(Error::NotFound)?,
-        language: Language::from_locale(&store.default_locale),
+        language,
         store: store.store_name,
-        vars: email_texts::sample_vars(key),
+        vars: email_texts::sample_vars(key, language, &store.default_currency),
         extra: None,
+        items: email_texts::sample_items(key, language, &store.default_currency),
     };
     let mut email = email_texts::compose(&tpl, to, &subject, &body);
     let branding = email_render::branding(ctx).await?;
-    email.html = email_theme::render(&branding, &tpl, &email.subject);
+    email.html = Some(email_theme::message(&branding, Some(&tpl), &email.subject, &email.body));
     // Already the owner's wording: sending must not look it up again.
     email.template = None;
     Ok(email)
@@ -269,11 +271,7 @@ async fn sample(ctx: &AppContext, key: &str, draft: &DraftInput, to: &str) -> Re
 
 pub async fn preview(ctx: &AppContext, key: &str, draft: &DraftInput) -> Result<Preview> {
     let email = sample(ctx, key, draft, "customer@example.com").await?;
-    let html = match &email.html {
-        Some(html) => html.clone(),
-        None => email_render::html(&email_render::branding(ctx).await?, &email.subject, &email.body),
-    };
-    Ok(Preview { html, subject: email.subject, text: email.body })
+    Ok(Preview { html: email.html.unwrap_or_default(), subject: email.subject, text: email.body })
 }
 
 pub async fn send_test(ctx: &AppContext, key: &str, draft: &DraftInput) -> Result<()> {

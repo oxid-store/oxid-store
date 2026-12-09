@@ -347,7 +347,8 @@ server once. The plugin can offer both ways and the owner chooses.
 The order e-mails are short: the owner found the purchase e-mail dry. To be done when the owner sets
 up the real store, adjusting these points as they come up.
 
-- [ ] List the products of the order (name, variation, quantity, price) and the totals, shipping
+- [x] List the products of the order (name, variation, quantity, price) and the totals, shipping
   address and payment method, as variables the text and the theme can use (for example `{items}`).
-- [ ] Product image next to each line in the HTML version.
-- [ ] A link to the order page, and the sample storefront's e-mails updated to use all of it.
+- [x] Product image next to each line in the HTML version.
+- [x] A link to the order page.
+- [ ] The sample storefront's e-mails updated to use all of it.

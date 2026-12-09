@@ -26,6 +26,17 @@ const SMTP_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_ATTEMPTS: i32 = 5;
 const SECURITY_MODES: [&str; 3] = ["starttls", "tls", "none"];
 
+/// One line of an order, for the table of the HTML version.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Item {
+    pub name: String,
+    pub quantity: i32,
+    /// The line total, already formatted.
+    pub price: String,
+    /// Absolute address of the product image.
+    pub image: Option<String>,
+}
+
 /// What a message is made of, so the owner's own wording can replace the built-in one.
 #[derive(Clone, Debug)]
 pub struct Tpl {
@@ -35,6 +46,8 @@ pub struct Tpl {
     pub vars: Vec<(&'static str, String)>,
     /// Text added below the wording that the owner cannot edit (tracking, download links).
     pub extra: Option<String>,
+    /// The order's products; empty for messages that are not about an order.
+    pub items: Vec<Item>,
 }
 
 impl Tpl {
@@ -46,6 +59,7 @@ impl Tpl {
             "store": self.store,
             "vars": self.vars.iter().map(|(n, v)| json!([n, v])).collect::<Vec<_>>(),
             "extra": self.extra,
+            "items": self.items,
         })
     }
 
@@ -69,6 +83,8 @@ impl Tpl {
             store: value["store"].as_str()?.to_string(),
             vars,
             extra: value["extra"].as_str().map(String::from),
+            // Rows queued before items existed have none.
+            items: Vec::<Item>::deserialize(&value["items"]).unwrap_or_default(),
         })
     }
 }
@@ -317,12 +333,9 @@ pub async fn send(ctx: &AppContext, email: &Email) -> Result<()> {
     };
     let email = &email;
     let branding = crate::services::email_render::branding(ctx).await?;
-    let html = match (&email.html, &email.template) {
-        (Some(html), _) => html.clone(),
-        (None, Some(tpl)) => crate::services::email_theme::render(&branding, tpl, &email.subject)
-            .unwrap_or_else(|| crate::services::email_render::html(&branding, &email.subject, &email.body)),
-        (None, None) => crate::services::email_render::html(&branding, &email.subject, &email.body),
-    };
+    let html = email.html.clone().unwrap_or_else(|| {
+        crate::services::email_theme::message(&branding, email.template.as_ref(), &email.subject, &email.body)
+    });
     let settings = load_settings(&ctx.db).await?;
     if let Some(plugin) = manager::active_email_plugin(ctx).await? {
         address(&email.to)?;
@@ -437,8 +450,15 @@ mod tests {
 
     #[test]
     fn what_a_queued_message_is_made_of_survives_the_outbox() {
+        let items = vec![Item {
+            name: "Mug".into(),
+            quantity: 2,
+            price: "BRL 1,00".into(),
+            image: Some("https://a.co/m.png".into()),
+        }];
+        let vars = vec![("order", "N1".to_string()), ("order_link", "https://a.co/orders/1".to_string())];
         let email = email_texts::with_extra(
-            email_texts::order_update(Language::Portuguese, "Loja", "a@b.co", "N1", "paid", "BRL 1,00").unwrap(),
+            email_texts::order_update(Language::Portuguese, "Loja", "a@b.co", "paid", vars, items).unwrap(),
             "link https://x.co".to_string(),
         );
         let json = email.template.as_ref().unwrap().to_json();
@@ -447,6 +467,12 @@ mod tests {
         assert_eq!(back.store, "Loja");
         assert_eq!(back.extra.as_deref(), Some("link https://x.co"));
         assert!(back.vars.iter().any(|(n, v)| *n == "order" && v == "N1"));
+        assert!(back.vars.iter().any(|(n, _)| *n == "order_link"));
+        assert_eq!(back.items[0].name, "Mug");
+        assert_eq!(back.items[0].image.as_deref(), Some("https://a.co/m.png"));
+        // A row queued before items existed still parses.
+        let old = json!({"key":"order.paid","language":"pt","store":"s","vars":[["order","N1"]],"extra":null});
+        assert!(Tpl::from_json(&old).unwrap().items.is_empty());
         // An unknown key or an unknown variable name is dropped, not trusted.
         assert!(Tpl::from_json(&serde_json::json!({"key":"nope","language":"pt","store":"s","vars":[]})).is_none());
     }

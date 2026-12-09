@@ -1,16 +1,22 @@
 //! Queues the e-mails customers get about their orders, from the domain events.
 
+use std::collections::HashMap;
+
 use async_trait::async_trait;
 use loco_rs::prelude::*;
 use sea_orm::{ColumnTrait, DatabaseTransaction, EntityTrait, QueryFilter, QueryOrder};
+use uuid::Uuid;
 
 use crate::{
-    models::{domain_events, orders, shipments, users},
+    models::{
+        domain_events, order_items, orders, product_images, product_variants, products, shipments,
+        users,
+    },
     services::{
+        downloads, email_render,
         email_texts::{self, Language},
-        downloads,
         events::{self, EventSubscriber},
-        mail, store_settings,
+        mail, seo, store_settings,
     },
 };
 
@@ -32,6 +38,72 @@ fn subject_status(event: &domain_events::Model) -> Option<&str> {
             .filter(|s| matches!(*s, "shipped" | "delivered")),
         _ => None,
     }
+}
+
+/// The order's products as the message shows them, and whether all of them are digital.
+async fn order_lines(
+    txn: &DatabaseTransaction,
+    order_id: Uuid,
+    base: &str,
+    language: Language,
+    currency: &str,
+) -> Result<(Vec<mail::Item>, bool)> {
+    let lines = order_items::Entity::find()
+        .filter(order_items::Column::OrderId.eq(order_id))
+        .order_by_asc(order_items::Column::CreatedAt)
+        .all(txn)
+        .await?;
+    let variants: HashMap<Uuid, product_variants::Model> = product_variants::Entity::find()
+        .filter(product_variants::Column::Id.is_in(lines.iter().map(|l| l.variant_id)))
+        .all(txn)
+        .await?
+        .into_iter()
+        .map(|v| (v.id, v))
+        .collect();
+    let product_ids: Vec<Uuid> = variants.values().map(|v| v.product_id).collect();
+    let digital: Vec<Uuid> = products::Entity::find()
+        .filter(products::Column::Id.is_in(product_ids.clone()))
+        .filter(products::Column::ProductType.eq("digital"))
+        .all(txn)
+        .await?
+        .into_iter()
+        .map(|p| p.id)
+        .collect();
+    let mut images: HashMap<Uuid, String> = HashMap::new();
+    for image in product_images::Entity::find()
+        .filter(product_images::Column::ProductId.is_in(product_ids))
+        .order_by_asc(product_images::Column::Position)
+        .all(txn)
+        .await?
+    {
+        images.entry(image.product_id).or_insert(image.url);
+    }
+    let all_digital = !lines.is_empty()
+        && lines
+            .iter()
+            .all(|l| variants.get(&l.variant_id).is_some_and(|v| digital.contains(&v.product_id)));
+    let items = lines
+        .into_iter()
+        .map(|line| {
+            let image = variants.get(&line.variant_id).and_then(|v| {
+                v.image_url
+                    .clone()
+                    .filter(|u| !u.trim().is_empty())
+                    .or_else(|| images.get(&v.product_id).cloned())
+            });
+            mail::Item {
+                price: email_texts::format_amount(
+                    language,
+                    currency,
+                    line.unit_price_cents * i64::from(line.quantity),
+                ),
+                name: line.title_snapshot,
+                quantity: line.quantity,
+                image: image.map(|url| email_render::absolute(base, url)),
+            }
+        })
+        .collect();
+    Ok((items, all_digital))
 }
 
 #[async_trait]
@@ -74,16 +146,35 @@ impl EventSubscriber for OrderEmailSubscriber {
 
         let store = store_settings::get_settings(&self.ctx).await?;
         let language = Language::from_locale(&store.default_locale);
-        let total =
-            email_texts::format_amount(language, &store.default_currency, order.total_cents);
-        let Some(mut email) = email_texts::order_update(
-            language,
-            &store.store_name,
-            &to,
-            &order.order_number,
-            status,
-            &total,
-        ) else {
+        let currency = &store.default_currency;
+        let base = seo::public_url(&self.ctx);
+        let (items, digital) = order_lines(txn, order.id, &base, language, currency).await?;
+        let address = if digital {
+            String::new()
+        } else {
+            email_texts::address_text(language, &order.shipping_address)
+        };
+        let vars = vec![
+            ("order", order.order_number.clone()),
+            ("total", email_texts::format_amount(language, currency, order.total_cents)),
+            (
+                "totals",
+                email_texts::totals_text(
+                    language,
+                    currency,
+                    order.subtotal_cents,
+                    order.shipping_cents,
+                    order.discount_cents,
+                    order.total_cents,
+                ),
+            ),
+            ("address", address),
+            ("payment_method", email_texts::payment_text(language, order.payment_method.as_deref())),
+            ("order_link", format!("{base}/orders/{}", order.id)),
+        ];
+        let Some(mut email) =
+            email_texts::order_update(language, &store.store_name, &to, status, vars, items)
+        else {
             return Ok(0);
         };
         if status == "shipped" {

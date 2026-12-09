@@ -22,6 +22,8 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 - **Themes:** show tracking and let customers request returns (see the Storefront Guide).
 - **Database password:** installs that relied on the old default password must set
   `POSTGRES_PASSWORD` in `.env` to the current password.
+- **Product feed:** `/feeds/products.xml` is off by default. Turn on Google Merchant Center in
+  Admin → Plugins if you use it.
 - **Checkout API:** `shipping_cents` and `discount_cents` sent by the client are ignored. Send
   `shipping_service_code` and `shipping_plugin_slug`.
 
@@ -47,6 +49,9 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 - `integration` plugin type: domain events, inbound webhooks, scheduled tasks and validated
   actions, with an example in `examples/plugin-hello-integration`.
 - Optional `refund_payment` export for payment plugins.
+- Order e-mails list the products with images, totals, address, payment method and a link to the
+  order.
+- Subscriptions paid by card can be renewed automatically with the gateway's token.
 - Events `shipment.updated`, `return.requested`, `return.updated` and `refund.updated`.
 - AI-first catalog import over MCP: preview, confirmation, drafts for new products and undo,
   also for bulk price and stock updates, plus a catalog health check and an Imports screen.

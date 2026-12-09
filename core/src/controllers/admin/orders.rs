@@ -88,6 +88,21 @@ pub(crate) async fn resolve_messages(
     format::empty()
 }
 
+pub(crate) async fn sales_report(
+    _admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    Query(query): Query<crate::services::reports::ReportQuery>,
+) -> Result<Response> {
+    format::json(crate::services::reports::sales(&ctx, query).await?)
+}
+
+pub(crate) async fn store_health(
+    _admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+) -> Result<Response> {
+    format::json(crate::services::reports::health(&ctx).await?)
+}
+
 pub(crate) async fn dashboard(_admin: AuthAdmin, State(ctx): State<AppContext>) -> Result<Response> {
     let stats = checkout::get_dashboard_stats(&ctx).await?;
     format::json(stats)

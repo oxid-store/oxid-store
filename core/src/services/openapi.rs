@@ -171,6 +171,8 @@ const ENDPOINTS: &[(&str, &str, Auth, Body, &str)] = &[
     ("POST", "/api/v1/admin/media/upload", Auth::Staff, Body::Multipart, "Upload to the media library"),
     ("DELETE", "/api/v1/admin/media/{id}", Auth::Staff, Body::None, "Delete a file"),
     ("GET", "/api/v1/admin/dashboard", Auth::Staff, Body::None, "Dashboard numbers"),
+    ("GET", "/api/v1/admin/dashboard/sales", Auth::Staff, Body::Query(schema::<crate::services::reports::ReportQuery>), "Sales of a period, compared with the one before"),
+    ("GET", "/api/v1/admin/dashboard/health", Auth::Staff, Body::None, "Alerts and stock to restock"),
     ("GET", "/api/v1/admin/orders", Auth::Staff, Body::Query(schema::<crate::services::checkout::ListOrdersFilter>), "List orders"),
     ("GET", "/api/v1/admin/orders/counts", Auth::Staff, Body::None, "Orders per status"),
     ("GET", "/api/v1/admin/orders/{id}", Auth::Staff, Body::None, "One order"),

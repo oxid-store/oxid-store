@@ -99,8 +99,7 @@ pub(crate) async fn cancel_my_order(
     Path(id): Path<Uuid>,
 ) -> Result<Response> {
     own_order(&ctx, &auth, id).await?;
-    let order =
-        checkout::cancel_pending_order(&ctx, id, "order_canceled", &auth.audit_actor()).await?;
+    let order = checkout::cancel_my_order(&ctx, id, &auth.audit_actor()).await?;
     format::json(StorefrontOrderDetail::from(order))
 }
 

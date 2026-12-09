@@ -81,15 +81,14 @@ pub(crate) async fn pay_my_order(
 ) -> Result<Response> {
     own_order(&ctx, &auth, id).await?;
     // The body is optional: most payments have none.
-    let card = if body.is_empty() {
-        None
+    let input = if body.is_empty() {
+        checkout::PayOrderInput::default()
     } else {
         serde_json::from_slice::<checkout::PayOrderInput>(&body)
             .map_err(|_| Error::BadRequest("invalid request body".to_string()))?
-            .card
     };
     let ip = rate_limit::customer_ip(peer, &headers);
-    let order = checkout::resume_payment(&ctx, id, auth.user.email, card, ip).await?;
+    let order = checkout::resume_payment(&ctx, id, auth.user.email, input, ip).await?;
     format::json(StorefrontOrderDetail::from(order))
 }
 

@@ -72,6 +72,8 @@ pub struct StoreSettingsDto {
     pub dimension_unit: String,
     pub shipping_origin_zip: Option<String>,
     pub allow_ai_crawlers: bool,
+    /// The built-in Google Merchant Center plugin: publishes `/feeds/products.xml`.
+    pub merchant_feed_enabled: bool,
     pub show_cookie_notice: bool,
     /// Customers can send messages about their orders.
     pub customer_messages_enabled: bool,
@@ -97,6 +99,7 @@ pub struct UpdateStoreSettingsInput {
     pub dimension_unit: Option<String>,
     pub shipping_origin_zip: Option<String>,
     pub allow_ai_crawlers: Option<bool>,
+    pub merchant_feed_enabled: Option<bool>,
     pub show_cookie_notice: Option<bool>,
     pub customer_messages_enabled: Option<bool>,
     pub tracking_scripts: Option<Vec<TrackingScript>>,
@@ -121,6 +124,7 @@ impl From<store_settings::Model> for StoreSettingsDto {
             dimension_unit: m.dimension_unit,
             shipping_origin_zip: m.shipping_origin_zip,
             allow_ai_crawlers: m.allow_ai_crawlers,
+            merchant_feed_enabled: m.merchant_feed_enabled,
             show_cookie_notice: m.show_cookie_notice,
             customer_messages_enabled: m.customer_messages_enabled,
             tracking_scripts: serde_json::from_value(m.tracking_scripts).unwrap_or_default(),
@@ -154,6 +158,7 @@ async fn ensure_row(ctx: &AppContext) -> Result<store_settings::Model> {
         dimension_unit: Set("cm".to_string()),
         shipping_origin_zip: Set(None),
         allow_ai_crawlers: Set(true),
+        merchant_feed_enabled: Set(false),
         show_cookie_notice: Set(true),
         customer_messages_enabled: Set(true),
         tracking_scripts: Set(json!([])),
@@ -186,6 +191,7 @@ fn settings_snapshot(dto: &StoreSettingsDto) -> Value {
         "dimension_unit": dto.dimension_unit,
         "shipping_origin_zip": dto.shipping_origin_zip,
         "allow_ai_crawlers": dto.allow_ai_crawlers,
+        "merchant_feed_enabled": dto.merchant_feed_enabled,
         "show_cookie_notice": dto.show_cookie_notice,
         "customer_messages_enabled": dto.customer_messages_enabled,
         "tracking_scripts": dto.tracking_scripts,
@@ -332,6 +338,10 @@ pub async fn update_settings(
 
     if let Some(allow) = input.allow_ai_crawlers {
         active.allow_ai_crawlers = Set(allow);
+    }
+
+    if let Some(enabled) = input.merchant_feed_enabled {
+        active.merchant_feed_enabled = Set(enabled);
     }
 
     if let Some(show) = input.show_cookie_notice {

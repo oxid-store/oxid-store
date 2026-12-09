@@ -448,6 +448,7 @@ export interface StoreSettings {
   dimension_unit: string
   shipping_origin_zip: string | null
   allow_ai_crawlers: boolean
+  merchant_feed_enabled: boolean
   show_cookie_notice: boolean
   customer_messages_enabled: boolean
   tracking_scripts: TrackingScript[]

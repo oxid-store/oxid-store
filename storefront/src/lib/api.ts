@@ -182,6 +182,7 @@ export interface OrderItem {
 }
 
 export interface OrderDetail {
+  customer_name?: string | null
   id: string
   order_number: string
   customer_id: string | null
@@ -556,10 +557,19 @@ export function getOrder(id: string) {
   return api<OrderDetail>(`${ORDERS}/${id}`)
 }
 
-export function orderAction(id: string, action: 'pay' | 'cancel' | 'received', card?: CardInput) {
+export interface PayInput {
+  card?: CardInput
+  /** Subscriptions: charge the renewals to this card. */
+  save_card?: boolean
+  payment_method?: string
+  customer_name?: string
+  customer_document?: string
+}
+
+export function orderAction(id: string, action: 'pay' | 'cancel' | 'received', input?: PayInput) {
   return api<OrderDetail>(`${ORDERS}/${id}/${action}`, {
     method: 'POST',
-    ...(card ? { body: JSON.stringify({ card }) } : {}),
+    ...(input ? { body: JSON.stringify(input) } : {}),
   })
 }
 

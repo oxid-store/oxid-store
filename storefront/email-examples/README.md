@@ -5,7 +5,8 @@ copie para `public/emails/` do seu tema (vira `emails/` no zip do tema) e ajuste
 
 Cada arquivo `<chave>.html` aqui substitui o visual do e-mail de mesmo nome. A chave é a mesma que a
 tela **E-mails** do Admin mostra: `order.pending_payment`, `order.paid`, `order.shipped`,
-`order.delivered`, `order.canceled`, `downloads`, `subscription.past_due`, `subscription.suspended`,
+`order.delivered`, `order.canceled`, `order.processing`, `order.returned`, `order.refunded`,
+`downloads`, `subscription.past_due`, `subscription.suspended`,
 `subscription.canceled`, `password_reset`, `sign_in_code`.
 
 - `_layout.html` envolve os outros arquivos: o texto do arquivo entra no lugar de `{content}`.

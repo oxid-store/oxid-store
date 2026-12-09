@@ -519,7 +519,7 @@ async fn email_test_message(ctx: &AppContext, input: &Value) -> Result<Value> {
     let branding = crate::services::email_render::branding(ctx).await?;
     Ok(serde_json::json!({
         "to": to,
-        "html": crate::services::email_render::html(&branding, &subject, text),
+        "html": crate::services::email_render::html(&branding, &subject, text, None),
         "subject": subject,
         "text": text,
         "from_email": sender.as_ref().and_then(|s| s.from_email.clone()),

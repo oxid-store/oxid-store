@@ -85,6 +85,12 @@ Two optional fields in the manifest tell the checkout what to ask the customer:
   gateways ask for) and `order.payer_address` (`zip`, `number`, `phone`). **Never store, log or return
   the card**, not even part of it: it is present only during `create_payment`. Keep the token the
   gateway returns, never the card. The core refuses a card for a plugin without the form.
+- **Subscriptions with a saved card:** when the customer agrees, the card payment arrives with
+  `order.save_card: true`. Return the gateway's token as `card_token`, next to `payload` (never inside
+  it: the customer sees the payload). The core keeps it encrypted and, a day before each renewal,
+  calls `create_payment` with `order.card_token`, no `card`, and the `remote_ip` the customer agreed
+  from. It tries once; after a refusal the customer pays from the order page. Without a token,
+  renewals stay manual.
 
 Optional export:
 

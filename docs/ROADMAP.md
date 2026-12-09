@@ -193,7 +193,8 @@ never stores card data.
   payment method.
 - [x] Admin and MCP: plans, list and filter subscriptions, pause, resume and cancel. Still open:
   change plan and see the renewals of one subscription.
-- [ ] Payment plugin contract for recurring charges (`charge_subscription`) and its webhook.
+- [x] Recurring charges: `create_payment` with a saved card token (`save_card`, `card_token`); the
+  usual payment webhook confirms them.
 - [x] Domain events `subscription.created`, `subscription.renewed`, `subscription.past_due` and
   `subscription.canceled`.
 - [x] Price changes apply to new subscribers, and existing ones keep their price.
@@ -300,7 +301,9 @@ repository, `oxid-store/oxid-store-plugin-asaas`.
 - [x] Settings in the Admin: API key (secret), sandbox or production, and the webhook token.
 - [x] Refunds from the order screen go through the plugin (`refund_payment`; boleto cannot be
   refunded by this plugin yet: Asaas uses another route for it, which is asynchronous).
-- [ ] Recurring charges for subscriptions (`charge_subscription`) once Phase 12 defines the contract.
+- [x] Recurring charges for subscriptions with the saved card (plugin 0.4.0).
+- [ ] Test a subscription and its renewal in the Asaas sandbox, and ask Asaas to enable tokenization in
+  production.
 - [x] Test the full flow in the Asaas sandbox: Pix paid, boleto paid, card refused, webhook sent
   twice, and a refund.
 
@@ -321,10 +324,10 @@ server once. The plugin can offer both ways and the owner chooses.
 - [x] The same in the sample storefront.
 - [x] Asaas plugin 0.3.0: the setting "own form or Asaas page" (page by default) and the charge with
   the card.
-- [ ] Asaas plugin: keep the `creditCardToken` for recurring charges.
+- [x] Asaas plugin 0.4.0: keeps the `creditCardToken` for recurring charges.
 - [ ] Test refused and approved cards in the Asaas sandbox.
 - [ ] A hosted-fields contract (token instead of card) and the Mercado Pago plugin, the first to use it.
-- [ ] Saved cards for one-click purchases, and tokens for `charge_subscription` in Phase 12.
+- [ ] Saved cards for one-click purchases.
 
 ## Phase 16 · Several instances
 
@@ -341,8 +344,7 @@ server once. The plugin can offer both ways and the owner chooses.
 ## Later
 
 - [ ] Google Drive and other integration plugins.
-- [ ] Google Merchant Center plugin: publishes the catalog as a product feed. It ships inside the core
-  and stays disabled until the owner turns it on.
+- [x] Google Merchant Center: built in, in Admin → Plugins, off until the owner turns it on.
 - [ ] Category tree with images.
 - [ ] CSV export.
 - [ ] Taxes.
@@ -353,7 +355,8 @@ server once. The plugin can offer both ways and the owner chooses.
 The order e-mails are short: the owner found the purchase e-mail dry. To be done when the owner sets
 up the real store, adjusting these points as they come up.
 
-- [ ] List the products of the order (name, variation, quantity, price) and the totals, shipping
+- [x] List the products of the order (name, variation, quantity, price) and the totals, shipping
   address and payment method, as variables the text and the theme can use (for example `{items}`).
-- [ ] Product image next to each line in the HTML version.
-- [ ] A link to the order page, and the sample storefront's e-mails updated to use all of it.
+- [x] Product image next to each line in the HTML version.
+- [x] A link to the order page.
+- [ ] The sample storefront's e-mails updated to use all of it.

@@ -14,7 +14,7 @@ use uuid::Uuid;
 use crate::{
     models::{
         audit_logs, cart_items, carts, consent_records, customer_addresses, domain_events,
-        download_grants, email_outbox, legal_pages, order_items, order_messages, orders, password_resets, plugin_jobs, return_requests,
+        download_grants, email_outbox, legal_pages, order_items, order_messages, orders, password_resets, plugin_jobs, return_requests, subscriptions,
         trusted_devices,
         users::{self, PublicUser},
         webhook_deliveries,
@@ -461,6 +461,16 @@ pub async fn anonymize(ctx: &AppContext, customer_id: Uuid, actor: &AuditActor) 
         .await?;
 
     let next_version = user.token_version.wrapping_add(1);
+    // No more charges, and the saved card token goes.
+    subscriptions::Entity::update_many()
+        .col_expr(subscriptions::Column::Status, Expr::value("canceled"))
+        .col_expr(subscriptions::Column::CanceledAt, Expr::value(Utc::now().fixed_offset()))
+        .col_expr(subscriptions::Column::SavedCardEncrypted, Expr::value(Option::<String>::None))
+        .filter(subscriptions::Column::CustomerId.eq(customer_id))
+        .filter(subscriptions::Column::Status.ne("canceled"))
+        .exec(&txn)
+        .await?;
+
     let mut active: users::ActiveModel = user.into();
     active.email = Set(format!("deleted-{}{DELETED_DOMAIN}", customer_id.simple()));
     active.name = Set("Deleted customer".to_string());

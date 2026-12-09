@@ -40,6 +40,17 @@ pub struct PayerAddress {
     pub phone: Option<String>,
 }
 
+/// A gateway's stand-in for a card, used to charge a subscription again. Not logged.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct CardToken(pub String);
+
+impl std::fmt::Debug for CardToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("CardToken(hidden)")
+    }
+}
+
 /// Contexto owned do pedido passado aos plugins de pagamento.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct OrderPaymentContext {
@@ -69,6 +80,12 @@ pub struct OrderPaymentContext {
     pub remote_ip: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payer_address: Option<PayerAddress>,
+    /// The customer agreed to be charged again: return `card_token` if the gateway gives one.
+    #[serde(default)]
+    pub save_card: bool,
+    /// A renewal: charge this saved card. There is no `card` and nobody is at the screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_token: Option<CardToken>,
 }
 
 /// Retorno padronizado de um gateway de pagamento (Pix QR Code, URL checkout, etc.).
@@ -77,6 +94,9 @@ pub struct PaymentIntent {
     pub external_id: String,
     pub status: String,
     pub payload: Value,
+    /// Only when `save_card` was asked. Kept encrypted on the subscription, never in `payload`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_token: Option<CardToken>,
 }
 
 /// Resultado normalizado de um webhook processado por um plugin de pagamento.

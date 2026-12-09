@@ -102,6 +102,8 @@ by e-mail. A customer token is never accepted by the Admin API, even for an admi
 - `POST /api/v1/storefront/orders/{id}/pay` *(Customer JWT)*
   - Creates the charge for a `pending_payment` order that has none (the gateway failed at checkout). An existing charge is returned unchanged.
   - The body is optional. For a plugin with `card_form`, send `{ "card": { ... } }` as in the checkout; a refused card leaves the order without a charge and the reason in `payment_payload.notice`.
+  - A subscription's first order has no payment method yet: also send `payment_method`, `customer_name` and `customer_document` when the plugin asks for them. Find these orders by `open_order_id` in `GET /subscriptions`.
+  - For a subscription paid by card, `"save_card": true` charges the renewals to it. Send it only after telling the customer, with a way to refuse. `auto_charge` in the subscription says a card is saved.
   - To let the customer pay later, show `payment_payload` while `reservation_expires_at` is in the future. Expired orders become `canceled`: offer to add the items to the cart again.
 - `POST /api/v1/storefront/orders/{id}/cancel` *(Customer JWT)* — while `pending_payment` (releases the reserved stock) or `paid` (the units go back to stock and the payment is refunded through its plugin). From `processing` on it is refused: let the customer ask the store with a message on the order.
 - `GET` / `POST /api/v1/storefront/orders/{id}/messages` *(Customer JWT)*
@@ -137,7 +139,8 @@ Rules for theme authors:
   replaced only when the core has its own.
 
 The core also serves `/robots.txt`, `/sitemap.xml`, `/llms.txt` and `/feeds/products.xml` (RSS 2.0
-in Google Merchant format, one item per variant). A theme file with one of these names is not
+in Google Merchant format, one item per variant; only while **Plugins → Google Merchant Center** is
+on). A theme file with one of these names is not
 served. Addresses use `APP_HOST`.
 
 **Externally hosted frontends** handle their own SEO with the public API.
@@ -186,9 +189,18 @@ example `order.paid`, `order.shipped`, `downloads` and `password_reset`.
 
 - `emails/_layout.html` wraps the other files: the file goes where `{content}` is.
 - Variables depend on the message (`{order}`, `{total}`, `{plan}`, `{code}`, `{link}`, `{downloads}`).
+- The order messages (`order.*`) also have `{items}` (the products: a table with image, name,
+  quantity and price; one line per product in the plain-text part), `{totals}` (subtotal, shipping,
+  discount when there is one, total), `{address}` (shipping address; empty for digital orders),
+  `{payment_method}` (empty when unknown) and `{order_link}` (the customer's order page,
+  `/orders/<id>`; use `{order_link_attr}` in `href`). `{totals}`, `{address}` and
+  `{payment_method}` carry their own labels, so an empty one leaves nothing behind. The link is
+  built from `APP_HOST`.
   `{store}`, `{color}`, `{logo}`, `{logo_url}`, `{subject}` and `{extra}` work everywhere. `{extra}`
   holds the tracking code or the download links; if a file does not place it, the core adds it at the
   end so it never gets lost.
+  Besides received, paid, shipped, delivered and canceled, customers get `order.processing`,
+  `order.returned` and `order.refunded` (variables `{order}`, `{total}`, `{refund}`, `{order_link}`).
 - Inside an attribute such as `href`, use the `_attr` form (`{link_attr}`): the value is only escaped, not turned into a link.
 - The core only replaces variables, and the values are escaped. No code in a template runs.
 - Write for mail clients: inline CSS and tables, no style sheets and no `flex`.

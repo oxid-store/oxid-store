@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { apiRequest, type PluginInspection, type PluginView } from '../lib/api'
+import { apiRequest, type PluginInspection, type PluginView, type StoreSettings } from '../lib/api'
 import { t } from '../lib/i18n'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
@@ -127,7 +127,37 @@ async function togglePlugin(plugin: PluginView) {
   }
 }
 
-onMounted(loadPlugins)
+// Google Merchant Center comes inside the core: no package, only the switch, off until chosen.
+const merchantOn = ref(false)
+
+async function loadMerchant() {
+  try {
+    merchantOn.value = (await apiRequest<StoreSettings>('/api/v1/admin/settings')).merchant_feed_enabled
+  } catch (err) {
+    showError(err)
+  }
+}
+
+async function toggleMerchant() {
+  clear()
+  const next = !merchantOn.value
+  try {
+    await apiRequest('/api/v1/admin/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ merchant_feed_enabled: next }),
+    })
+    merchantOn.value = next
+    const name = 'Google Merchant Center'
+    showSuccess(next ? t('plugins.toggledOn', { name }) : t('plugins.toggledOff', { name }))
+  } catch (err) {
+    showError(err)
+  }
+}
+
+onMounted(() => {
+  loadPlugins()
+  loadMerchant()
+})
 </script>
 
 <template>
@@ -226,6 +256,32 @@ onMounted(loadPlugins)
         </div>
       </section>
     </template>
+
+    <section class="card">
+      <div class="card__head">
+        <span>{{ t('plugins.cat.native') }}</span>
+      </div>
+      <div class="ob-row" style="justify-content: space-between; flex-wrap: wrap">
+        <div style="flex: 1; min-width: 220px">
+          <div style="font-size: 16px; font-weight: 500">Google Merchant Center</div>
+          <div class="muted" style="font-size: 13px">{{ t('plugins.merchantDesc') }}</div>
+          <a v-if="merchantOn" class="mono" style="font-size: 12px" href="/feeds/products.xml" target="_blank" rel="noopener">/feeds/products.xml</a>
+        </div>
+        <div class="ob-row">
+          <span class="status" :class="{ 'status--on': merchantOn }">
+            {{ merchantOn ? t('common.active') : t('common.inactive') }}
+          </span>
+          <button
+            type="button"
+            class="toggle"
+            role="switch"
+            :aria-checked="merchantOn"
+            :aria-label="`Google Merchant Center · ${merchantOn ? t('common.active') : t('common.inactive')}`"
+            @click="toggleMerchant"
+          ></button>
+        </div>
+      </div>
+    </section>
 
     <PluginInstallModal
       v-if="pending"

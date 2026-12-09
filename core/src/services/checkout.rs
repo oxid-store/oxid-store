@@ -19,13 +19,14 @@ use crate::{
     plugins::{
         self,
         manager::PluginShippingQuote,
-        traits::{CardData, OrderPaymentContext, PayerAddress, ShippingItem},
+        traits::{CardData, CardToken, OrderPaymentContext, PayerAddress, ShippingItem},
     },
     services::{
         audit::{self, AuditActor, StockChangeEntry},
         after_sales, catalog, discounts,
         events::{self, DomainEventInput},
         store_settings,
+        subscriptions,
     },
 };
 
@@ -81,6 +82,13 @@ pub struct CheckoutInput {
 #[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
 pub struct PayOrderInput {
     pub card: Option<CardData>,
+    /// Subscription orders only: keep the card (a gateway token) and charge each renewal with it.
+    #[serde(default)]
+    pub save_card: bool,
+    /// For an order created without them (a subscription): how to pay and who pays.
+    pub payment_method: Option<String>,
+    pub customer_name: Option<String>,
+    pub customer_document: Option<String>,
 }
 
 /// What the payment plugin asked the checkout to collect, checked: the payer's name and document,
@@ -1021,6 +1029,8 @@ pub async fn checkout_from_cart(
                 card,
                 remote_ip: input.remote_ip,
                 payer_address,
+                save_card: false,
+                card_token: None,
             },
             provider_config,
         )
@@ -1074,7 +1084,7 @@ pub async fn resume_payment(
     ctx: &AppContext,
     order_id: Uuid,
     customer_email: String,
-    card: Option<CardData>,
+    input: PayOrderInput,
     remote_ip: Option<String>,
 ) -> Result<OrderDetail> {
     let order = orders::Entity::find_by_id(order_id)
@@ -1101,10 +1111,32 @@ pub async fn resume_payment(
     let (provider, canonical_slug, provider_config) =
         plugins::manager::resolve_payment_provider(ctx, &slug).await?;
     let requirements = plugins::manager::payment_requirements(ctx, &canonical_slug).await?;
-    let card = check_card(requirements.card_form, order.payment_method.as_deref(), card)?;
+    let mut order = order;
+    let missing_method = !requirements.methods.is_empty() && order.payment_method.is_none();
+    let missing_payer = requirements.requires_document && order.customer_document.is_none();
+    if missing_method || missing_payer {
+        let payer = check_payer(
+            &requirements.methods,
+            requirements.requires_document,
+            input.customer_name.as_deref().or(order.customer_name.as_deref()),
+            input.customer_document.as_deref(),
+            order.payment_method.as_deref().or(input.payment_method.as_deref()),
+            None,
+        )?;
+        let mut active: orders::ActiveModel = order.into();
+        active.payment_method = Set(payer.method);
+        active.customer_name = Set(payer.name);
+        active.customer_document = Set(payer.document);
+        order = active.update(&ctx.db).await?;
+    }
+    let card = check_card(requirements.card_form, order.payment_method.as_deref(), input.card)?;
     let payer_address = card.as_ref().map(|c| payer_address(&order.shipping_address, c));
     let had_card = card.is_some();
     let method = order.payment_method.clone();
+    let save_card = input.save_card
+        && had_card
+        && subscriptions::of_order(ctx, order_id).await?.is_some();
+    let saved_ip = remote_ip.clone();
     let currency = store_settings::get_settings(ctx).await?.default_currency;
     let created = provider
         .create_payment(
@@ -1121,6 +1153,8 @@ pub async fn resume_payment(
                 card,
                 remote_ip,
                 payer_address,
+                save_card,
+                card_token: None,
             },
             provider_config,
         )
@@ -1134,6 +1168,12 @@ pub async fn resume_payment(
         Err(err) => return Err(err),
     };
 
+    if save_card {
+        if let Some(token) = &intent.card_token {
+            subscriptions::save_card(ctx, order_id, &canonical_slug, token, saved_ip).await?;
+        }
+    }
+
     // Só grava se ninguém gravou antes: em chamadas concorrentes vale a primeira cobrança.
     orders::Entity::update_many()
         .col_expr(orders::Column::PaymentExternalId, Expr::value(intent.external_id))
@@ -1145,6 +1185,91 @@ pub async fn resume_payment(
         .await?;
 
     get_order_by_id(ctx, order_id).await
+}
+
+/// Charges a renewal order with the subscription's saved card, with nobody at the screen. It tries
+/// once: the order is marked before the gateway is called, so a crash can never charge twice. After a
+/// refusal the customer pays from the order page.
+pub async fn charge_saved_card(
+    ctx: &AppContext,
+    order: orders::Model,
+    token: CardToken,
+    remote_ip: Option<String>,
+) -> Result<()> {
+    if order.payment_external_id.is_some() || order.payment_payload.get("auto_charge").is_some() {
+        return Ok(());
+    }
+    let marked = orders::Entity::update_many()
+        .col_expr(
+            orders::Column::PaymentPayload,
+            Expr::value(json!({ "method": "credit_card", "auto_charge": true })),
+        )
+        .col_expr(orders::Column::UpdatedAt, Expr::value(Utc::now().fixed_offset()))
+        .filter(orders::Column::Id.eq(order.id))
+        .filter(orders::Column::UpdatedAt.eq(order.updated_at))
+        .filter(orders::Column::PaymentExternalId.is_null())
+        .exec(&ctx.db)
+        .await?;
+    if marked.rows_affected == 0 {
+        return Ok(());
+    }
+    let slug = order.payment_plugin_id.clone().unwrap_or_default();
+    let (provider, _, provider_config) =
+        plugins::manager::resolve_payment_provider(ctx, &slug).await?;
+    let currency = store_settings::get_settings(ctx).await?.default_currency;
+    let created = provider
+        .create_payment(
+            OrderPaymentContext {
+                order_id: order.id,
+                order_number: order.order_number,
+                total_cents: order.total_cents,
+                currency,
+                customer_email: order.customer_email,
+                customer_name: order.customer_name,
+                customer_document: order.customer_document,
+                payment_method: Some("credit_card".to_string()),
+                today: today(),
+                card: None,
+                remote_ip,
+                payer_address: None,
+                save_card: false,
+                card_token: Some(token),
+            },
+            provider_config,
+        )
+        .await;
+    match created {
+        Ok(intent) => {
+            let mut payload = intent.payload;
+            if let Some(object) = payload.as_object_mut() {
+                object.insert("auto_charge".to_string(), json!(true));
+            }
+            orders::Entity::update_many()
+                .col_expr(orders::Column::PaymentExternalId, Expr::value(intent.external_id))
+                .col_expr(orders::Column::PaymentPayload, Expr::value(payload))
+                .col_expr(orders::Column::UpdatedAt, Expr::value(Utc::now().fixed_offset()))
+                .filter(orders::Column::Id.eq(order.id))
+                .filter(orders::Column::PaymentExternalId.is_null())
+                .exec(&ctx.db)
+                .await?;
+        }
+        Err(err) => {
+            orders::Entity::update_many()
+                .col_expr(
+                    orders::Column::PaymentPayload,
+                    Expr::value(json!({
+                        "method": "credit_card",
+                        "auto_charge": true,
+                        "notice": payment_failure_notice(&err),
+                    })),
+                )
+                .filter(orders::Column::Id.eq(order.id))
+                .filter(orders::Column::PaymentExternalId.is_null())
+                .exec(&ctx.db)
+                .await?;
+        }
+    }
+    Ok(())
 }
 
 /// Confirma pagamento via webhook: baixa definitivamente o estoque físico e limpa a reserva.

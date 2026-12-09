@@ -338,7 +338,7 @@ onMounted(async () => {
             </label>
             <p class="muted" style="margin: 0; font-size: 13px">{{ t('set.allowAiHint') }}</p>
             <p class="mono" style="margin: 0; font-size: 12px; display: flex; flex-wrap: wrap; gap: 12px">
-              <a v-for="file in ['/robots.txt', '/sitemap.xml', '/llms.txt', '/feeds/products.xml']" :key="file" :href="file" target="_blank" rel="noopener">{{ file }}</a>
+              <a v-for="file in ['/robots.txt', '/sitemap.xml', '/llms.txt']" :key="file" :href="file" target="_blank" rel="noopener">{{ file }}</a>
             </p>
           </div>
 

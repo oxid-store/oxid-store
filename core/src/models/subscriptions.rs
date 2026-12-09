@@ -18,6 +18,8 @@ pub struct Model {
     pub cancel_at_period_end: bool,
     pub canceled_at: Option<DateTimeWithTimeZone>,
     pub paused_at: Option<DateTimeWithTimeZone>,
+    /// The gateway token of the card renewals are charged to, encrypted. Gone once canceled.
+    pub saved_card_encrypted: Option<String>,
     pub created_at: DateTimeWithTimeZone,
     pub updated_at: DateTimeWithTimeZone,
 }

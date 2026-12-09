@@ -210,10 +210,8 @@ pub(crate) async fn llms(State(ctx): State<AppContext>) -> Result<Response> {
 }
 
 pub(crate) async fn product_feed(State(ctx): State<AppContext>) -> Result<Response> {
-    Ok(document(
-        "application/rss+xml; charset=utf-8",
-        seo::product_feed(&ctx).await?,
-    ))
+    let body = seo::product_feed(&ctx).await?.ok_or_else(|| Error::NotFound)?;
+    Ok(document("application/rss+xml; charset=utf-8", body))
 }
 
 #[cfg(test)]

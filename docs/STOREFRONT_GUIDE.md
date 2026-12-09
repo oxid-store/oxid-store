@@ -199,6 +199,8 @@ example `order.paid`, `order.shipped`, `downloads` and `password_reset`.
   `{store}`, `{color}`, `{logo}`, `{logo_url}`, `{subject}` and `{extra}` work everywhere. `{extra}`
   holds the tracking code or the download links; if a file does not place it, the core adds it at the
   end so it never gets lost.
+  Besides received, paid, shipped, delivered and canceled, customers get `order.processing`,
+  `order.returned` and `order.refunded` (variables `{order}`, `{total}`, `{refund}`, `{order_link}`).
 - Inside an attribute such as `href`, use the `_attr` form (`{link_attr}`): the value is only escaped, not turned into a link.
 - The core only replaces variables, and the values are escaped. No code in a template runs.
 - Write for mail clients: inline CSS and tables, no style sheets and no `flex`.

@@ -6,6 +6,7 @@ use serde_json::Value;
 
 use crate::services::mail::{Email, Item, Tpl};
 
+const REFUND_VARS: &[&str] = &["order", "total", "refund", "order_link"];
 const ORDER_VARS: &[&str] =
     &["order", "total", "items", "totals", "address", "payment_method", "order_link"];
 
@@ -107,6 +108,36 @@ pub const TEMPLATES: &[Template] = &[
             "Olá!\n\nO pedido {order} foi cancelado.\n\n{items}\n\n{totals}\n\nAcompanhe o pedido:\n{order_link}",
             "¡Hola!\n\nEl pedido {order} fue cancelado.\n\n{items}\n\n{totals}\n\nSiga su pedido:\n{order_link}",
             "Hello!\n\nOrder {order} was canceled.\n\n{items}\n\n{totals}\n\nFollow your order:\n{order_link}",
+        ],
+    },
+    Template {
+        key: "order.processing",
+        vars: ORDER_VARS,
+        subject: ["Pedido em preparo {order}", "Pedido en preparación {order}", "Preparing order {order}"],
+        body: [
+            "Olá!\n\nO pedido {order} está sendo preparado. Avisaremos quando for enviado.\n\n{items}\n\n{address}\n\nAcompanhe o pedido:\n{order_link}",
+            "¡Hola!\n\nEstamos preparando el pedido {order}. Le avisaremos cuando se envíe.\n\n{items}\n\n{address}\n\nSiga su pedido:\n{order_link}",
+            "Hello!\n\nWe are preparing order {order}. We will tell you when it ships.\n\n{items}\n\n{address}\n\nFollow your order:\n{order_link}",
+        ],
+    },
+    Template {
+        key: "order.returned",
+        vars: ORDER_VARS,
+        subject: ["Devolução recebida {order}", "Devolución recibida {order}", "Return received {order}"],
+        body: [
+            "Olá!\n\nRecebemos de volta os produtos do pedido {order}.\n\n{items}\n\nAcompanhe o pedido:\n{order_link}",
+            "¡Hola!\n\nRecibimos de vuelta los productos del pedido {order}.\n\n{items}\n\nSiga su pedido:\n{order_link}",
+            "Hello!\n\nThe products of order {order} are back with us.\n\n{items}\n\nFollow your order:\n{order_link}",
+        ],
+    },
+    Template {
+        key: "order.refunded",
+        vars: REFUND_VARS,
+        subject: ["Estorno do pedido {order}", "Reembolso del pedido {order}", "Refund for order {order}"],
+        body: [
+            "Olá!\n\nFizemos o estorno de {refund} do pedido {order}. O prazo para o valor aparecer depende do banco ou da operadora do cartão.\n\nAcompanhe o pedido:\n{order_link}",
+            "¡Hola!\n\nReembolsamos {refund} del pedido {order}. El plazo para ver el dinero depende del banco o de la tarjeta.\n\nSiga su pedido:\n{order_link}",
+            "Hello!\n\nWe refunded {refund} for order {order}. How soon the money shows depends on your bank or card issuer.\n\nFollow your order:\n{order_link}",
         ],
     },
     Template {
@@ -388,6 +419,9 @@ pub fn order_update(
         "shipped" => "order.shipped",
         "delivered" => "order.delivered",
         "canceled" => "order.canceled",
+        "processing" => "order.processing",
+        "returned" => "order.returned",
+        "refunded" => "order.refunded",
         _ => return None,
     };
     vars.push(("items", items_text(&items)));
@@ -423,6 +457,7 @@ pub fn sample_vars(key: &str, language: Language, currency: &str) -> Vec<(&'stat
                     let value = match *name {
                         "order" => "OX-1042".to_string(),
                         "total" => format_amount(language, currency, 12990),
+                        "refund" => format_amount(language, currency, 4990),
                         "items" => items_text(&sample_items(key, language, currency)),
                         "totals" => totals_text(language, currency, 12990, 1500, 1500, 12990),
                         "address" => address_text(
@@ -476,7 +511,7 @@ mod tests {
             "BRL 12,05"
         );
         assert_eq!(format_amount(Language::English, "USD", 7), "USD 0.07");
-        assert!(update(Language::English, "S", "processing").is_none());
+        assert!(update(Language::English, "S", "unknown").is_none());
         let mail = update(Language::from_locale("pt-BR"), "S", "paid").unwrap();
         assert!(mail.body.contains("N1"));
         assert!(mail.subject.contains("N1") && mail.subject.ends_with("· S"));

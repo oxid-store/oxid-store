@@ -51,6 +51,7 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 - Optional `refund_payment` export for payment plugins.
 - Order e-mails list the products with images, totals, address, payment method and a link to the
   order.
+- E-mails when an order is being prepared, when a return arrives and when a refund is made.
 - Subscriptions paid by card can be renewed automatically with the gateway's token.
 - Events `shipment.updated`, `return.requested`, `return.updated` and `refund.updated`.
 - AI-first catalog import over MCP: preview, confirmation, drafts for new products and undo,

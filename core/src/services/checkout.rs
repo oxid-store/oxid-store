@@ -1299,13 +1299,58 @@ pub async fn confirm_payment_by_external_id(
     get_order_by_id(ctx, order_id).await
 }
 
-/// Cancela um pedido e, se ainda estava aguardando pagamento, libera o estoque reservado.
+/// Which orders a cancellation may touch, decided with the row locked.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CancelScope {
+    /// Any status: the store decides.
+    Any,
+    /// Only an order awaiting payment (automatic expiry, gateway notice).
+    PendingOnly,
+    /// An order awaiting payment or paid and not yet in preparation: what the customer may cancel.
+    PendingOrPaid,
+}
+
+/// Cancela um pedido e, se ainda estava aguardando pagamento, libera o estoque reservado. Devolve
+/// também o status que o pedido tinha, lido com a linha travada.
 pub async fn cancel_order_by_id(
     ctx: &AppContext,
     order_id: Uuid,
     actor: &AuditActor,
 ) -> Result<OrderDetail> {
-    cancel_order(ctx, order_id, false, "order_canceled", actor).await
+    Ok(cancel_order(ctx, order_id, CancelScope::Any, "order_canceled", actor).await?.0)
+}
+
+/// The customer cancels their own order: awaiting payment, or paid and not yet in preparation. A
+/// paid order goes back to stock and its payment is refunded; from preparation on the customer asks
+/// the store instead.
+pub async fn cancel_my_order(
+    ctx: &AppContext,
+    order_id: Uuid,
+    actor: &AuditActor,
+) -> Result<OrderDetail> {
+    let (order, before) =
+        cancel_order(ctx, order_id, CancelScope::PendingOrPaid, "order_canceled", actor).await?;
+    if before == "paid" {
+        after_sales::refund_canceled_order(ctx, order_id, actor).await;
+        return get_order_by_id(ctx, order_id).await;
+    }
+    Ok(order)
+}
+
+/// Same as `cancel_order_by_id` for the Admin, with the refund of a paid order when asked.
+pub async fn cancel_order_for_admin(
+    ctx: &AppContext,
+    order_id: Uuid,
+    refund: bool,
+    actor: &AuditActor,
+) -> Result<OrderDetail> {
+    let (order, before) =
+        cancel_order(ctx, order_id, CancelScope::Any, "order_canceled", actor).await?;
+    if refund && before == "paid" {
+        after_sales::refund_canceled_order(ctx, order_id, actor).await;
+        return get_order_by_id(ctx, order_id).await;
+    }
+    Ok(order)
 }
 
 /// Cancela apenas se o pedido ainda aguarda pagamento (cliente e expiração automática).
@@ -1316,16 +1361,16 @@ pub async fn cancel_pending_order(
     reason: &str,
     actor: &AuditActor,
 ) -> Result<OrderDetail> {
-    cancel_order(ctx, order_id, true, reason, actor).await
+    Ok(cancel_order(ctx, order_id, CancelScope::PendingOnly, reason, actor).await?.0)
 }
 
 async fn cancel_order(
     ctx: &AppContext,
     order_id: Uuid,
-    only_pending: bool,
+    scope: CancelScope,
     stock_reason: &str,
     actor: &AuditActor,
-) -> Result<OrderDetail> {
+) -> Result<(OrderDetail, String)> {
     let txn = ctx.db.begin().await?;
 
     let order = orders::Entity::find_by_id(order_id)
@@ -1336,23 +1381,33 @@ async fn cancel_order(
 
     if order.status == "canceled" {
         txn.commit().await?;
-        return get_order_by_id(ctx, order_id).await;
+        return Ok((get_order_by_id(ctx, order_id).await?, "canceled".to_string()));
     }
 
-    if only_pending && order.status != "pending_payment" {
-        return Err(Error::BadRequest(
-            "only orders awaiting payment can be canceled".to_string(),
-        ));
+    match scope {
+        CancelScope::PendingOnly if order.status != "pending_payment" => {
+            return Err(Error::BadRequest(
+                "only orders awaiting payment can be canceled".to_string(),
+            ))
+        }
+        CancelScope::PendingOrPaid if !matches!(order.status.as_str(), "pending_payment" | "paid") => {
+            return Err(Error::BadRequest(
+                "this order is already being prepared: ask the store to cancel it".to_string(),
+            ))
+        }
+        _ => {}
     }
 
     let should_release_reservation = order.status == "pending_payment";
+    // Paid and not yet in preparation: nothing left the warehouse, so the units go back to stock.
+    let should_restock = order.status == "paid";
     let previous_status = order.status.clone();
     let order_number = order.order_number.clone();
     let customer_id = order.customer_id;
     let total_cents = order.total_cents;
     let now = Utc::now().fixed_offset();
 
-    if should_release_reservation {
+    if should_release_reservation || should_restock {
         let mut items = order_items::Entity::find()
             .filter(order_items::Column::OrderId.eq(order_id))
             .all(&txn)
@@ -1370,11 +1425,21 @@ async fn cancel_order(
                 }
                 let stock_qty = variant.stock_quantity;
                 let reserved_before = variant.reserved_quantity;
-                let new_reserved = (reserved_before - item.quantity).max(0);
+                let new_reserved = if should_release_reservation {
+                    (reserved_before - item.quantity).max(0)
+                } else {
+                    reserved_before
+                };
+                let new_stock = if should_restock {
+                    stock_qty.saturating_add(item.quantity)
+                } else {
+                    stock_qty
+                };
                 let product_id = variant.product_id;
                 let sku = variant.sku.clone();
                 let mut active: product_variants::ActiveModel = variant.into();
                 active.reserved_quantity = Set(new_reserved);
+                active.stock_quantity = Set(new_stock);
                 active.updated_at = Set(now);
                 let updated_variant = active.update(&txn).await?;
 
@@ -1409,7 +1474,7 @@ async fn cancel_order(
                         sku: &sku,
                         reason: stock_reason,
                         stock_before: stock_qty,
-                        stock_after: stock_qty,
+                        stock_after: new_stock,
                         reserved_before,
                         reserved_after: new_reserved,
                         order_id: Some(order_id),
@@ -1478,7 +1543,7 @@ async fn cancel_order(
     .await?;
 
     txn.commit().await?;
-    get_order_by_id(ctx, order_id).await
+    Ok((get_order_by_id(ctx, order_id).await?, previous_status))
 }
 
 pub async fn cancel_order_by_external_id(
@@ -1656,18 +1721,7 @@ pub async fn update_order_status(
     }
 
     if new_status == "canceled" {
-        // Money goes back only for an order that was paid and has not started to be prepared.
-        let was_paid = refund
-            && orders::Entity::find_by_id(order_id)
-                .one(&ctx.db)
-                .await?
-                .is_some_and(|o| o.status == "paid");
-        let order = cancel_order_by_id(ctx, order_id, actor).await?;
-        if was_paid {
-            after_sales::refund_canceled_order(ctx, order_id, actor).await;
-            return get_order_by_id(ctx, order_id).await;
-        }
-        return Ok(order);
+        return cancel_order_for_admin(ctx, order_id, refund, actor).await;
     }
 
     let txn = ctx.db.begin().await?;

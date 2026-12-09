@@ -361,7 +361,7 @@ onMounted(loadOrder)
       <OrderDownloads :key="`${order.id}-${order.status}`" :order-id="order.id" />
 
       <!-- Reloads when the status changes, and tells the page when a shipment moves the order. -->
-      <OrderAfterSales :key="`${order.id}-${order.status}`" :order-id="order.id" :order-status="order.status" @changed="refreshStatus" />
+      <OrderAfterSales :key="`${order.id}-${order.status}`" :order-id="order.id" :order-status="order.status" :total-cents="order.total_cents" @changed="refreshStatus" />
 
       <EntityAuditHistory
         ref="historyRef"

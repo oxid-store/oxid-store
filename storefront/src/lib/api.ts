@@ -255,6 +255,7 @@ export function statusMeta(status: string): { label: string; tone: string } {
     processing: { label: 'Em preparo', tone: 'bg-sky-50 text-sky-800 border-sky-200' },
     shipped: { label: 'Enviado', tone: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
     delivered: { label: 'Entregue', tone: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+    returned: { label: 'Devolvido', tone: 'bg-stone-100 text-stone-700 border-stone-200' },
     refunded: { label: 'Reembolsado', tone: 'bg-red-50 text-red-700 border-red-200' },
   }
   return map[status] ?? { label: status, tone: 'bg-stone-100 text-stone-700 border-stone-200' }

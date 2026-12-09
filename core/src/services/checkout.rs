@@ -30,6 +30,17 @@ use crate::{
 };
 
 const RESERVATION_TTL_MINUTES: i64 = 30;
+/// `returned` is set by the core when the last unit of the order is back in the store; the admin
+/// can filter by it but cannot choose it.
+const FILTER_STATUSES: [&str; 7] = [
+    "pending_payment",
+    "paid",
+    "processing",
+    "shipped",
+    "delivered",
+    "returned",
+    "canceled",
+];
 const ALLOWED_ADMIN_STATUSES: [&str; 6] = [
     "pending_payment",
     "paid",
@@ -1425,7 +1436,7 @@ pub async fn list_orders(
     }
 
     if let Some(status) = filter.status {
-        if !ALLOWED_ADMIN_STATUSES.contains(&status.as_str()) {
+        if !FILTER_STATUSES.contains(&status.as_str()) {
             return Err(Error::BadRequest(format!("invalid order status '{status}'")));
         }
         query = query.filter(orders::Column::Status.eq(status));
@@ -1448,7 +1459,7 @@ pub async fn list_orders(
 pub async fn order_status_counts(ctx: &AppContext) -> Result<HashMap<String, u64>> {
     let mut counts = HashMap::new();
     let mut all = 0u64;
-    for status in ALLOWED_ADMIN_STATUSES {
+    for status in FILTER_STATUSES {
         let n = orders::Entity::find()
             .filter(orders::Column::Status.eq(status))
             .count(&ctx.db)

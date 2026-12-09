@@ -3,7 +3,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { apiRequest, formatCents, type Paginated } from '../lib/api'
 import { formatDateTime, statusLabel, t } from '../lib/i18n'
-import { confirmStatusChange, orderCustomer, ORDER_STATUSES, type AdminOrder, type SortOrder } from '../lib/orderStatus'
+import { confirmStatusChange, orderCustomer, ORDER_STATUSES, SETTABLE_STATUSES, type AdminOrder, type SortOrder } from '../lib/orderStatus'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
 import SortTh from '../components/SortTh.vue'
@@ -215,7 +215,7 @@ onBeforeUnmount(() => {
                   :aria-label="t('orders.changeStatus', { order: row.order_number })"
                   @change="changeStatus(row, $event)"
                 >
-                  <option v-for="s in ORDER_STATUSES" :key="s" :value="s">{{ statusLabel(s) }}</option>
+                  <option v-for="s in row.status === 'returned' ? ORDER_STATUSES : SETTABLE_STATUSES" :key="s" :value="s">{{ statusLabel(s) }}</option>
                 </select>
               </td>
               <td>

@@ -78,6 +78,8 @@ Externally hosted frontends handle their own SEO through the public API.
 - [x] Shipments, returns and refunds.
 - [x] The customer confirms receipt: a shipped order becomes delivered from the order page
   (`POST /api/v1/storefront/orders/{id}/received`), which opens the return window.
+- [x] Order status `returned`: set by the core when the returns received cover every unit of the order,
+  so the status says the goods are back in the store. It does not depend on refunds, which can be partial.
 
 ## Phase 7 · Complete default storefront
 

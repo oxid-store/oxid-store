@@ -2,7 +2,9 @@ import type { OrderDetail } from './api'
 import { statusLabel, t } from './i18n'
 import { confirmDanger } from './confirm'
 
-export const ORDER_STATUSES = ['pending_payment', 'paid', 'processing', 'shipped', 'delivered', 'canceled'] as const
+export const ORDER_STATUSES = ['pending_payment', 'paid', 'processing', 'shipped', 'delivered', 'returned', 'canceled'] as const
+/** The core sets `returned` itself when the last item is back in the store; it cannot be chosen. */
+export const SETTABLE_STATUSES = ORDER_STATUSES.filter((s) => s !== 'returned')
 
 /** Order returned by the admin API (customer fields were added by the core). */
 export type AdminOrder = OrderDetail & {

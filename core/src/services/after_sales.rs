@@ -607,6 +607,83 @@ async fn restock(
     Ok(())
 }
 
+/// When every unit of the order is back in the store, the order becomes `returned`. A partial
+/// return leaves the order as it is. The caller holds the order row locked inside `txn`.
+async fn mark_returned_when_complete(
+    txn: &DatabaseTransaction,
+    order: orders::Model,
+    actor: &AuditActor,
+) -> Result<()> {
+    if !matches!(order.status.as_str(), "shipped" | "delivered") {
+        return Ok(());
+    }
+    let ordered: i32 = order_items::Entity::find()
+        .filter(order_items::Column::OrderId.eq(order.id))
+        .all(txn)
+        .await?
+        .iter()
+        .map(|i| i.quantity)
+        .sum();
+    let received: Vec<Uuid> = return_requests::Entity::find()
+        .filter(return_requests::Column::OrderId.eq(order.id))
+        .filter(return_requests::Column::Status.eq("received"))
+        .all(txn)
+        .await?
+        .into_iter()
+        .map(|r| r.id)
+        .collect();
+    let back: i32 = return_items::Entity::find()
+        .filter(return_items::Column::ReturnId.is_in(received))
+        .all(txn)
+        .await?
+        .iter()
+        .map(|l| l.quantity)
+        .sum();
+    if ordered == 0 || back < ordered {
+        return Ok(());
+    }
+
+    let previous = order.status.clone();
+    let (order_id, order_number, customer_id, total_cents) =
+        (order.id, order.order_number.clone(), order.customer_id, order.total_cents);
+    let now = Utc::now().fixed_offset();
+    let mut active: orders::ActiveModel = order.into();
+    active.status = Set("returned".to_string());
+    active.updated_at = Set(now);
+    active.update(txn).await?;
+    audit::record(
+        txn,
+        actor,
+        "order.returned",
+        "order",
+        order_id.to_string(),
+        json!({
+            "order_number": order_number,
+            "status": { "before": previous, "after": "returned" },
+        }),
+    )
+    .await?;
+    events::publish(
+        txn,
+        DomainEventInput::new(
+            events::ORDER_STATUS_CHANGED,
+            "order",
+            order_id,
+            json!({
+                "id": order_id,
+                "order_number": order_number,
+                "customer_id": customer_id,
+                "previous_status": previous,
+                "status": "returned",
+                "total_cents": total_cents,
+                "updated_at": now.to_rfc3339(),
+            }),
+        ),
+    )
+    .await?;
+    Ok(())
+}
+
 pub async fn update_return(
     ctx: &AppContext,
     id: Uuid,
@@ -664,6 +741,9 @@ pub async fn update_return(
     next.updated_at = Utc::now().fixed_offset();
     let active: return_requests::ActiveModel = next.into();
     let saved = active.reset_all().update(&txn).await?;
+    if saved.status == "received" && current.status != "received" {
+        mark_returned_when_complete(&txn, order.clone(), actor).await?;
+    }
     events::publish(
         &txn,
         DomainEventInput::new(

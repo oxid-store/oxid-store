@@ -310,9 +310,10 @@ server once. The plugin can offer both ways and the owner chooses.
   card, refuses it for a plugin without the form, and never stores or logs it.
 - [x] Checkout and order page of the storefront that ships with the core: card fields, and another
   try on the same order when the card is refused.
-- [ ] The same in the sample storefront.
-- [ ] Asaas plugin: the setting "own form or Asaas page" (page by default), the charge with the card,
-  and the `creditCardToken` kept for recurring charges.
+- [x] The same in the sample storefront.
+- [x] Asaas plugin 0.3.0: the setting "own form or Asaas page" (page by default) and the charge with
+  the card.
+- [ ] Asaas plugin: keep the `creditCardToken` for recurring charges.
 - [ ] Test refused and approved cards in the Asaas sandbox.
 - [ ] A hosted-fields contract (token instead of card) and the Mercado Pago plugin, the first to use it.
 - [ ] Saved cards for one-click purchases, and tokens for `charge_subscription` in Phase 12.

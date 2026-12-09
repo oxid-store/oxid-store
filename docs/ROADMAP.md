@@ -296,6 +296,25 @@ repository, `oxid-store/oxid-store-plugin-asaas`.
 
 Done when the owner's store takes a real order through Asaas.
 
+## Phase 15b · Card form inside the store
+
+Paying by card without leaving the store matters for conversion and trust. Today a card is paid on
+the gateway's own page (Asaas `invoiceUrl`). This phase puts the form in the checkout.
+
+The rule that shapes it: the card number must not cross the store's server. Gateways such as
+Mercado Pago give an embedded form (hosted fields or an iframe) that sends the card straight from the
+browser to the gateway and hands the store a token. The store only passes the token on.
+
+- [ ] Contract: a payment plugin can declare a card form (the script or fields the gateway provides)
+  and receives a token, never the card, in `create_payment`.
+- [ ] Checkout screens render the form the plugin declares, in the sample storefront and in the one
+  that ships with the core, and let the customer try another card on the same order.
+- [ ] Mercado Pago plugin, the first one to use it (it has the embedded form).
+- [ ] Asaas: check whether it offers a form that keeps the card off the store's server. If it only
+  takes the card through the API (`creditCard`, `creditCardHolderInfo`), decide with the owner
+  whether to accept that responsibility; until then the card stays on the Asaas page.
+- [ ] Tokens for recurring charges, shared with `charge_subscription` in Phase 12.
+
 ## Phase 16 · Several instances
 
 - [ ] Run more than one core instance behind a load balancer: plugin files in shared storage, the

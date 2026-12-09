@@ -89,6 +89,17 @@ pub(crate) async fn cancel_my_order(
     format::json(StorefrontOrderDetail::from(order))
 }
 
+/// The customer says the order arrived: a shipped order becomes delivered.
+pub(crate) async fn confirm_my_receipt(
+    auth: AuthUser,
+    State(ctx): State<AppContext>,
+    Path(id): Path<Uuid>,
+) -> Result<Response> {
+    own_order(&ctx, &auth, id).await?;
+    let order = checkout::confirm_receipt(&ctx, id, &auth.audit_actor()).await?;
+    format::json(StorefrontOrderDetail::from(order))
+}
+
 pub(crate) async fn list_my_messages(
     auth: AuthUser,
     State(ctx): State<AppContext>,

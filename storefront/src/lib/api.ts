@@ -540,7 +540,7 @@ export function getOrder(id: string) {
   return api<OrderDetail>(`${ORDERS}/${id}`)
 }
 
-export function orderAction(id: string, action: 'pay' | 'cancel') {
+export function orderAction(id: string, action: 'pay' | 'cancel' | 'received') {
   return api<OrderDetail>(`${ORDERS}/${id}/${action}`, { method: 'POST' })
 }
 

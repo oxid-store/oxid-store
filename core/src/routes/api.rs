@@ -183,6 +183,7 @@ fn storefront_checkout() -> Routes {
         .add("/orders/{id}", get(handlers::get_my_order))
         .add("/orders/{id}/pay", post(handlers::pay_my_order))
         .add("/orders/{id}/cancel", post(handlers::cancel_my_order))
+        .add("/orders/{id}/received", post(handlers::confirm_my_receipt))
         .add("/orders/{id}/messages", get(handlers::list_my_messages))
         .add("/orders/{id}/messages", post(handlers::post_my_message))
         .add("/orders/{id}/downloads", get(handlers::list_my_downloads))

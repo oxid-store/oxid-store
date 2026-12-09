@@ -178,12 +178,28 @@ pub fn check_card(
     if holder.is_empty() || holder.chars().count() > 100 {
         return Err(Error::BadRequest("the name on the card is not valid".to_string()));
     }
+    let clean = |v: &Option<String>| v.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(String::from);
+    let billing_zip = clean(&card.billing_zip).map(|z| z.chars().filter(char::is_ascii_digit).collect::<String>());
+    if billing_zip.as_ref().is_some_and(|z| z.len() != 8) {
+        return Err(Error::BadRequest("the zip code of the card holder is not valid".to_string()));
+    }
+    let billing_number = clean(&card.billing_number);
+    if billing_number.as_ref().is_some_and(|n| n.chars().count() > 20) {
+        return Err(Error::BadRequest("the street number of the card holder is not valid".to_string()));
+    }
+    let billing_phone = clean(&card.billing_phone).map(|p| p.chars().filter(char::is_ascii_digit).collect::<String>());
+    if billing_phone.as_ref().is_some_and(|p| !(10..=13).contains(&p.len())) {
+        return Err(Error::BadRequest("the phone of the card holder is not valid".to_string()));
+    }
     Ok(Some(CardData {
         holder_name: holder,
         number,
         expiry_month: format!("{month:02}"),
         expiry_year: year.to_string(),
         cvv,
+        billing_zip,
+        billing_number,
+        billing_phone,
     }))
 }
 
@@ -198,8 +214,9 @@ fn luhn(number: &str) -> bool {
     sum % 10 == 0
 }
 
-/// Zip code, street number and phone of the shipping address, for the card payment.
-fn payer_address(shipping_address: &Value) -> PayerAddress {
+/// Zip code, street number and phone for the card payment: what the card holder typed, else the
+/// delivery address.
+fn payer_address(shipping_address: &Value, card: &CardData) -> PayerAddress {
     let text = |key: &str| {
         shipping_address
             .get(key)
@@ -208,7 +225,11 @@ fn payer_address(shipping_address: &Value) -> PayerAddress {
             .filter(|v| !v.is_empty())
             .map(String::from)
     };
-    PayerAddress { zip: extract_dest_zip(shipping_address), number: text("number"), phone: text("phone") }
+    PayerAddress {
+        zip: card.billing_zip.clone().or_else(|| extract_dest_zip(shipping_address)),
+        number: card.billing_number.clone().or_else(|| text("number")),
+        phone: card.billing_phone.clone().or_else(|| text("phone")),
+    }
 }
 
 /// A card that fails leaves the order awaiting payment with the reason, so the customer can try
@@ -581,7 +602,7 @@ pub async fn checkout_from_cart(
         input.shipping_address.get("recipient_name").and_then(Value::as_str),
     )?;
     let card = check_card(requirements.card_form, payer.method.as_deref(), input.card.clone())?;
-    let payer_address = card.as_ref().map(|_| payer_address(&input.shipping_address));
+    let payer_address = card.as_ref().map(|c| payer_address(&input.shipping_address, c));
 
     // Calcula o frete no servidor fora da transação SQL para não segurar locks durante I/O de plugin
     let pre_cart = carts::Entity::find_by_id(input.cart_id)
@@ -1077,7 +1098,7 @@ pub async fn resume_payment(
         plugins::manager::resolve_payment_provider(ctx, &slug).await?;
     let requirements = plugins::manager::payment_requirements(ctx, &canonical_slug).await?;
     let card = check_card(requirements.card_form, order.payment_method.as_deref(), card)?;
-    let payer_address = card.as_ref().map(|_| payer_address(&order.shipping_address));
+    let payer_address = card.as_ref().map(|c| payer_address(&order.shipping_address, c));
     let had_card = card.is_some();
     let method = order.payment_method.clone();
     let currency = store_settings::get_settings(ctx).await?.default_currency;
@@ -2109,6 +2130,9 @@ mod tests {
             expiry_month: "7".into(),
             expiry_year: "29".into(),
             cvv: "123".into(),
+            billing_zip: None,
+            billing_number: None,
+            billing_phone: None,
         }
     }
 
@@ -2146,5 +2170,26 @@ mod tests {
     fn the_card_never_shows_in_debug_output() {
         let text = format!("{:?}", card("4111111111111111"));
         assert!(!text.contains("4111") && !text.contains("123"));
+    }
+
+    #[test]
+    fn the_card_holders_address_wins_over_the_delivery_address() {
+        let shipping = json!({ "zip": "01310-100", "number": "10", "phone": "11999990000" });
+        let plain = check_card(true, Some("credit_card"), Some(card("4111111111111111"))).unwrap().unwrap();
+        let from_delivery = payer_address(&shipping, &plain);
+        assert_eq!(from_delivery.zip.as_deref(), Some("01310-100"));
+        assert_eq!(from_delivery.number.as_deref(), Some("10"));
+
+        let mut typed = card("4111111111111111");
+        typed.billing_zip = Some("20040-020".into());
+        typed.billing_number = Some(" 500 ".into());
+        let typed = check_card(true, Some("credit_card"), Some(typed)).unwrap().unwrap();
+        let address = payer_address(&json!({ "recipient_name": "Ana" }), &typed);
+        assert_eq!(address.zip.as_deref(), Some("20040020"));
+        assert_eq!(address.number.as_deref(), Some("500"));
+
+        let mut bad = card("4111111111111111");
+        bad.billing_zip = Some("123".into());
+        assert!(check_card(true, Some("credit_card"), Some(bad)).is_err());
     }
 }

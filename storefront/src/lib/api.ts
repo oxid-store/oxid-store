@@ -126,6 +126,10 @@ export interface CardInput {
   expiry_month: string
   expiry_year: string
   cvv: string
+  /** The card holder's address, asked when the order has no delivery address. */
+  billing_zip?: string
+  billing_number?: string
+  billing_phone?: string
 }
 
 export interface ShippingRate {

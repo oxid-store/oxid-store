@@ -591,7 +591,7 @@ async function copyPix() {
             </label>
           </div>
 
-          <CardForm v-if="showCardForm" v-model="card" />
+          <CardForm v-if="showCardForm" v-model="card" :has-delivery="!allDigital" />
 
           <div v-if="currentPayment?.requires_document" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>

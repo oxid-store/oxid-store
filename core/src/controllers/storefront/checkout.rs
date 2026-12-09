@@ -16,12 +16,14 @@ use crate::{
         },
         downloads,
         order_messages::{self, NewMessageInput},
+        rate_limit::{self, Peer},
     },
 };
 
 pub(crate) async fn create_order(
     OptionalAuthUser(user): OptionalAuthUser,
     State(ctx): State<AppContext>,
+    Peer(peer): Peer,
     headers: HeaderMap,
     Json(mut input): Json<CheckoutInput>,
 ) -> Result<Response> {
@@ -29,7 +31,7 @@ pub(crate) async fn create_order(
         input.customer_email = user.as_ref().map(|u| u.email.clone());
     }
     let ip = audit::extract_ip(&headers);
-    input.remote_ip = ip.clone();
+    input.remote_ip = rate_limit::customer_ip(peer, &headers);
     let actor = match &user {
         Some(u) => AuditActor::customer(u, ip),
         None => AuditActor::guest_customer(input.customer_email.as_deref(), ip),
@@ -73,6 +75,7 @@ pub(crate) async fn pay_my_order(
     auth: AuthUser,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
+    Peer(peer): Peer,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> Result<Response> {
@@ -85,7 +88,7 @@ pub(crate) async fn pay_my_order(
             .map_err(|_| Error::BadRequest("invalid request body".to_string()))?
             .card
     };
-    let ip = audit::extract_ip(&headers);
+    let ip = rate_limit::customer_ip(peer, &headers);
     let order = checkout::resume_payment(&ctx, id, auth.user.email, card, ip).await?;
     format::json(StorefrontOrderDetail::from(order))
 }

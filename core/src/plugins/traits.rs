@@ -16,6 +16,14 @@ pub struct CardData {
     pub expiry_month: String,
     pub expiry_year: String,
     pub cvv: String,
+    /// The card holder's address, asked in the checkout when the order has no delivery address (a
+    /// digital order). It wins over the delivery address.
+    #[serde(default)]
+    pub billing_zip: Option<String>,
+    #[serde(default)]
+    pub billing_number: Option<String>,
+    #[serde(default)]
+    pub billing_phone: Option<String>,
 }
 
 impl std::fmt::Debug for CardData {

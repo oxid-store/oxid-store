@@ -141,6 +141,26 @@ fn client_key(peer: Option<IpAddr>, headers: &HeaderMap) -> String {
     peer.to_string()
 }
 
+/// The address of the connection, when the server knows it.
+pub struct Peer(pub Option<IpAddr>);
+
+impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Peer {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        _state: &S,
+    ) -> Result<Self, Self::Rejection> {
+        Ok(Peer(parts.extensions.get::<ConnectInfo<SocketAddr>>().map(|info| info.0.ip())))
+    }
+}
+
+/// The address a payment gateway should see as the customer's: the connection's, or the one a
+/// private reverse proxy forwarded. `None` when the connection is unknown.
+pub fn customer_ip(peer: Option<IpAddr>, headers: &HeaderMap) -> Option<String> {
+    peer.map(|_| client_key(peer, headers))
+}
+
 async fn limited(limit: Limit, request: Request, next: Next) -> Response {
     if enabled() {
         let peer = request

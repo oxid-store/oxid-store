@@ -23,7 +23,7 @@ use crate::{
     },
     services::{
         audit::{self, AuditActor, StockChangeEntry},
-        catalog, discounts,
+        after_sales, catalog, discounts,
         events::{self, DomainEventInput},
         store_settings,
     },
@@ -264,6 +264,10 @@ pub struct ListOrdersFilter {
 #[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct UpdateOrderStatusInput {
     pub status: String,
+    /// Only when canceling an order that is still `paid` (not yet in preparation): give the money
+    /// back through the payment plugin. On by default; `false` cancels without refunding.
+    #[serde(default)]
+    pub refund: Option<bool>,
 }
 
 #[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
@@ -1663,6 +1667,7 @@ pub async fn update_order_status(
     ctx: &AppContext,
     order_id: Uuid,
     new_status: String,
+    refund: bool,
     actor: &AuditActor,
 ) -> Result<OrderDetail> {
     if !ALLOWED_ADMIN_STATUSES.contains(&new_status.as_str()) {
@@ -1672,7 +1677,18 @@ pub async fn update_order_status(
     }
 
     if new_status == "canceled" {
-        return cancel_order_by_id(ctx, order_id, actor).await;
+        // Money goes back only for an order that was paid and has not started to be prepared.
+        let was_paid = refund
+            && orders::Entity::find_by_id(order_id)
+                .one(&ctx.db)
+                .await?
+                .is_some_and(|o| o.status == "paid");
+        let order = cancel_order_by_id(ctx, order_id, actor).await?;
+        if was_paid {
+            after_sales::refund_canceled_order(ctx, order_id, actor).await;
+            return get_order_by_id(ctx, order_id).await;
+        }
+        return Ok(order);
     }
 
     let txn = ctx.db.begin().await?;

@@ -80,6 +80,9 @@ Externally hosted frontends handle their own SEO through the public API.
   (`POST /api/v1/storefront/orders/{id}/received`), which opens the return window.
 - [x] Order status `returned`: set by the core when the returns received cover every unit of the order,
   so the status says the goods are back in the store. It does not depend on refunds, which can be partial.
+- [x] Canceling a paid order from the Admin, before preparation, refunds it through the payment plugin
+  (`refund: false` in `PATCH /api/v1/admin/orders/{id}/status` or the `update_order_status` MCP tool
+  skips it). The cancellation stands even if the gateway fails; the refund record shows the failure.
 
 ## Phase 7 · Complete default storefront
 

@@ -460,13 +460,14 @@ fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "update_order_status",
             "orders",
-            "Updates an order status (canceling a pending_payment order automatically releases reserved stock).",
+            "Updates an order status (canceling a pending_payment order automatically releases reserved stock). Canceling an order that is still paid, before preparation, also refunds the payment through its plugin unless refund is false.",
             json!({
                 "type": "object",
                 "required": ["id", "status"],
                 "properties": {
                     "id": { "type": "string", "format": "uuid" },
-                    "status": { "type": "string", "enum": ["pending_payment", "paid", "processing", "shipped", "delivered", "canceled"] }
+                    "status": { "type": "string", "enum": ["pending_payment", "paid", "processing", "shipped", "delivered", "canceled"] },
+                    "refund": { "type": "boolean", "description": "Only when canceling a paid order: refund through the payment plugin (default true)" }
                 }
             }),
         ),
@@ -1339,7 +1340,14 @@ async fn execute_tool(
                 .ok_or_else(|| Error::BadRequest("'status' is required".to_string()))?
                 .to_string();
             Ok(serde_json::to_value(
-                checkout::update_order_status(ctx, id, status, actor).await?,
+                checkout::update_order_status(
+                    ctx,
+                    id,
+                    status,
+                    args["refund"].as_bool().unwrap_or(true),
+                    actor,
+                )
+                .await?,
             )?)
         }
         "list_conversations" => {

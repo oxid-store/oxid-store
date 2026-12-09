@@ -21,6 +21,10 @@ export type SortOrder = 'asc' | 'desc'
 export async function confirmStatusChange(from: string, to: string): Promise<boolean> {
   if (from === to) return false
   const params = { from: statusLabel(from), to: statusLabel(to) }
+  // Canceling a paid order before preparation also gives the money back through the payment.
+  if (to === 'canceled' && from === 'paid') {
+    return await confirmDanger(t('orders.confirmCancelRefund', params), { confirmLabel: t('orders.cancelAndRefund') })
+  }
   if (to === 'canceled') return await confirmDanger(t('orders.confirmCancel', params))
   const a = ORDER_STATUSES.indexOf(from as (typeof ORDER_STATUSES)[number])
   const b = ORDER_STATUSES.indexOf(to as (typeof ORDER_STATUSES)[number])

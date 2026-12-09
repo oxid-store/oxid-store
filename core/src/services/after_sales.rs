@@ -259,7 +259,7 @@ async fn follow_shipments(ctx: &AppContext, order_id: Uuid, actor: &AuditActor) 
     } else {
         return Ok(());
     };
-    checkout::update_order_status(ctx, order_id, next.to_string(), actor).await?;
+    checkout::update_order_status(ctx, order_id, next.to_string(), false, actor).await?;
     Ok(())
 }
 
@@ -996,6 +996,66 @@ pub async fn create_refund(
                     .to_string(),
             ));
             Ok(active.update(&ctx.db).await?)
+        }
+    }
+}
+
+/// A paid order was canceled before preparation: ask the payment plugin to give back what is left.
+/// The cancellation already happened and stays even if this fails, so nothing is returned as an
+/// error: the refund record shows a failure from the gateway, and a refund that could not even be
+/// asked for (an order paid some other way) is left to the owner and noted in the audit log.
+pub async fn refund_canceled_order(ctx: &AppContext, order_id: Uuid, actor: &AuditActor) {
+    let outcome = async {
+        let order = orders::Entity::find_by_id(order_id)
+            .one(&ctx.db)
+            .await?
+            .ok_or_else(|| Error::NotFound)?;
+        let committed: i64 = refunds::Entity::find()
+            .filter(refunds::Column::OrderId.eq(order_id))
+            .filter(refunds::Column::Status.ne("failed"))
+            .all(&ctx.db)
+            .await?
+            .iter()
+            .map(|r| r.amount_cents)
+            .sum();
+        let left = order.total_cents - committed;
+        if left <= 0 {
+            return Ok(());
+        }
+        create_refund(
+            ctx,
+            order_id,
+            RefundInput {
+                amount_cents: left,
+                return_id: None,
+                method: "gateway".to_string(),
+                note: Some("Order canceled before preparation.".to_string()),
+            },
+            actor,
+        )
+        .await
+        .map(|_| ())
+    }
+    .await;
+    if let Err(err) = outcome {
+        tracing::warn!(%order_id, error = %err, "refund of a canceled order was not made");
+        let note = async {
+            let txn = ctx.db.begin().await?;
+            audit::record(
+                &txn,
+                actor,
+                "order.cancel_refund_skipped",
+                "order",
+                order_id.to_string(),
+                json!({ "reason": err.to_string() }),
+            )
+            .await?;
+            txn.commit().await?;
+            Ok::<(), Error>(())
+        }
+        .await;
+        if let Err(note_err) = note {
+            tracing::error!(%order_id, error = %note_err, "could not record the skipped refund");
         }
     }
 }

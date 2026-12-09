@@ -73,6 +73,7 @@ const ENDPOINTS: &[(&str, &str, Auth, Body, &str)] = &[
     ("GET", "/api/v1/storefront/orders/{id}", Auth::Customer, Body::None, "One order"),
     ("POST", "/api/v1/storefront/orders/{id}/pay", Auth::Customer, Body::None, "Pay an order"),
     ("POST", "/api/v1/storefront/orders/{id}/cancel", Auth::Customer, Body::None, "Cancel an order"),
+    ("POST", "/api/v1/storefront/orders/{id}/received", Auth::Customer, Body::None, "Confirm that an order arrived"),
     ("GET", "/api/v1/storefront/orders/{id}/downloads", Auth::Customer, Body::None, "Downloads of a digital order, with signed links"),
     ("GET", "/api/v1/storefront/downloads/{grant_id}", Auth::Public, Body::None, "Download a file with a signed link (query: exp, sig)"),
     ("GET", "/api/v1/admin/orders/{id}/downloads", Auth::Staff, Body::None, "Downloads of a digital order"),

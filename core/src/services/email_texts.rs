@@ -2,7 +2,12 @@
 //! English). Every message is a template with `{variables}`; the owner can replace the subject and
 //! text of each one (see `email_templates`).
 
-use crate::services::mail::{Email, Tpl};
+use serde_json::Value;
+
+use crate::services::mail::{Email, Item, Tpl};
+
+const ORDER_VARS: &[&str] =
+    &["order", "total", "items", "totals", "address", "payment_method", "order_link"];
 
 #[derive(Clone, Copy, Debug)]
 pub enum Language {
@@ -56,52 +61,52 @@ pub struct Template {
 pub const TEMPLATES: &[Template] = &[
     Template {
         key: "order.pending_payment",
-        vars: &["order", "total"],
+        vars: ORDER_VARS,
         subject: ["Pedido recebido {order}", "Pedido recibido {order}", "Order received {order}"],
         body: [
-            "Recebemos o pedido {order}, no valor de {total}. Avisaremos quando o pagamento for confirmado.",
-            "Recibimos el pedido {order}, por {total}. Le avisaremos cuando se confirme el pago.",
-            "We received order {order}, total {total}. We will tell you when the payment is confirmed.",
+            "Olá!\n\nRecebemos o pedido {order}. Avisaremos quando o pagamento for confirmado.\n\n{items}\n\n{totals}\n\n{payment_method}\n\n{address}\n\nAcompanhe o pedido:\n{order_link}",
+            "¡Hola!\n\nRecibimos el pedido {order}. Le avisaremos cuando se confirme el pago.\n\n{items}\n\n{totals}\n\n{payment_method}\n\n{address}\n\nSiga su pedido:\n{order_link}",
+            "Hello!\n\nWe received order {order}. We will tell you when the payment is confirmed.\n\n{items}\n\n{totals}\n\n{payment_method}\n\n{address}\n\nFollow your order:\n{order_link}",
         ],
     },
     Template {
         key: "order.paid",
-        vars: &["order", "total"],
+        vars: ORDER_VARS,
         subject: ["Pagamento confirmado {order}", "Pago confirmado {order}", "Payment confirmed {order}"],
         body: [
-            "O pagamento do pedido {order} ({total}) foi confirmado.",
-            "Se confirmó el pago del pedido {order} ({total}).",
-            "The payment for order {order} ({total}) is confirmed.",
+            "Olá!\n\nO pagamento do pedido {order} foi confirmado. Obrigado pela compra!\n\n{items}\n\n{totals}\n\n{payment_method}\n\n{address}\n\nAcompanhe o pedido:\n{order_link}",
+            "¡Hola!\n\nSe confirmó el pago del pedido {order}. ¡Gracias por su compra!\n\n{items}\n\n{totals}\n\n{payment_method}\n\n{address}\n\nSiga su pedido:\n{order_link}",
+            "Hello!\n\nThe payment for order {order} is confirmed. Thank you for your purchase!\n\n{items}\n\n{totals}\n\n{payment_method}\n\n{address}\n\nFollow your order:\n{order_link}",
         ],
     },
     Template {
         key: "order.shipped",
-        vars: &["order", "total"],
+        vars: ORDER_VARS,
         subject: ["Pedido enviado {order}", "Pedido enviado {order}", "Order shipped {order}"],
         body: [
-            "O pedido {order} foi enviado.",
-            "El pedido {order} fue enviado.",
-            "Order {order} is on its way.",
+            "Olá!\n\nO pedido {order} foi enviado.\n\n{items}\n\n{address}\n\nAcompanhe o pedido:\n{order_link}",
+            "¡Hola!\n\nEl pedido {order} fue enviado.\n\n{items}\n\n{address}\n\nSiga su pedido:\n{order_link}",
+            "Hello!\n\nOrder {order} is on its way.\n\n{items}\n\n{address}\n\nFollow your order:\n{order_link}",
         ],
     },
     Template {
         key: "order.delivered",
-        vars: &["order", "total"],
+        vars: ORDER_VARS,
         subject: ["Pedido entregue {order}", "Pedido entregado {order}", "Order delivered {order}"],
         body: [
-            "O pedido {order} foi marcado como entregue.",
-            "El pedido {order} figura como entregado.",
-            "Order {order} was marked as delivered.",
+            "Olá!\n\nO pedido {order} foi marcado como entregue.\n\n{items}\n\nAcompanhe o pedido:\n{order_link}",
+            "¡Hola!\n\nEl pedido {order} figura como entregado.\n\n{items}\n\nSiga su pedido:\n{order_link}",
+            "Hello!\n\nOrder {order} was marked as delivered.\n\n{items}\n\nFollow your order:\n{order_link}",
         ],
     },
     Template {
         key: "order.canceled",
-        vars: &["order", "total"],
+        vars: ORDER_VARS,
         subject: ["Pedido cancelado {order}", "Pedido cancelado {order}", "Order canceled {order}"],
         body: [
-            "O pedido {order} foi cancelado.",
-            "El pedido {order} fue cancelado.",
-            "Order {order} was canceled.",
+            "Olá!\n\nO pedido {order} foi cancelado.\n\n{items}\n\n{totals}\n\nAcompanhe o pedido:\n{order_link}",
+            "¡Hola!\n\nEl pedido {order} fue cancelado.\n\n{items}\n\n{totals}\n\nSiga su pedido:\n{order_link}",
+            "Hello!\n\nOrder {order} was canceled.\n\n{items}\n\n{totals}\n\nFollow your order:\n{order_link}",
         ],
     },
     Template {
@@ -231,12 +236,17 @@ pub fn fill(text: &str, vars: &[(&'static str, String)]) -> String {
 /// store signature.
 pub fn compose(tpl: &Tpl, to: &str, subject: &str, body: &str) -> Email {
     let mut text = fill(body, &tpl.vars);
+    // A variable with no value must not leave a hole in the message.
+    while text.contains("\n\n\n") {
+        text = text.replace("\n\n\n", "\n\n");
+    }
+    let mut text = text.trim().to_string();
     if let Some(extra) = &tpl.extra {
         text = format!("{text}\n\n{extra}");
     }
     Email {
         to: to.to_string(),
-        subject: format!("{} · {}", fill(subject, &tpl.vars), tpl.store),
+        subject: format!("{} · {}", fill(subject, &tpl.vars).replace('\n', " "), tpl.store),
         body: format!("{text}\n\n{}\n", tpl.store),
         template: Some(tpl.clone()),
         html: None,
@@ -250,7 +260,7 @@ fn build(
     to: &str,
     vars: Vec<(&'static str, String)>,
 ) -> Email {
-    let tpl = Tpl { key, language, store: store.to_string(), vars, extra: None };
+    let tpl = Tpl { key, language, store: store.to_string(), vars, extra: None, items: Vec::new() };
     let (subject, body) = defaults(key, language).unwrap_or(("", ""));
     compose(&tpl, to, subject, body)
 }
@@ -297,14 +307,80 @@ pub fn test_message(language: Language, store: &str, to: &str) -> Email {
     build(language, "test", store, to, Vec::new())
 }
 
-/// `None` for statuses that do not deserve a message.
+/// The `{items}` text: one line per product.
+pub fn items_text(items: &[Item]) -> String {
+    items
+        .iter()
+        .map(|i| format!("{} x {}: {}", i.quantity, i.name, i.price))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The `{totals}` text. The discount only shows when there is one.
+pub fn totals_text(
+    language: Language,
+    currency: &str,
+    subtotal: i64,
+    shipping: i64,
+    discount: i64,
+    total: i64,
+) -> String {
+    let line = |label: &str, cents: i64| format!("{label}: {}", format_amount(language, currency, cents));
+    let mut lines = vec![
+        line("Subtotal", subtotal),
+        line(language.pick("Frete", "Envío", "Shipping"), shipping),
+    ];
+    if discount > 0 {
+        lines.push(line(language.pick("Desconto", "Descuento", "Discount"), -discount));
+    }
+    lines.push(line("Total", total));
+    lines.join("\n")
+}
+
+/// The `{address}` text with its label, or empty when there is no place to deliver to.
+pub fn address_text(language: Language, address: &Value) -> String {
+    let join = |keys: &[&str]| {
+        keys.iter()
+            .filter_map(|key| address.get(key).and_then(Value::as_str))
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let zip = crate::services::checkout::extract_dest_zip(address).unwrap_or_default();
+    let place = [join(&["street", "number", "complement"]), join(&["neighborhood", "city", "state"]), zip];
+    if place.iter().all(String::is_empty) {
+        return String::new();
+    }
+    let label = language.pick("Endereço de entrega:", "Dirección de entrega:", "Shipping address:");
+    [label.to_string(), join(&["recipient_name", "phone"])]
+        .into_iter()
+        .chain(place)
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The `{payment_method}` text with its label, or empty when it is not known.
+pub fn payment_text(language: Language, method: Option<&str>) -> String {
+    let name = match method {
+        Some("pix") => "Pix",
+        Some("boleto") => "Boleto",
+        Some("credit_card") => language.pick("Cartão de crédito", "Tarjeta de crédito", "Credit card"),
+        _ => return String::new(),
+    };
+    let label = language.pick("Forma de pagamento", "Forma de pago", "Payment method");
+    format!("{label}: {name}")
+}
+
+/// `None` for statuses that do not deserve a message. `{items}` comes from `items`.
 pub fn order_update(
     language: Language,
     store: &str,
     to: &str,
-    order_number: &str,
     status: &str,
-    total: &str,
+    mut vars: Vec<(&'static str, String)>,
+    items: Vec<Item>,
 ) -> Option<Email> {
     let key = match status {
         "pending_payment" => "order.pending_payment",
@@ -314,32 +390,58 @@ pub fn order_update(
         "canceled" => "order.canceled",
         _ => return None,
     };
-    Some(build(
-        language,
-        key,
-        store,
-        to,
-        vec![("order", order_number.to_string()), ("total", total.to_string())],
-    ))
+    vars.push(("items", items_text(&items)));
+    let tpl = Tpl { key, language, store: store.to_string(), vars, extra: None, items };
+    let (subject, body) = defaults(key, language)?;
+    Some(compose(&tpl, to, subject, body))
+}
+
+/// Example products for the preview and the test send; only order messages have them.
+pub fn sample_items(key: &str, language: Language, currency: &str) -> Vec<Item> {
+    if !key.starts_with("order.") {
+        return Vec::new();
+    }
+    let item = |name: &str, quantity, cents| Item {
+        name: name.to_string(),
+        quantity,
+        price: format_amount(language, currency, cents),
+        image: None,
+    };
+    vec![
+        item(language.pick("Camiseta - M", "Camiseta - M", "T-shirt - M"), 1, 7990),
+        item(language.pick("Caneca - Azul", "Taza - Azul", "Mug - Blue"), 2, 5000),
+    ]
 }
 
 /// Example values for the preview and the test send.
-pub fn sample_vars(key: &str) -> Vec<(&'static str, String)> {
+pub fn sample_vars(key: &str, language: Language, currency: &str) -> Vec<(&'static str, String)> {
     template(key)
         .map(|t| {
             t.vars
                 .iter()
                 .map(|name| {
                     let value = match *name {
-                        "order" => "OX-1042",
-                        "total" => "BRL 129,90",
-                        "plan" => "Plan",
-                        "code" => "123456",
-                        "link" => "https://example.com/reset?token=abc",
-                        "downloads" => "Ebook.pdf\nhttps://example.com/download/abc",
-                        _ => "…",
+                        "order" => "OX-1042".to_string(),
+                        "total" => format_amount(language, currency, 12990),
+                        "items" => items_text(&sample_items(key, language, currency)),
+                        "totals" => totals_text(language, currency, 12990, 1500, 1500, 12990),
+                        "address" => address_text(
+                            language,
+                            &serde_json::json!({
+                                "recipient_name": "Maria Silva", "street": "Rua das Flores",
+                                "number": "100", "neighborhood": "Centro", "city": "São Paulo",
+                                "state": "SP", "zip": "01000-000",
+                            }),
+                        ),
+                        "payment_method" => payment_text(language, Some("pix")),
+                        "order_link" => "https://example.com/orders/1042".to_string(),
+                        "plan" => "Plan".to_string(),
+                        "code" => "123456".to_string(),
+                        "link" => "https://example.com/reset?token=abc".to_string(),
+                        "downloads" => "Ebook.pdf\nhttps://example.com/download/abc".to_string(),
+                        _ => "…".to_string(),
                     };
-                    (*name, value.to_string())
+                    (*name, value)
                 })
                 .collect()
         })
@@ -362,6 +464,11 @@ pub fn format_amount(language: Language, currency: &str, cents: i64) -> String {
 mod tests {
     use super::*;
 
+    fn update(language: Language, store: &str, status: &str) -> Option<Email> {
+        let vars = vec![("order", "N1".to_string()), ("total", "BRL 1,00".to_string())];
+        order_update(language, store, "a@b.co", status, vars, Vec::new())
+    }
+
     #[test]
     fn formats_amounts_and_skips_unknown_statuses() {
         assert_eq!(
@@ -369,17 +476,9 @@ mod tests {
             "BRL 12,05"
         );
         assert_eq!(format_amount(Language::English, "USD", 7), "USD 0.07");
-        assert!(order_update(Language::English, "S", "a@b.co", "N1", "processing", "x").is_none());
-        let mail = order_update(
-            Language::from_locale("pt-BR"),
-            "S",
-            "a@b.co",
-            "N1",
-            "paid",
-            "BRL 1,00",
-        )
-        .unwrap();
-        assert!(mail.body.contains("N1") && mail.body.contains("BRL 1,00"));
+        assert!(update(Language::English, "S", "processing").is_none());
+        let mail = update(Language::from_locale("pt-BR"), "S", "paid").unwrap();
+        assert!(mail.body.contains("N1"));
         assert!(mail.subject.contains("N1") && mail.subject.ends_with("· S"));
     }
 
@@ -405,8 +504,28 @@ mod tests {
     }
 
     #[test]
+    fn empty_variables_leave_no_holes_or_labels() {
+        let en = Language::English;
+        // A digital order: the storefront sends only the name.
+        assert_eq!(address_text(en, &serde_json::json!({"recipient_name": "Ana"})), "");
+        assert_eq!(payment_text(en, None), "");
+        assert!(!totals_text(en, "USD", 100, 0, 0, 100).contains("Discount"));
+        assert!(totals_text(en, "USD", 100, 0, 10, 90).contains("Discount: USD -0.10"));
+        let tpl = Tpl {
+            key: "order.paid",
+            language: en,
+            store: "S".into(),
+            vars: vec![("address", String::new()), ("payment_method", String::new()), ("items", "1 x A: 1".into())],
+            extra: None,
+            items: Vec::new(),
+        };
+        let mail = compose(&tpl, "a@b.co", "x", "{payment_method}\n\nHi\n\n{address}\n\n{payment_method}\n\n{items}\n\n{address}");
+        assert_eq!(mail.body, "Hi\n\n1 x A: 1\n\nS\n");
+    }
+
+    #[test]
     fn extras_come_before_the_signature() {
-        let mail = order_update(Language::English, "Shop", "a@b.co", "N1", "shipped", "x").unwrap();
+        let mail = update(Language::English, "Shop", "shipped").unwrap();
         let mail = with_extra(mail, "Correios\nAB123".to_string());
         assert!(mail.body.contains("Correios\nAB123\n\nShop\n"));
     }

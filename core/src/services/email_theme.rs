@@ -39,6 +39,19 @@ fn text_to_html(text: &str) -> String {
     email_render::html_fragment(text)
 }
 
+/// The HTML of a message: the theme's file when it has one, else the core's layout.
+pub fn message(branding: &Branding, tpl: Option<&Tpl>, subject: &str, body: &str) -> String {
+    if let Some(page) = tpl.and_then(|tpl| render(branding, tpl, subject)) {
+        return page;
+    }
+    let items = tpl.filter(|tpl| !tpl.items.is_empty()).and_then(|tpl| {
+        let text = &tpl.vars.iter().find(|(n, _)| *n == "items")?.1;
+        Some((text.as_str(), email_render::items_table(&tpl.items)))
+    });
+    let items = items.as_ref().map(|(text, table)| (*text, table.as_str()));
+    email_render::html(branding, subject, body, items)
+}
+
 /// The theme's version of the message, with the values in place, or `None` when the theme has none.
 pub fn render(branding: &Branding, tpl: &Tpl, subject: &str) -> Option<String> {
     email_texts::template(tpl.key)?;
@@ -67,6 +80,7 @@ pub fn render(branding: &Branding, tpl: &Tpl, subject: &str) -> Option<String> {
             "logo_url" => Some(email_render::escape(branding.logo_url.as_deref().unwrap_or(""))),
             "subject" => Some(email_render::escape(subject)),
             "extra" => Some(extra.clone().unwrap_or_default()),
+            "items" if !tpl.items.is_empty() => Some(email_render::items_table(&tpl.items)),
             // `{link_attr}` is the value only escaped, for use inside an attribute such as href.
             other => match other.strip_suffix("_attr") {
                 Some(base) => tpl.vars.iter().find(|(n, _)| *n == base).map(|(_, v)| email_render::escape(v)),
@@ -90,6 +104,9 @@ mod tests {
     use super::*;
     use crate::services::email_texts::Language;
 
+    /// The tests that set `STOREFRONT_PATH` take turns.
+    static ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     fn tpl(plan: &str) -> Tpl {
         Tpl {
             key: "subscription.canceled",
@@ -97,11 +114,13 @@ mod tests {
             store: "Shop".into(),
             vars: vec![("plan", plan.to_string())],
             extra: None,
+            items: Vec::new(),
         }
     }
 
     #[test]
     fn attribute_variants_are_only_escaped() {
+        let _env = ENV.lock().unwrap_or_else(|e| e.into_inner());
         let branding = Branding { store: "Shop".into(), color: "#112233".into(), logo_url: None };
         let dir = std::env::temp_dir().join(format!("oxid-theme-attr-{}", std::process::id()));
         std::fs::create_dir_all(dir.join(DIR)).unwrap();
@@ -109,6 +128,24 @@ mod tests {
         std::env::set_var("STOREFRONT_PATH", &dir);
         let out = render(&branding, &tpl("https://a.co/?x=1&y=\"2"), "S").unwrap();
         assert!(out.starts_with("<a href=\"https://a.co/?x=1&amp;y=&quot;2\">"));
+        std::env::remove_var("STOREFRONT_PATH");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_theme_file_gets_the_items_table() {
+        let _env = ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let branding = Branding { store: "Shop".into(), color: "#112233".into(), logo_url: None };
+        let dir = std::env::temp_dir().join(format!("oxid-theme-items-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(DIR)).unwrap();
+        std::fs::write(dir.join(DIR).join("order.paid.html"), "<div>{items}</div>").unwrap();
+        std::env::set_var("STOREFRONT_PATH", &dir);
+        let mut tpl = tpl("x");
+        tpl.key = "order.paid";
+        tpl.vars = vec![("items", "1 x <i>: 1".to_string())];
+        tpl.items = vec![crate::services::mail::Item { name: "<i>".into(), quantity: 1, price: "1".into(), image: None }];
+        let out = message(&branding, Some(&tpl), "S", "unused");
+        assert!(out.starts_with("<div><table") && out.contains("&lt;i&gt;") && !out.contains("<i>"));
         std::env::remove_var("STOREFRONT_PATH");
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -122,6 +159,7 @@ mod tests {
 
     #[test]
     fn values_are_escaped_and_not_replaced_twice() {
+        let _env = ENV.lock().unwrap_or_else(|e| e.into_inner());
         let branding = Branding { store: "Shop".into(), color: "#112233".into(), logo_url: None };
         let dir = std::env::temp_dir().join(format!("oxid-theme-{}", std::process::id()));
         std::fs::create_dir_all(dir.join(DIR)).unwrap();

@@ -1,6 +1,6 @@
 //! The HTML version of a message: the store's logo and color around the text.
 
-use crate::services::seo;
+use crate::services::{mail::Item, seo};
 use loco_rs::app::AppContext;
 
 const DEFAULT_COLOR: &str = "#1f2937";
@@ -11,16 +11,19 @@ pub struct Branding {
     pub logo_url: Option<String>,
 }
 
+/// A path on this store becomes an absolute address; mail clients have no base to resolve it.
+pub fn absolute(base: &str, url: String) -> String {
+    if url.starts_with('/') {
+        format!("{base}{url}")
+    } else {
+        url
+    }
+}
+
 /// The store's name, color and logo; a logo path on this store becomes an absolute address.
 pub async fn branding(ctx: &AppContext) -> loco_rs::Result<Branding> {
     let store = crate::services::store_settings::get_settings(ctx).await?;
-    let logo_url = store.logo_url.map(|url| {
-        if url.starts_with('/') {
-            format!("{}{url}", seo::public_url(ctx))
-        } else {
-            url
-        }
-    });
+    let logo_url = store.logo_url.map(|url| absolute(&seo::public_url(ctx), url));
     Ok(Branding {
         store: store.store_name,
         color: store.brand_color.unwrap_or_else(|| DEFAULT_COLOR.to_string()),
@@ -79,7 +82,32 @@ pub fn html_fragment(text: &str) -> String {
         .join("<br>")
 }
 
-pub fn html(branding: &Branding, subject: &str, body: &str) -> String {
+/// The products of an order: image, name, quantity and line total.
+pub fn items_table(items: &[Item]) -> String {
+    let cell = "padding:8px 0 8px 12px;border-bottom:1px solid #e5e7eb;vertical-align:middle";
+    let rows = items
+        .iter()
+        .map(|item| {
+            let image = item.image.as_deref().map_or_else(String::new, |url| {
+                format!(
+                    "<img src=\"{}\" alt=\"\" width=\"56\" height=\"56\" style=\"display:block;width:56px;height:56px;object-fit:cover;border:0;border-radius:6px\">",
+                    escape(url)
+                )
+            });
+            format!(
+                "<tr><td width=\"56\" style=\"{cell};padding-left:0\">{image}</td><td style=\"{cell}\">{name}</td>\
+<td style=\"{cell};white-space:nowrap\">{quantity} x</td><td align=\"right\" style=\"{cell};white-space:nowrap\">{price}</td></tr>",
+                name = escape(&item.name),
+                quantity = item.quantity,
+                price = escape(&item.price),
+            )
+        })
+        .collect::<String>();
+    format!("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"width:100%;margin:0 0 16px;border-collapse:collapse\">{rows}</table>")
+}
+
+/// `items` is the text that `{items}` put in the body and the table that takes its place.
+pub fn html(branding: &Branding, subject: &str, body: &str, items: Option<(&str, &str)>) -> String {
     let color = if branding.color.len() == 7 && branding.color.starts_with('#') {
         branding.color.as_str()
     } else {
@@ -97,14 +125,22 @@ pub fn html(branding: &Branding, subject: &str, body: &str) -> String {
             escape(&branding.store)
         ),
     };
-    let paragraphs = body
-        .trim()
-        .split("\n\n")
-        .map(|p| {
-            let lines = p.split('\n').map(|l| line(l, color)).collect::<Vec<_>>().join("<br>");
-            format!("<p style=\"margin:0 0 16px;line-height:1.55\">{lines}</p>")
-        })
-        .collect::<String>();
+    let to_paragraphs = |text: &str| {
+        text.trim()
+            .split("\n\n")
+            .filter(|p| !p.is_empty())
+            .map(|p| {
+                let lines = p.split('\n').map(|l| line(l, color)).collect::<Vec<_>>().join("<br>");
+                format!("<p style=\"margin:0 0 16px;line-height:1.55\">{lines}</p>")
+            })
+            .collect::<String>()
+    };
+    let paragraphs = match items {
+        Some((text, table)) if !text.is_empty() => {
+            body.split(text).map(to_paragraphs).collect::<Vec<_>>().join(table)
+        }
+        _ => to_paragraphs(body),
+    };
     format!(
         "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{title}</title></head>\
 <body style=\"margin:0;padding:24px 12px;background:#f3f4f6;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#111827\">\
@@ -129,7 +165,7 @@ mod tests {
 
     #[test]
     fn text_is_escaped_and_links_are_made() {
-        let out = html(&brand("#112233", None), "S", "Oi <b>\nhttps://a.co/x?a=1&b=2\n\nFim");
+        let out = html(&brand("#112233", None), "S", "Oi <b>\nhttps://a.co/x?a=1&b=2\n\nFim", None);
         assert!(!out.contains("<b>"));
         assert!(out.contains("&lt;b&gt;"));
         assert!(out.contains("href=\"https://a.co/x?a=1&amp;b=2\""));
@@ -139,9 +175,28 @@ mod tests {
 
     #[test]
     fn header_text_follows_the_color_and_logo_replaces_the_name() {
-        assert!(html(&brand("#000000", None), "S", "a").contains("color:#ffffff"));
-        assert!(html(&brand("#ffee00", None), "S", "a").contains("color:#111827\">Loja"));
-        let with_logo = html(&brand("#112233", Some("https://a.co/l.png\" onerror=\"x")), "S", "a");
+        assert!(html(&brand("#000000", None), "S", "a", None).contains("color:#ffffff"));
+        assert!(html(&brand("#ffee00", None), "S", "a", None).contains("color:#111827\">Loja"));
+        let with_logo = html(&brand("#112233", Some("https://a.co/l.png\" onerror=\"x")), "S", "a", None);
         assert!(with_logo.contains("<img src=\"https://a.co/l.png&quot; onerror=&quot;x\""));
+    }
+
+    #[test]
+    fn the_items_text_becomes_an_escaped_table() {
+        let items = [Item {
+            name: "<script>x</script>".into(),
+            quantity: 2,
+            price: "BRL 1,00".into(),
+            image: Some("https://a.co/i.png\" onerror=\"x".into()),
+        }];
+        let table = items_table(&items);
+        let text = "2 x <script>x</script>: BRL 1,00";
+        let out = html(&brand("#112233", None), "S", &format!("Hi\n\n{text}\n\nBye"), Some((text, &table)));
+        assert!(!out.contains("<script>") && out.contains("&lt;script&gt;"));
+        assert!(out.contains("src=\"https://a.co/i.png&quot; onerror=&quot;x\""));
+        assert!(!out.contains("2 x &lt;"));
+        assert!(out.find(">Hi</p>").unwrap() < out.find(&table).unwrap());
+        assert!(out.find(&table).unwrap() < out.find(">Bye</p>").unwrap());
+        assert_eq!(absolute("https://s.co", "/media/a.png".into()), "https://s.co/media/a.png");
     }
 }

@@ -295,7 +295,7 @@ repository, `oxid-store/oxid-store-plugin-asaas`.
 - [x] Refunds from the order screen go through the plugin (`refund_payment`; boleto cannot be
   refunded by this plugin yet: Asaas uses another route for it, which is asynchronous).
 - [ ] Recurring charges for subscriptions (`charge_subscription`) once Phase 12 defines the contract.
-- [ ] Test the full flow in the Asaas sandbox: Pix paid, boleto paid, card refused, webhook sent
+- [x] Test the full flow in the Asaas sandbox: Pix paid, boleto paid, card refused, webhook sent
   twice, and a refund.
 
 Done when the owner's store takes a real order through Asaas.

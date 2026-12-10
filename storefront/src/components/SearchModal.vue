@@ -172,7 +172,7 @@ function goTo(path: string) {
                   </div>
                 </div>
                 <div class="font-mono text-sm font-semibold text-stone-900 shrink-0 tabular-nums">
-                  {{ cheapestVariant(p) ? formatCents(cheapestVariant(p)!.price_cents) : '' }}
+                  {{ p.subscription_only ? 'Por assinatura' : cheapestVariant(p) ? formatCents(cheapestVariant(p)!.price_cents) : '' }}
                 </div>
               </button>
 

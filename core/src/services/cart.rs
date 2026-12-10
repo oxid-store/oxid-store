@@ -283,6 +283,12 @@ pub async fn add_item(
         ));
     }
 
+    if product.subscription_only {
+        return Err(Error::BadRequest(
+            "product is sold by subscription only".to_string(),
+        ));
+    }
+
     let existing = cart_items::Entity::find()
         .filter(cart_items::Column::CartId.eq(cart_id))
         .filter(cart_items::Column::VariantId.eq(variant.id))

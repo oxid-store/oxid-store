@@ -66,6 +66,7 @@ const form = reactive({
   external_id: '',
   status: 'draft' as 'draft' | 'active' | 'archived',
   product_type: 'physical' as 'physical' | 'digital',
+  subscription_only: false,
   description: '',
   seo_title: '',
   seo_description: '',
@@ -191,6 +192,7 @@ function resetGeneral() {
   form.external_id = p.external_id || ''
   form.status = p.status
   form.product_type = p.product_type
+  form.subscription_only = p.subscription_only
   form.description = p.description || ''
   form.seo_title = p.seo_title || ''
   form.seo_description = p.seo_description || ''
@@ -320,6 +322,7 @@ async function saveProduct(): Promise<boolean> {
         external_id: form.external_id,
         status: form.status,
         product_type: form.product_type,
+        subscription_only: form.product_type === 'digital' && form.subscription_only,
         description: form.description,
         seo_title: form.seo_title,
         seo_description: form.seo_description,
@@ -663,6 +666,16 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
                 <option value="digital">{{ t('files.typeDigital') }}</option>
               </select>
               <span class="muted" style="font-size: 12px">{{ t('files.typeHint') }}</span>
+              <template v-if="form.product_type === 'digital'">
+                <label class="ob-row" style="gap: 10px; margin-top: 8px">
+                  <input v-model="form.subscription_only" type="checkbox" />
+                  <span>{{ t('pe.subscriptionOnly') }}</span>
+                </label>
+                <span class="muted" style="font-size: 12px">
+                  {{ t('pe.subscriptionOnlyHint') }}
+                  <router-link to="/subscriptions" style="color: inherit">{{ t('nav.subscriptions') }}</router-link>
+                </span>
+              </template>
             </div>
           </div>
 

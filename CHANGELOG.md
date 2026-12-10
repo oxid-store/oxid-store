@@ -41,6 +41,8 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
   is in the API and in the MCP tools `get_sales_report` and `get_store_alerts`.
 - Alerts behind a bell on every Admin page, with the reason of a failed e-mail and a dismiss button.
 - CSV export of orders, customers and products.
+- A digital product can be sold by subscription only (`subscription_only`): no single purchase, no
+  cart, and no price in the product feed or the page metadata. Themes should show only the plans.
 - A renewal notice for subscriptions (`subscription.renewal`), with amount, date and payment link,
   in place of the "order received" e-mail.
 - Guest orders show the buyer's e-mail in the Admin, and wide tables no longer push the page sideways.

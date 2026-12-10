@@ -1454,6 +1454,7 @@ mod tests {
             seo_description: None,
             status: "active".into(),
             product_type: "physical".to_string(),
+            subscription_only: false,
             metadata: json!({}),
             created_at: now,
             updated_at: now,

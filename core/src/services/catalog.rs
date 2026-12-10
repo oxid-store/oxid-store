@@ -233,6 +233,7 @@ pub struct ProductDetail {
     pub seo_description: Option<String>,
     pub status: String,
     pub product_type: String,
+    pub subscription_only: bool,
     pub metadata: Value,
     pub collection_ids: Vec<Uuid>,
     pub collections: Vec<collections::Model>,
@@ -256,6 +257,7 @@ pub struct StorefrontProductDetail {
     pub seo_description: Option<String>,
     pub status: String,
     pub product_type: String,
+    pub subscription_only: bool,
     pub metadata: Value,
     pub collection_ids: Vec<Uuid>,
     pub collections: Vec<collections::Model>,
@@ -279,6 +281,7 @@ impl From<ProductDetail> for StorefrontProductDetail {
             seo_description: p.seo_description,
             status: p.status,
             product_type: p.product_type,
+            subscription_only: p.subscription_only,
             metadata: p.metadata,
             collection_ids: p.collection_ids,
             collections: p.collections,
@@ -342,6 +345,8 @@ pub struct CreateProductInput {
     pub status: Option<String>,
     /// `physical` (default) or `digital`.
     pub product_type: Option<String>,
+    /// Digital products only: sold through subscription plans, not as a single purchase.
+    pub subscription_only: Option<bool>,
     pub metadata: Option<Value>,
     pub collection_ids: Option<Vec<Uuid>>,
 }
@@ -362,6 +367,8 @@ pub struct UpdateProductInput {
     pub status: Option<String>,
     /// `physical` (default) or `digital`.
     pub product_type: Option<String>,
+    /// Digital products only: sold through subscription plans, not as a single purchase.
+    pub subscription_only: Option<bool>,
     pub metadata: Option<Value>,
     pub collection_ids: Option<Vec<Uuid>>,
 }
@@ -427,6 +434,15 @@ pub const PRODUCT_TYPES: [&str; 2] = ["physical", "digital"];
 
 /// What the stores shows as available for a digital product: it has no stock to run out.
 pub const UNLIMITED_STOCK: i32 = 999_999;
+
+fn check_subscription_only(on: bool, product_type: &str) -> Result<()> {
+    if on && product_type != "digital" {
+        return Err(Error::BadRequest(
+            "only a digital product can be sold by subscription only".to_string(),
+        ));
+    }
+    Ok(())
+}
 
 fn validate_product_type(product_type: &str) -> Result<()> {
     if PRODUCT_TYPES.contains(&product_type) {
@@ -565,6 +581,7 @@ async fn hydrate_products<C: ConnectionTrait>(
                 seo_description: p.seo_description,
                 status: p.status,
                 product_type: p.product_type,
+                subscription_only: p.subscription_only,
                 metadata: p.metadata,
                 created_at: p.created_at,
                 updated_at: p.updated_at,
@@ -837,6 +854,8 @@ pub async fn create_product(
     validate_status(&status)?;
     let product_type = input.product_type.unwrap_or_else(|| "physical".to_string());
     validate_product_type(&product_type)?;
+    let subscription_only = input.subscription_only.unwrap_or(false);
+    check_subscription_only(subscription_only, &product_type)?;
 
     let existing = products::Entity::find()
         .filter(products::Column::Slug.eq(&slug))
@@ -892,6 +911,7 @@ pub async fn create_product(
         seo_description: Set(input.seo_description),
         status: Set(status),
         product_type: Set(product_type),
+        subscription_only: Set(subscription_only),
         metadata: Set(input.metadata.unwrap_or_else(|| serde_json::json!({}))),
         created_at: Set(now),
         updated_at: Set(now),
@@ -1075,7 +1095,18 @@ pub async fn update_product(
                 ));
             }
         }
+        // A physical product cannot be sold by subscription: the choice goes away with the type.
+        if product_type != "digital" {
+            active.subscription_only = Set(false);
+        }
         active.product_type = Set(product_type);
+    }
+
+    if let Some(on) = input.subscription_only {
+        let product_type = active.product_type.clone().unwrap();
+        // Saving a physical product with the box off is not an error.
+        check_subscription_only(on, &product_type)?;
+        active.subscription_only = Set(on);
     }
 
     if let Some(metadata) = input.metadata {
@@ -1871,6 +1902,7 @@ mod tests {
             seo_description: None,
             status: "active".to_string(),
             product_type: "physical".to_string(),
+            subscription_only: false,
             metadata: json!({}),
             collection_ids: vec![],
             collections: vec![],

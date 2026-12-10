@@ -770,6 +770,14 @@ pub async fn checkout_from_cart(
             )));
         }
 
+        // It may have been in the cart before the owner switched it to subscription only.
+        if product.subscription_only {
+            return Err(Error::BadRequest(format!(
+                "product '{}' is sold by subscription only",
+                product.title
+            )));
+        }
+
         // A digital product has no stock to reserve: nothing can be oversold.
         if product.product_type == "digital" {
             let unit_price_cents = variant.price_cents;

@@ -113,7 +113,7 @@ onBeforeUnmount(() => {
                   <img v-if="coverImage(item)" :src="coverImage(item)" alt="" class="w-full h-full object-cover" />
                 </span>
                 <span class="block mt-2 text-xs text-stone-900 line-clamp-1 group-hover:text-red-700">{{ item.title }}</span>
-                <span v-if="cheapestVariant(item)" class="block text-xs font-mono text-stone-500">{{ formatCents(cheapestVariant(item)!.price_cents) }}</span>
+                <span v-if="cheapestVariant(item) && !item.subscription_only" class="block text-xs font-mono text-stone-500">{{ formatCents(cheapestVariant(item)!.price_cents) }}</span>
               </router-link>
             </li>
           </ul>

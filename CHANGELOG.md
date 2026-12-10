@@ -43,6 +43,10 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 - CSV export of orders, customers and products.
 - A digital product can be sold by subscription only (`subscription_only`): no single purchase, no
   cart, and no price in the product feed or the page metadata. Themes should show only the plans.
+- Optional license keys per sale for digital products (`license_mode`: `none`, `generated`, or
+  `list`), delivered on the order page and in the downloads e-mail, revoked on refund or
+  cancellation, with shortage alerts (`license_keys_out`), `license.assigned` event, Admin pool
+  management and MCP `add_license_keys` tool.
 - A renewal notice for subscriptions (`subscription.renewal`), with amount, date and payment link,
   in place of the "order received" e-mail.
 - Guest orders show the buyer's e-mail in the Admin, and wide tables no longer push the page sideways.

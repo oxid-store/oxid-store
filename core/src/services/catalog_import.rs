@@ -1455,6 +1455,7 @@ mod tests {
             status: "active".into(),
             product_type: "physical".to_string(),
             subscription_only: false,
+            license_mode: "none".to_string(),
             metadata: json!({}),
             created_at: now,
             updated_at: now,

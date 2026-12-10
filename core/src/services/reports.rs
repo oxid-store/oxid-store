@@ -214,7 +214,7 @@ fn ranked(map: HashMap<String, (i64, i64)>) -> Vec<Ranked> {
 
 #[derive(Debug, Serialize)]
 pub struct Alert {
-    /// `out_of_stock`, `running_out`, `paid_waiting`, `refunds_open`, `email_failing` or `sales_drop`.
+    /// `out_of_stock`, `running_out`, `paid_waiting`, `refunds_open`, `email_failing`, `license_keys_out` or `sales_drop`.
     pub kind: &'static str,
     /// `critical` or `warning`.
     pub severity: &'static str,
@@ -283,12 +283,13 @@ fn dismissed(alert: &Alert, before: &HashSet<String>) -> bool {
 }
 
 pub async fn dismiss(ctx: &AppContext, input: DismissInput) -> Result<()> {
-    const KINDS: [&str; 6] = [
+    const KINDS: [&str; 7] = [
         "out_of_stock",
         "running_out",
         "paid_waiting",
         "refunds_open",
         "email_failing",
+        "license_keys_out",
         "sales_drop",
     ];
     if !KINDS.contains(&input.kind.as_str()) || input.keys.len() > 5000 {
@@ -422,8 +423,10 @@ pub async fn health(ctx: &AppContext) -> Result<Health> {
             .map(|r| (r.sku.clone(), r.name.clone()))
             .collect()
     };
+    let license_out = crate::services::license_keys::products_with_shortages(ctx).await?;
     let mut alerts: Vec<Alert> = [
         alert("out_of_stock", "critical", names(out)),
+        alert("license_keys_out", "critical", license_out),
         alert("refunds_open", "critical", refunded_orders),
         alert("email_failing", "critical", failing),
         alert("paid_waiting", "warning", waiting),

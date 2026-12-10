@@ -196,6 +196,26 @@ onBeforeUnmount(() => clearInterval(timer))
 
       <OrderDownloads :order-id="order.id" :status="order.status" />
 
+      <section
+        v-if="order.license_keys && order.license_keys.length > 0"
+        class="bg-white rounded-3xl border border-stone-200 p-6 space-y-3"
+      >
+        <h2 class="text-sm font-mono uppercase tracking-wider text-stone-400">Suas chaves de licença</h2>
+        <ul class="divide-y divide-stone-100">
+          <li
+            v-for="k in order.license_keys"
+            :key="k.id"
+            class="py-3 flex flex-wrap items-center justify-between gap-3"
+          >
+            <div class="min-w-0">
+              <div class="text-sm font-mono text-stone-900 break-all">{{ k.key }}</div>
+              <div v-if="k.product_title" class="text-xs text-stone-500">{{ k.product_title }}</div>
+            </div>
+            <span v-if="k.revoked" class="text-xs text-stone-500">Revogada</span>
+          </li>
+        </ul>
+      </section>
+
       <section v-if="order.status === 'canceled'" class="bg-white rounded-3xl border border-stone-200 p-6 flex flex-wrap items-center justify-between gap-3">
         <p class="text-sm text-stone-600">Pedido cancelado. Você pode recolocar os itens no carrinho.</p>
         <button type="button" :disabled="reordering" class="rounded-xl bg-stone-900 disabled:opacity-40 text-white px-5 py-2.5 text-sm font-semibold cursor-pointer" @click="buyAgain">

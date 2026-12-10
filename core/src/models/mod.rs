@@ -16,6 +16,8 @@ pub mod email_outbox;
 pub mod email_templates;
 pub mod email_settings;
 pub mod legal_pages;
+pub mod license_keys;
+pub mod license_shortages;
 pub mod manufacturers;
 pub mod media_assets;
 pub mod order_items;

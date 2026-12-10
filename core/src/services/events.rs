@@ -35,12 +35,13 @@ pub const RETURN_UPDATED: &str = "return.updated";
 pub const REFUND_UPDATED: &str = "refund.updated";
 pub const DOWNLOAD_GRANTED: &str = "download.granted";
 pub const DOWNLOAD_REVOKED: &str = "download.revoked";
+pub const LICENSE_ASSIGNED: &str = "license.assigned";
 pub const SUBSCRIPTION_CREATED: &str = "subscription.created";
 pub const SUBSCRIPTION_RENEWED: &str = "subscription.renewed";
 pub const SUBSCRIPTION_PAST_DUE: &str = "subscription.past_due";
 pub const SUBSCRIPTION_CANCELED: &str = "subscription.canceled";
 
-pub const ALL_EVENT_TYPES: [&str; 20] = [
+pub const ALL_EVENT_TYPES: [&str; 21] = [
     ORDER_CREATED,
     ORDER_PAID,
     ORDER_STATUS_CHANGED,
@@ -57,6 +58,7 @@ pub const ALL_EVENT_TYPES: [&str; 20] = [
     REFUND_UPDATED,
     DOWNLOAD_GRANTED,
     DOWNLOAD_REVOKED,
+    LICENSE_ASSIGNED,
     SUBSCRIPTION_CREATED,
     SUBSCRIPTION_RENEWED,
     SUBSCRIPTION_PAST_DUE,

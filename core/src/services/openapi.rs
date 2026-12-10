@@ -126,6 +126,8 @@ const ENDPOINTS: &[(&str, &str, Auth, Body, &str)] = &[
     ("GET", "/api/v1/admin/products/{id}/files", Auth::Staff, Body::None, "Files sold with a digital product"),
     ("POST", "/api/v1/admin/products/{id}/files", Auth::Staff, Body::Multipart, "Upload a file for a digital product"),
     ("DELETE", "/api/v1/admin/products/{id}/files/{file_id}", Auth::Staff, Body::None, "Delete a file of a digital product"),
+    ("GET", "/api/v1/admin/products/{id}/license-keys", Auth::Staff, Body::None, "License key pool counts for a digital product"),
+    ("POST", "/api/v1/admin/products/{id}/license-keys", Auth::Staff, Body::Json(schema::<crate::services::license_keys::AddKeysInput>), "Add license keys to a digital product pool"),
     ("POST", "/api/v1/admin/products/{id}/images", Auth::Staff, Body::Multipart, "Upload a product image"),
     ("POST", "/api/v1/admin/products/{id}/images/attach", Auth::Staff, Body::Json(schema::<crate::controllers::admin::products::AttachMediaInput>), "Attach a library image"),
     ("PUT", "/api/v1/admin/products/{id}/images/reorder", Auth::Staff, Body::Json(schema::<crate::controllers::admin::products::ReorderImagesInput>), "Reorder images"),

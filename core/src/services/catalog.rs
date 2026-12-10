@@ -234,6 +234,7 @@ pub struct ProductDetail {
     pub status: String,
     pub product_type: String,
     pub subscription_only: bool,
+    pub license_mode: String,
     pub metadata: Value,
     pub collection_ids: Vec<Uuid>,
     pub collections: Vec<collections::Model>,
@@ -258,6 +259,7 @@ pub struct StorefrontProductDetail {
     pub status: String,
     pub product_type: String,
     pub subscription_only: bool,
+    pub license_mode: String,
     pub metadata: Value,
     pub collection_ids: Vec<Uuid>,
     pub collections: Vec<collections::Model>,
@@ -282,6 +284,7 @@ impl From<ProductDetail> for StorefrontProductDetail {
             status: p.status,
             product_type: p.product_type,
             subscription_only: p.subscription_only,
+            license_mode: p.license_mode,
             metadata: p.metadata,
             collection_ids: p.collection_ids,
             collections: p.collections,
@@ -347,6 +350,8 @@ pub struct CreateProductInput {
     pub product_type: Option<String>,
     /// Digital products only: sold through subscription plans, not as a single purchase.
     pub subscription_only: Option<bool>,
+    /// Digital products only: `none` (default), `generated`, or `list`.
+    pub license_mode: Option<String>,
     pub metadata: Option<Value>,
     pub collection_ids: Option<Vec<Uuid>>,
 }
@@ -369,6 +374,8 @@ pub struct UpdateProductInput {
     pub product_type: Option<String>,
     /// Digital products only: sold through subscription plans, not as a single purchase.
     pub subscription_only: Option<bool>,
+    /// Digital products only: `none` (default), `generated`, or `list`.
+    pub license_mode: Option<String>,
     pub metadata: Option<Value>,
     pub collection_ids: Option<Vec<Uuid>>,
 }
@@ -582,6 +589,7 @@ async fn hydrate_products<C: ConnectionTrait>(
                 status: p.status,
                 product_type: p.product_type,
                 subscription_only: p.subscription_only,
+                license_mode: p.license_mode,
                 metadata: p.metadata,
                 created_at: p.created_at,
                 updated_at: p.updated_at,
@@ -856,6 +864,8 @@ pub async fn create_product(
     validate_product_type(&product_type)?;
     let subscription_only = input.subscription_only.unwrap_or(false);
     check_subscription_only(subscription_only, &product_type)?;
+    let license_mode = input.license_mode.unwrap_or_else(|| "none".to_string());
+    crate::services::license_keys::check_license_mode(&license_mode, &product_type)?;
 
     let existing = products::Entity::find()
         .filter(products::Column::Slug.eq(&slug))
@@ -912,6 +922,7 @@ pub async fn create_product(
         status: Set(status),
         product_type: Set(product_type),
         subscription_only: Set(subscription_only),
+        license_mode: Set(license_mode),
         metadata: Set(input.metadata.unwrap_or_else(|| serde_json::json!({}))),
         created_at: Set(now),
         updated_at: Set(now),
@@ -1095,9 +1106,10 @@ pub async fn update_product(
                 ));
             }
         }
-        // A physical product cannot be sold by subscription: the choice goes away with the type.
+        // A physical product cannot be sold by subscription or issue license keys: the choices go away with the type.
         if product_type != "digital" {
             active.subscription_only = Set(false);
+            active.license_mode = Set("none".to_string());
         }
         active.product_type = Set(product_type);
     }
@@ -1107,6 +1119,12 @@ pub async fn update_product(
         // Saving a physical product with the box off is not an error.
         check_subscription_only(on, &product_type)?;
         active.subscription_only = Set(on);
+    }
+
+    if let Some(mode) = input.license_mode {
+        let product_type = active.product_type.clone().unwrap();
+        crate::services::license_keys::check_license_mode(&mode, &product_type)?;
+        active.license_mode = Set(mode);
     }
 
     if let Some(metadata) = input.metadata {
@@ -1903,6 +1921,7 @@ mod tests {
             status: "active".to_string(),
             product_type: "physical".to_string(),
             subscription_only: false,
+            license_mode: "none".to_string(),
             metadata: json!({}),
             collection_ids: vec![],
             collections: vec![],
@@ -1951,6 +1970,7 @@ mod tests {
             payment_external_id: Some("pix_tx_1".to_string()),
             payment_payload: json!({}),
             reservation_expires_at: None,
+            license_keys: vec![],
             items: vec![order_items::Model {
                 id: Uuid::new_v4(),
                 order_id,

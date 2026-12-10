@@ -303,6 +303,7 @@ pub struct OrderDetail {
     pub payment_payload: Value,
     pub reservation_expires_at: Option<chrono::DateTime<chrono::FixedOffset>>,
     pub items: Vec<order_items::Model>,
+    pub license_keys: Vec<crate::services::license_keys::LicenseKeyView>,
     pub awaiting_reply: bool,
     pub unread_from_staff: u32,
     pub created_at: chrono::DateTime<chrono::FixedOffset>,
@@ -357,6 +358,7 @@ pub struct StorefrontOrderDetail {
     pub payment_payload: Value,
     pub reservation_expires_at: Option<chrono::DateTime<chrono::FixedOffset>>,
     pub items: Vec<StorefrontOrderItem>,
+    pub license_keys: Vec<crate::services::license_keys::LicenseKeyView>,
     pub awaiting_reply: bool,
     pub unread_from_staff: u32,
     pub created_at: chrono::DateTime<chrono::FixedOffset>,
@@ -383,6 +385,8 @@ impl From<OrderDetail> for StorefrontOrderDetail {
             payment_payload: o.payment_payload,
             reservation_expires_at: o.reservation_expires_at,
             items: o.items.into_iter().map(Into::into).collect(),
+            // The customer never needs a revoked key again.
+            license_keys: o.license_keys.into_iter().filter(|k| !k.revoked).collect(),
             awaiting_reply: o.awaiting_reply,
             unread_from_staff: o.unread_from_staff,
             created_at: o.created_at,
@@ -445,10 +449,12 @@ async fn hydrate_orders(
 
     let order_ids: Vec<Uuid> = rows.iter().map(|o| o.id).collect();
     let all_items = order_items::Entity::find()
-        .filter(order_items::Column::OrderId.is_in(order_ids))
+        .filter(order_items::Column::OrderId.is_in(order_ids.iter().copied()))
         .order_by_asc(order_items::Column::CreatedAt)
         .all(db)
         .await?;
+
+    let mut keys_by_order = crate::services::license_keys::list_for_orders(db, &order_ids).await?;
 
     let mut items_by_order: HashMap<Uuid, Vec<order_items::Model>> = HashMap::new();
     for item in all_items {
@@ -488,6 +494,7 @@ async fn hydrate_orders(
             awaiting_reply: awaiting.contains(&o.id),
             unread_from_staff: unread_from_staff.get(&o.id).copied().unwrap_or(0),
             items: items_by_order.remove(&o.id).unwrap_or_default(),
+            license_keys: keys_by_order.remove(&o.id).unwrap_or_default(),
             id: o.id,
             order_number: o.order_number,
             external_id: o.external_id,
@@ -1453,6 +1460,7 @@ pub async fn confirm_payment_by_external_id(
     .await?;
 
     txn.commit().await?;
+    crate::services::license_keys::assign_for_order(ctx, order_id).await?;
     get_order_by_id(ctx, order_id).await
 }
 
@@ -1698,6 +1706,8 @@ async fn cancel_order(
         }),
     )
     .await?;
+
+    crate::services::license_keys::revoke_for_order(&txn, order_id).await?;
 
     txn.commit().await?;
     Ok((get_order_by_id(ctx, order_id).await?, previous_status))
@@ -1972,6 +1982,9 @@ pub async fn update_order_status(
     .await?;
 
     txn.commit().await?;
+    if new_status == "paid" {
+        crate::services::license_keys::assign_for_order(ctx, order_id).await?;
+    }
     get_order_by_id(ctx, order_id).await
 }
 

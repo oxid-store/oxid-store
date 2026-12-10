@@ -20,6 +20,8 @@ pub struct Model {
     pub status: String,
     /// `physical` (default) or `digital`. A digital product ships no goods and has no stock.
     pub product_type: String,
+    /// A digital product that is only sold through its plans, never as a single purchase.
+    pub subscription_only: bool,
     #[sea_orm(column_type = "JsonBinary")]
     pub metadata: Json,
     pub created_at: DateTimeWithTimeZone,

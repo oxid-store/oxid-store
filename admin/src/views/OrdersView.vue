@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { apiRequest, formatCents, type Paginated } from '../lib/api'
 import { formatDateTime, statusLabel, t } from '../lib/i18n'
 import { confirmStatusChange, orderCustomer, ORDER_STATUSES, SETTABLE_STATUSES, type AdminOrder, type SortOrder } from '../lib/orderStatus'
+import { downloadCsv, fetchAll, money } from '../lib/csv'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
 import SortTh from '../components/SortTh.vue'
@@ -27,19 +28,51 @@ const { error, feedback, showError, showSuccess, clear } = useFeedback()
 let seq = 0
 let debounce: ReturnType<typeof setTimeout> | null = null
 
+function filters(): URLSearchParams {
+  const qs = new URLSearchParams({ sort: sort.value, order: order.value })
+  if (statusFilter.value) qs.set('status', statusFilter.value)
+  if (awaitingOnly.value) qs.set('awaiting_reply', 'true')
+  if (search.value.trim()) qs.set('search', search.value.trim())
+  return qs
+}
+
+const exporting = ref(false)
+async function exportCsv() {
+  exporting.value = true
+  clear()
+  try {
+    const all = await fetchAll<AdminOrder>('/api/v1/admin/orders', filters())
+    downloadCsv(
+      'orders',
+      ['orders.colNumber', 'orders.colDate', 'orders.colStatus', 'orders.colCustomer', 'csv.email', 'csv.items', 'csv.subtotal', 'csv.shipping', 'csv.discount', 'orders.colTotal', 'csv.externalId'].map((k) => t(k)),
+      all.map((o) => [
+        o.order_number,
+        formatDateTime(o.created_at),
+        statusLabel(o.status),
+        orderCustomer(o).name,
+        orderCustomer(o).email,
+        o.items.map((i) => `${i.quantity}x ${i.title_snapshot}`).join(' | '),
+        money(o.subtotal_cents),
+        money(o.shipping_cents),
+        money(o.discount_cents),
+        money(o.total_cents),
+        o.external_id,
+      ]),
+    )
+  } catch (err) {
+    showError(err)
+  } finally {
+    exporting.value = false
+  }
+}
+
 async function loadOrders() {
   const mine = ++seq
   loading.value = true
   try {
-    const qs = new URLSearchParams({
-      per_page: String(PER_PAGE),
-      page: String(page.value),
-      sort: sort.value,
-      order: order.value,
-    })
-    if (statusFilter.value) qs.set('status', statusFilter.value)
-    if (awaitingOnly.value) qs.set('awaiting_reply', 'true')
-    if (search.value.trim()) qs.set('search', search.value.trim())
+    const qs = filters()
+    qs.set('per_page', String(PER_PAGE))
+    qs.set('page', String(page.value))
     const res = await apiRequest<Paginated<AdminOrder>>(`/api/v1/admin/orders?${qs}`)
     if (mine !== seq) return
     orders.value = res.items
@@ -132,7 +165,10 @@ onBeforeUnmount(() => {
         <div class="label" style="margin-bottom: 8px">{{ t('orders.eyebrow') }}</div>
         <h1 class="display display--md">{{ t('orders.title') }}</h1>
       </div>
-      <span class="label mono">{{ total }} {{ t('common.records') }}</span>
+      <div class="ob-row" style="align-items: center">
+        <span class="label mono">{{ total }} {{ t('common.records') }}</span>
+        <button type="button" class="btn btn--sm" :disabled="exporting || !total" @click="exportCsv">{{ t('common.exportCsv') }}</button>
+      </div>
     </header>
 
     <FeedbackBar :error="error" :feedback="feedback" />
@@ -220,7 +256,7 @@ onBeforeUnmount(() => {
               </td>
               <td>
                 <div class="ord-actions">
-                  <router-link :to="`/orders/${row.id}`" class="btn btn--sm">{{ t('orders.detailsBtn') }}</router-link>
+                  <router-link :to="`/orders/${row.id}`" class="btn btn--sm" :title="t('orders.detailsBtn')" :aria-label="`${t('orders.detailsBtn')} ${row.order_number}`">→</router-link>
                 </div>
               </td>
             </tr>
@@ -234,6 +270,10 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/* Tight cells so every column fits beside the menu on a laptop. */
+.ord-scroll .table th, .ord-scroll .table td { padding-left: 8px; padding-right: 8px; }
+.ord-scroll .table select { width: 168px; min-width: 0; padding: 0 28px 0 10px; font-size: 13px; }
+.ord-scroll .table td.ord-date { white-space: normal; min-width: 11ch; }
 .ord-tools { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 12px; }
 .ord-tools .field { max-width: 320px; }
 .ord-scroll { overflow-x: auto; }

@@ -258,7 +258,7 @@ async function handleAddToCart() {
         </div>
 
         <!-- Price & Stock -->
-        <div v-if="selectedVariant" class="flex flex-wrap items-baseline justify-between gap-3 pt-5 border-t border-stone-100">
+        <div v-if="selectedVariant && !product.subscription_only" class="flex flex-wrap items-baseline justify-between gap-3 pt-5 border-t border-stone-100">
           <div class="flex items-baseline gap-2.5">
             <span class="text-3xl font-mono font-bold text-stone-900 tabular-nums">
               {{ formatCents(selectedVariant.price_cents) }}
@@ -324,7 +324,7 @@ async function handleAddToCart() {
         </div>
 
         <!-- Quantity + CTA -->
-        <div class="flex items-stretch gap-3 pt-1">
+        <div v-if="!product.subscription_only" class="flex items-stretch gap-3 pt-1">
           <div class="inline-flex items-center border border-stone-300 rounded-xl bg-stone-50 overflow-hidden">
             <button
               type="button"
@@ -361,7 +361,7 @@ async function handleAddToCart() {
           </button>
         </div>
 
-        <SubscribeBox :variant-ids="product.variants.map((v) => v.id)" />
+        <SubscribeBox :variant-ids="product.variants.map((v) => v.id)" :only="product.subscription_only" />
 
         <div v-if="error" class="rounded-xl bg-red-50 border border-red-200 text-red-700 px-3.5 py-2.5 text-sm">
           {{ error }}

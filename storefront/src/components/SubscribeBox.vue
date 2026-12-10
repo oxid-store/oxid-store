@@ -12,9 +12,10 @@ interface Plan {
   billing_interval: 'week' | 'month' | 'year'
 }
 
-const props = defineProps<{ variantIds: string[] }>()
+const props = defineProps<{ variantIds: string[]; only?: boolean }>()
 const router = useRouter()
 const plans = ref<Plan[]>([])
+const loaded = ref(false)
 const busy = ref('')
 const error = ref('')
 const EVERY = { week: 'semana', month: 'mês', year: 'ano' }
@@ -26,6 +27,8 @@ onMounted(async () => {
     plans.value = await api<Plan[]>('/api/v1/storefront/subscription-plans')
   } catch {
     plans.value = []
+  } finally {
+    loaded.value = true
   }
 })
 
@@ -49,6 +52,9 @@ async function subscribe(plan: Plan) {
 </script>
 
 <template>
+  <p v-if="only && loaded && !mine.length" class="rounded-2xl border border-stone-200 p-4 text-sm text-stone-500">
+    Vendido somente por assinatura. Nenhum plano disponível no momento.
+  </p>
   <section v-if="mine.length > 0" class="rounded-2xl border border-stone-200 p-4 space-y-3">
     <h2 class="text-sm font-mono uppercase tracking-wider text-stone-400">Assinar</h2>
     <div v-for="p in mine" :key="p.id" class="flex flex-wrap items-center justify-between gap-3">

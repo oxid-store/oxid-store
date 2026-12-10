@@ -33,6 +33,10 @@ This guide documents every rule, endpoint contract, and best practice for buildi
 - `GET /api/v1/storefront/products/{slug}`
   - Returns full details for an active product by `slug`.
 
+A product with `"subscription_only": true` is not sold on its own: hide its price, stock and buy
+button, and offer only its plans (`GET /subscription-plans`, matched by `variant_id`). The cart and
+the checkout refuse it.
+
 ### Cart & Coupons
 - `POST /api/v1/storefront/carts`
   - No body needed: the cart always uses the store currency. Accepts optional `Authorization: Bearer <customer_jwt>`.

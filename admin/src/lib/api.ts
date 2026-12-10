@@ -171,6 +171,7 @@ export interface ProductDetail {
   seo_description: string | null
   status: 'draft' | 'active' | 'archived'
   product_type: 'physical' | 'digital'
+  subscription_only: boolean
   metadata: Record<string, unknown>
   collection_ids: string[]
   collections: CollectionModel[]

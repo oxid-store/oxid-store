@@ -28,7 +28,8 @@ pub struct OrderEmailSubscriber {
 /// only matters from preparation on.
 fn subject_status(event: &domain_events::Model) -> Option<&str> {
     match event.event_type.as_str() {
-        events::ORDER_CREATED => Some("pending_payment"),
+        // A renewal has its own notice, sent by the subscriptions.
+        events::ORDER_CREATED => (event.payload["renewal"] != true).then_some("pending_payment"),
         events::ORDER_PAID => Some("paid"),
         events::ORDER_CANCELED => Some("canceled"),
         events::ORDER_STATUS_CHANGED => event

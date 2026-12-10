@@ -231,6 +231,7 @@ fn all_tools() -> Vec<(String, Value)> {
                     "seo_description": { "type": "string" },
                     "status": { "type": "string", "enum": ["draft", "active", "archived"], "default": "draft" },
                     "product_type": { "type": "string", "enum": ["physical", "digital"], "default": "physical", "description": "A digital product has no stock, shipping or address. Its files are uploaded in the Admin." },
+                    "subscription_only": { "type": "boolean", "description": "Digital products only: sold through subscription plans, never as a single purchase." },
                     "collection_ids": { "type": "array", "items": { "type": "string" } }
                 }
             }),
@@ -256,6 +257,7 @@ fn all_tools() -> Vec<(String, Value)> {
                     "seo_description": { "type": "string" },
                     "status": { "type": "string", "enum": ["draft", "active", "archived"] },
                     "product_type": { "type": "string", "enum": ["physical", "digital"], "description": "Cannot go back to physical while the product has files." },
+                    "subscription_only": { "type": "boolean", "description": "Digital products only: sold through subscription plans, never as a single purchase." },
                     "collection_ids": { "type": "array", "items": { "type": "string" } }
                 }
             }),

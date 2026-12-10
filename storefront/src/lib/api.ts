@@ -43,6 +43,7 @@ export interface ProductImage {
 }
 
 export interface ProductDetail {
+  subscription_only?: boolean
   id: string
   title: string
   slug: string

@@ -27,7 +27,7 @@ use crate::{
         checkout,
         email_texts::{self, Language},
         events::{self, DomainEventInput},
-        mail, store_settings,
+        mail, seo, store_settings,
     },
 };
 
@@ -303,6 +303,7 @@ async fn create_cycle_order<C: sea_orm::ConnectionTrait>(
                 "discount_cents": 0,
                 "total_cents": sub.price_cents,
                 "subscription_id": sub.id,
+                "renewal": cycle > 1,
                 "items": [{ "variant_id": variant.id, "sku": variant.sku, "title": title,
                             "quantity": 1, "unit_price_cents": sub.price_cents }],
                 "created_at": now.to_rfc3339(),
@@ -432,6 +433,28 @@ async fn tell(ctx: &AppContext, customer_id: Uuid, kind: &str, plan_name: &str) 
     let _ = mail::enqueue(&ctx.db, email).await;
 }
 
+/// The notice of a renewal, in place of the "order received" of an ordinary purchase.
+async fn tell_renewal(
+    ctx: &AppContext,
+    sub: &subscriptions::Model,
+    customer: &users::Model,
+    plan_name: &str,
+    order_id: Uuid,
+) {
+    let Ok(true) = mail::is_configured(ctx).await else { return };
+    let Ok(store) = store_settings::get_settings(ctx).await else { return };
+    let language = Language::from_locale(&store.default_locale);
+    let vars = vec![
+        ("plan", plan_name.to_string()),
+        ("amount", email_texts::format_amount(language, &store.default_currency, sub.price_cents)),
+        ("date", email_texts::format_day(language, sub.current_period_end.date_naive())),
+        ("payment", email_texts::renewal_payment(language, sub.saved_card_encrypted.is_some())),
+        ("order_link", format!("{}/orders/{order_id}", seo::public_url(ctx))),
+    ];
+    let email = email_texts::renewal_message(language, &store.store_name, &customer.email, vars);
+    let _ = mail::enqueue(&ctx.db, email).await;
+}
+
 async fn publish(ctx: &AppContext, ty: &'static str, sub: &subscriptions::Model) -> Result<()> {
     events::publish(
         &ctx.db,
@@ -540,7 +563,9 @@ pub async fn tick(ctx: &AppContext) -> Result<u64> {
                                     .await?
                                     .len() as i32
                                     + 1;
-                                create_cycle_order(&ctx.db, &sub, &plan, &customer, cycle).await?;
+                                let order_id =
+                                    create_cycle_order(&ctx.db, &sub, &plan, &customer, cycle).await?;
+                                tell_renewal(ctx, &sub, &customer, &plan.name, order_id).await;
                                 changed += 1;
                             }
                         }

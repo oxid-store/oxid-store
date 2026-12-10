@@ -9,6 +9,7 @@ import {
   type ProductDetail,
 } from '../lib/api'
 import { statusLabel, t } from '../lib/i18n'
+import { downloadCsv, money } from '../lib/csv'
 import { useFeedback } from '../composables/useFeedback'
 import { deleteOrArchiveProduct } from '../composables/useProductDelete'
 import FeedbackBar from '../components/FeedbackBar.vue'
@@ -98,6 +99,31 @@ const rows = computed(() => {
     })
 })
 
+const exporting = ref(false)
+/** One line per variant of what the screen is showing. */
+function exportCsv() {
+  downloadCsv(
+    'products',
+    ['prod.fieldTitle', 'csv.variant', 'csv.sku', 'prod.fieldStatus', 'prod.colManufacturer', 'csv.price', 'csv.cost', 'csv.stock', 'csv.available', 'csv.gtin', 'csv.ncm', 'csv.externalId'].map((k) => t(k)),
+    rows.value.flatMap(({ product, manufacturerName }) =>
+      (product.variants.length ? product.variants : [null]).map((v) => [
+        product.title,
+        v?.title,
+        v?.sku,
+        statusLabel(product.status),
+        manufacturerName,
+        money(v?.price_cents),
+        money(v?.cost_cents),
+        v?.stock_quantity,
+        v?.available_stock,
+        v?.gtin,
+        product.ncm,
+        v?.external_id ?? product.external_id,
+      ]),
+    ),
+  )
+}
+
 async function loadProducts() {
   loading.value = true
   clear()
@@ -162,7 +188,10 @@ onMounted(loadProducts)
         <div class="label" style="margin-bottom: 8px">{{ t('prod.eyebrow') }}</div>
         <h1 class="display display--md">{{ t('prod.title') }}</h1>
       </div>
-      <span class="label mono">{{ products.length }} {{ t('common.items') }}</span>
+      <div class="ob-row" style="align-items: center">
+        <span class="label mono">{{ products.length }} {{ t('common.items') }}</span>
+        <button type="button" class="btn btn--sm" :disabled="exporting || !rows.length" @click="exportCsv">{{ t('common.exportCsv') }}</button>
+      </div>
     </header>
 
     <FeedbackBar :error="error" :feedback="feedback" />

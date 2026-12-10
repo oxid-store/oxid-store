@@ -281,8 +281,9 @@ fn product_page(base: &str, store: &StoreSettingsDto, p: StorefrontProductDetail
         .filter(|d| !d.is_empty());
     let image = product_image(base, &p);
 
-    let offers: Vec<Value> = p
-        .variants
+    // No single-purchase price to announce when it is only sold by subscription.
+    let for_sale: &[_] = if p.subscription_only { &[] } else { &p.variants };
+    let offers: Vec<Value> = for_sale
         .iter()
         .map(|v| {
             let mut offer = json!({
@@ -312,6 +313,9 @@ fn product_page(base: &str, store: &StoreSettingsDto, p: StorefrontProductDetail
         "image": p.images.iter().map(|i| absolute(base, &i.url)).collect::<Vec<_>>(),
         "offers": offers,
     });
+    if p.subscription_only {
+        data.as_object_mut().map(|d| d.remove("offers"));
+    }
     if let Some(d) = &p.description {
         data["description"] = json!(summary(d, 5000));
     }
@@ -352,7 +356,7 @@ fn product_page(base: &str, store: &StoreSettingsDto, p: StorefrontProductDetail
         ));
     }
     body.push_str("<ul>");
-    for v in &p.variants {
+    for v in for_sale {
         body.push_str(&format!(
             "<li>{}: {}{}</li>",
             escape(&v.title),
@@ -378,7 +382,12 @@ fn product_page(base: &str, store: &StoreSettingsDto, p: StorefrontProductDetail
 fn product_links(base: &str, currency: &str, items: &[StorefrontProductDetail]) -> String {
     let mut html = String::from("<ul>");
     for p in items {
-        let price = p.variants.iter().map(|v| v.price_cents).min();
+        let price = p
+            .variants
+            .iter()
+            .filter(|_| !p.subscription_only)
+            .map(|v| v.price_cents)
+            .min();
         html.push_str(&format!(
             "<li><a href=\"{}\">{}</a>{}</li>",
             escape(&format!("{base}/p/{}", p.slug)),
@@ -698,7 +707,12 @@ pub async fn llms(ctx: &AppContext) -> Result<Option<String>> {
     if !items.is_empty() {
         out.push_str("\n## Newest products\n\n");
         for p in items {
-            let price = p.variants.iter().map(|v| v.price_cents).min();
+            let price = p
+            .variants
+            .iter()
+            .filter(|_| !p.subscription_only)
+            .map(|v| v.price_cents)
+            .min();
             out.push_str(&format!(
                 "- [{}]({base}/p/{}){}\n",
                 markdown_line(&p.title),
@@ -731,7 +745,8 @@ fn feed_body(base: &str, store: &StoreSettingsDto, items: &[StorefrontProductDet
         xml_text(base),
         xml_text(store.store_description.as_deref().unwrap_or(&store.store_name)),
     );
-    for p in items {
+    // The feed is for single purchases.
+    for p in items.iter().filter(|p| !p.subscription_only) {
         for v in &p.variants {
             let mut field = String::new();
             let mut add = |name: &str, value: &str| {

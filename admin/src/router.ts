@@ -1,3 +1,4 @@
+import AiChatView from './views/AiChatView.vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import { getToken, loadCurrentUser } from './lib/api'
 
@@ -56,6 +57,7 @@ const router = createRouter({
     { path: '/plugins', name: 'plugins', component: PluginsView, meta: { owner: true } },
     { path: '/plugins/:slug', name: 'plugin-detail', component: PluginDetailView, meta: { owner: true } },
     { path: '/webhooks', name: 'webhooks', component: WebhooksView, meta: { owner: true } },
+    { path: '/chat', name: 'ai-chat', component: AiChatView, meta: { owner: true } },
     { path: '/ai', name: 'ai-mcp', component: AiMcpView, meta: { owner: true } },
     { path: '/audit-logs', name: 'audit-logs', component: AuditLogsView, meta: { owner: true } },
     { path: '/security', name: 'security', component: SecurityView },

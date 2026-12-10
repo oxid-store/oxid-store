@@ -204,7 +204,7 @@ pub trait StorageProvider: Send + Sync {
 }
 
 /// Speaker of a message exchanged with an `ai` plugin.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AiRole {
     User,
@@ -230,7 +230,7 @@ pub struct AiTool {
 }
 
 /// Tool invocation requested by the model inside an assistant message.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct AiToolCall {
     pub id: String,
     pub name: String,
@@ -238,7 +238,7 @@ pub struct AiToolCall {
 }
 
 /// One conversation turn sent to or returned by an `ai` plugin.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct AiMessage {
     pub role: AiRole,
     #[serde(default)]
@@ -249,6 +249,9 @@ pub struct AiMessage {
     /// Identifier of the tool call this message answers. Present only on `tool` messages.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_call_id: Option<String>,
+    /// Anything the provider needs back on later turns. The core and the Admin only carry it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_data: Option<Value>,
 }
 
 /// Token counts reported by the AI provider.
@@ -306,6 +309,7 @@ mod tests {
                     content: "How many orders do we have?".to_string(),
                     tool_calls: Vec::new(),
                     tool_call_id: None,
+                    provider_data: None,
                 },
                 AiMessage {
                     role: AiRole::Assistant,
@@ -316,12 +320,14 @@ mod tests {
                         arguments: json!({}),
                     }],
                     tool_call_id: None,
+                    provider_data: None,
                 },
                 AiMessage {
                     role: AiRole::Tool,
                     content: "{\"total_orders\":12}".to_string(),
                     tool_calls: Vec::new(),
                     tool_call_id: Some("call_1".to_string()),
+                    provider_data: None,
                 },
             ],
             tools: vec![AiTool {
@@ -354,6 +360,7 @@ mod tests {
                     arguments: json!({ "page": 1 }),
                 }],
                 tool_call_id: None,
+                provider_data: None,
             },
             stop: AiStopReason::ToolUse,
             usage: AiUsage {

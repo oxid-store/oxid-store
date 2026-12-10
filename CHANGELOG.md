@@ -29,6 +29,10 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 
 ### Added
 
+- AI chat in the Admin (store owner only), answered by the active `ai` plugin. It uses the store
+  tools, asks before anything that changes the store, hides customers' personal data by default and
+  is recorded in the Audit Log as the AI chat. The first provider is the Claude plugin.
+
 - Team management with `admin` and `operator` roles, and changing your own password in the Admin.
 - OpenAPI 3.0 description at `/api/openapi.json` and a Store Owner Guide.
 - Customer accounts, addresses and order messages.

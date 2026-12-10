@@ -576,6 +576,7 @@ export function setToken(token: string) {
 export function clearToken() {
   currentUser.value = null
   localStorage.removeItem(TOKEN_KEY)
+  sessionStorage.removeItem('oxidstore_ai_chat')
 }
 
 // Store money format: loaded once from the admin settings, pt-BR/BRL until then.

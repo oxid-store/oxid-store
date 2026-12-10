@@ -181,6 +181,10 @@ Exported Wasm function:
 }
 ```
 
+An assistant message may also carry `provider_data`: anything the provider needs back on later
+turns (for example its original content blocks). The core and the Admin keep it and send it back
+unchanged. A `chat` answer is also expected to fit `max_tokens`, 16000 in the Admin chat.
+
 Each entry in `messages` has `role` (`"user"`, `"assistant"`, or `"tool"`), `content`, optional
 `tool_calls` (only on `"assistant"` messages), and optional `tool_call_id` (only on `"tool"`
 messages).

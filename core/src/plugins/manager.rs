@@ -524,9 +524,11 @@ fn ai_test_message() -> Result<Value> {
             content: "Reply with the word ok".to_string(),
             tool_calls: Vec::new(),
             tool_call_id: None,
+            provider_data: None,
         }],
         tools: Vec::new(),
-        max_tokens: 16,
+        // Models that think first need room before the answer.
+        max_tokens: 1024,
     })
     .map_err(|e| Error::string(&format!("failed to serialize ai test input: {e}")))
 }

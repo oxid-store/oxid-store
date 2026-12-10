@@ -338,8 +338,8 @@ server once. The plugin can offer both ways and the owner chooses.
 ## Phase 17 · Dashboard
 
 - [x] Alerts, sales by period with comparison, and stock to restock.
-- [ ] Margin by product, once costs are filled in.
-- [ ] A warning outside the Admin (e-mail summary) for what is urgent.
+- [x] Margin by product, once costs are filled in.
+- [x] A warning outside the Admin (e-mail summary) for what is urgent.
 
 ## Later
 

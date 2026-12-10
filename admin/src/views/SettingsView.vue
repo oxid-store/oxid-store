@@ -53,6 +53,7 @@ const storeForm = reactive({
   shipping_origin_zip: '',
   allow_ai_crawlers: true,
   customer_messages_enabled: true,
+  alert_digest_enabled: true,
   brand_color: '',
   logo_url: '',
 })
@@ -107,6 +108,7 @@ async function loadStoreSettings() {
     storeForm.shipping_origin_zip = s.shipping_origin_zip || ''
     storeForm.allow_ai_crawlers = s.allow_ai_crawlers
     storeForm.customer_messages_enabled = s.customer_messages_enabled
+    storeForm.alert_digest_enabled = s.alert_digest_enabled
     storeForm.brand_color = s.brand_color || ''
     storeForm.logo_url = s.logo_url || ''
   } catch (err) {
@@ -134,6 +136,7 @@ async function saveStoreSettings() {
         shipping_origin_zip: storeForm.shipping_origin_zip,
         allow_ai_crawlers: storeForm.allow_ai_crawlers,
         customer_messages_enabled: storeForm.customer_messages_enabled,
+        alert_digest_enabled: storeForm.alert_digest_enabled,
         brand_color: storeForm.brand_color,
         logo_url: storeForm.logo_url,
       }),
@@ -348,6 +351,14 @@ onMounted(async () => {
               {{ t('set.customerMessages') }}
             </label>
             <p class="muted" style="margin: 0; font-size: 13px">{{ t('set.customerMessagesHint') }}</p>
+          </div>
+
+          <div class="field-wrap">
+            <label class="ob-row" style="gap: 8px; font-size: 14px">
+              <input v-model="storeForm.alert_digest_enabled" type="checkbox" />
+              {{ t('set.alertDigest') }}
+            </label>
+            <p class="muted" style="margin: 0; font-size: 13px">{{ t('set.alertDigestHint') }}</p>
           </div>
 
           <div class="ob-row" style="justify-content: space-between; padding-top: 6px; border-top: 1px solid var(--color-hairline)">

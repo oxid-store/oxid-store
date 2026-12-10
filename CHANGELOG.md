@@ -40,6 +40,10 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
   or 90 days compared with the period before, and stock to restock or standing still. The same data
   is in the API and in the MCP tools `get_sales_report` and `get_store_alerts`.
 - Alerts behind a bell on every Admin page, with the reason of a failed e-mail and a dismiss button.
+- Product margin table in the sales report (`products_margin` and `items_without_cost` in the API,
+  MCP `get_sales_report` and Dashboard → Sales).
+- Daily e-mail summary of critical alerts sent to active admins, with an `alert_digest_enabled`
+  toggle in store settings.
 - CSV export of orders, customers and products.
 - A digital product can be sold by subscription only (`subscription_only`): no single purchase, no
   cart, and no price in the product feed or the page metadata. Themes should show only the plans.

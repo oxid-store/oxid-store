@@ -128,7 +128,7 @@ pub(crate) fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "get_sales_report",
             "orders",
-            "Sales of the last days compared with the period before: net revenue in cents (refunds taken out), paid orders, average ticket, sales per day, best products, payment methods and new versus returning customers.",
+            "Sales of the last days compared with the period before: net revenue in cents (refunds taken out), paid orders, average ticket, sales per day, best products, product margin, payment methods and new versus returning customers.",
             json!({ "type": "object", "properties": { "days": { "type": "integer", "minimum": 1, "maximum": 365 }, "tz_offset": { "type": "integer", "description": "Minutes from UTC, e.g. -180" } } }),
         ),
         tool_def(
@@ -645,7 +645,8 @@ pub(crate) fn all_tools() -> Vec<(String, Value)> {
                     "allow_ai_crawlers": { "type": "boolean", "description": "Allow AI crawlers in robots.txt and publish llms.txt" },
                     "merchant_feed_enabled": { "type": "boolean", "description": "Built-in Google Merchant Center plugin: publish the product feed at /feeds/products.xml" },
                     "show_cookie_notice": { "type": "boolean", "description": "Show the cookie notice in the storefront" },
-                    "customer_messages_enabled": { "type": "boolean", "description": "Let customers send messages about their orders. When false, the storefront hides the chat and new customer messages are refused." }
+                    "customer_messages_enabled": { "type": "boolean", "description": "Let customers send messages about their orders. When false, the storefront hides the chat and new customer messages are refused." },
+                    "alert_digest_enabled": { "type": "boolean", "description": "Send a daily e-mail summary to active admins when there are critical store alerts." }
                 }
             }),
         ),

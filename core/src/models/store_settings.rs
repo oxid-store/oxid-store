@@ -24,6 +24,8 @@ pub struct Model {
     pub tracking_scripts: Json,
     pub brand_color: Option<String>,
     pub logo_url: Option<String>,
+    pub alert_digest_enabled: bool,
+    pub alert_digest_sent_on: Option<Date>,
     pub updated_at: DateTimeWithTimeZone,
 }
 

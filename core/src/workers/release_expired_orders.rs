@@ -52,6 +52,13 @@ impl Initializer for ReservationReaperInitializer {
                     Err(err) => tracing::error!(error = %err, "subscription renewal pass failed"),
                     _ => {}
                 }
+                match crate::services::reports::send_alert_digest(&renewal_ctx).await {
+                    Ok(count) if count > 0 => {
+                        tracing::info!(recipients = count, "alert digest queued")
+                    }
+                    Err(err) => tracing::error!(error = %err, "alert digest pass failed"),
+                    _ => {}
+                }
             }
         });
 

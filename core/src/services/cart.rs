@@ -12,6 +12,18 @@ use crate::{
 };
 
 const DEFAULT_CART_TTL_DAYS: i64 = 7;
+/// Most units of one item in a cart. Keeps quantities and totals far from integer overflow.
+pub const MAX_QUANTITY: i32 = 10_000;
+
+/// The quantity of a cart line after adding `add` units to the `current` ones.
+fn line_quantity(current: i32, add: i32) -> Result<i32> {
+    current
+        .checked_add(add)
+        .filter(|total| add > 0 && *total > 0 && *total <= MAX_QUANTITY)
+        .ok_or_else(|| {
+            Error::BadRequest(format!("quantity must be between 1 and {MAX_QUANTITY}"))
+        })
+}
 
 #[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct AddCartItemInput {
@@ -255,11 +267,7 @@ pub async fn add_item(
     cart_id: Uuid,
     input: AddCartItemInput,
 ) -> Result<CartView> {
-    if input.quantity <= 0 {
-        return Err(Error::BadRequest(
-            "quantity must be greater than zero".to_string(),
-        ));
-    }
+    line_quantity(0, input.quantity)?;
 
     // Garante que o carrinho existe
     carts::Entity::find_by_id(cart_id)
@@ -295,9 +303,10 @@ pub async fn add_item(
         .one(&ctx.db)
         .await?;
 
-    let desired_qty = existing
-        .as_ref()
-        .map_or(input.quantity, |item| item.quantity + input.quantity);
+    let desired_qty = line_quantity(
+        existing.as_ref().map_or(0, |item| item.quantity),
+        input.quantity,
+    )?;
 
     let available = if product.product_type == "digital" {
         super::catalog::UNLIMITED_STOCK
@@ -353,6 +362,8 @@ pub async fn update_item_quantity(
             .await?;
         return get_cart(ctx, cart_id).await;
     }
+
+    line_quantity(0, input.quantity)?;
 
     let variant = product_variants::Entity::find_by_id(item.variant_id)
         .one(&ctx.db)
@@ -422,4 +433,18 @@ pub async fn attach_cart_to_customer(
     active.update(&ctx.db).await?;
 
     get_cart(ctx, cart_id).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{line_quantity, MAX_QUANTITY};
+
+    #[test]
+    fn a_line_quantity_cannot_overflow_or_go_negative() {
+        assert_eq!(line_quantity(1, 2).unwrap(), 3);
+        assert_eq!(line_quantity(0, MAX_QUANTITY).unwrap(), MAX_QUANTITY);
+        for (current, add) in [(1, i32::MAX), (i32::MAX, 1), (5, -3), (0, 0), (MAX_QUANTITY, 1)] {
+            assert!(line_quantity(current, add).is_err(), "{current} + {add}");
+        }
+    }
 }

@@ -6,6 +6,13 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 
 ## 0.0.4-alpha · 2026-12-10
 
+### Security
+
+- A very large quantity could overflow a cart line into a negative number and lower the order total.
+  Quantities are now limited to 10,000 per item and checked again at checkout.
+- An order is attached to an account only when the customer is signed in. Knowing a cart id is no
+  longer enough, and a signed-in customer cannot order with another customer's cart.
+
 ### Upgrading
 
 - **Compose file:** download the new `docker-compose.yml`. The old one did not pass `PUBLIC_URL` to the

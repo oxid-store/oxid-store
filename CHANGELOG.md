@@ -4,8 +4,12 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 
 ## Unreleased
 
+## 0.0.4-alpha · 2026-12-10
+
 ### Upgrading
 
+- **Compose file:** download the new `docker-compose.yml`. The old one did not pass `PUBLIC_URL` to the
+  store, so e-mails carried no download links.
 - **Frontend on another domain:** production now allows only the store's own origin. Set
   `CORS_ALLOW_ORIGINS` (comma separated, or `*`) before upgrading.
 - **Storage:** media, plugins, themes and logs now live in one folder. Update `docker-compose.yml`;

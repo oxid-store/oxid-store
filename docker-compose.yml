@@ -46,6 +46,11 @@ services:
       LOG_MAX_FILES: ${LOG_MAX_FILES:-14}
       RUST_LOG: ${RUST_LOG:-info}
       APP_HOST: ${APP_HOST:-http://localhost}
+      # Address used in links sent by e-mail (downloads, alerts). Follows APP_HOST unless set.
+      PUBLIC_URL: ${PUBLIC_URL:-${APP_HOST:-}}
+      DOWNLOAD_MAX: ${DOWNLOAD_MAX:-}
+      PRODUCT_FILE_MAX_MB: ${PRODUCT_FILE_MAX_MB:-}
+      ENABLE_MOCK_PAYMENTS: ${ENABLE_MOCK_PAYMENTS:-false}
       CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-}
       RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
       ADMIN_LOGIN_CODE: ${ADMIN_LOGIN_CODE:-auto}

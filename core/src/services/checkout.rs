@@ -491,12 +491,15 @@ async fn hydrate_orders(
             id: o.id,
             order_number: o.order_number,
             external_id: o.external_id,
+            // A guest has no account: use what the order itself recorded.
             customer_name: o
                 .customer_id
-                .and_then(|cid| customers_by_id.get(&cid).map(|c| c.0.clone())),
+                .and_then(|cid| customers_by_id.get(&cid).map(|c| c.0.clone()))
+                .or(o.customer_name),
             customer_email: o
                 .customer_id
-                .and_then(|cid| customers_by_id.get(&cid).map(|c| c.1.clone())),
+                .and_then(|cid| customers_by_id.get(&cid).map(|c| c.1.clone()))
+                .or(o.customer_email),
             customer_id: o.customer_id,
             status: o.status,
             subtotal_cents: o.subtotal_cents,

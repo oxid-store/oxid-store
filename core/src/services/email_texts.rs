@@ -151,6 +151,20 @@ pub const TEMPLATES: &[Template] = &[
         ],
     },
     Template {
+        key: "subscription.renewal",
+        vars: &["plan", "amount", "date", "payment", "order_link"],
+        subject: [
+            "Sua assinatura renova em {date}",
+            "Su suscripción se renueva el {date}",
+            "Your subscription renews on {date}",
+        ],
+        body: [
+            "Olá!\n\nA assinatura {plan} renova em {date}, no valor de {amount}.\n\n{payment}\n{order_link}",
+            "¡Hola!\n\nLa suscripción {plan} se renueva el {date}, por {amount}.\n\n{payment}\n{order_link}",
+            "Hello!\n\nYour {plan} subscription renews on {date} for {amount}.\n\n{payment}\n{order_link}",
+        ],
+    },
+    Template {
         key: "subscription.past_due",
         vars: &["plan"],
         subject: [
@@ -324,6 +338,39 @@ pub fn downloads_message(language: Language, store: &str, to: &str, order: &str,
     )
 }
 
+/// What the customer has to do about a renewal: nothing with a saved card, else pay.
+pub fn renewal_payment(language: Language, saved_card: bool) -> String {
+    if saved_card {
+        language.pick(
+            "Vamos cobrar no cartão salvo um dia antes. Você não precisa fazer nada. Pedido:",
+            "Cobraremos la tarjeta guardada un día antes. No necesita hacer nada. Pedido:",
+            "We will charge your saved card a day before. There is nothing to do. Order:",
+        )
+    } else {
+        language.pick(
+            "Pague até essa data para não perder o acesso:",
+            "Pague antes de esa fecha para no perder el acceso:",
+            "Pay by that date to keep your access:",
+        )
+    }
+    .to_string()
+}
+
+/// The day as people write it in each language.
+pub fn format_day(language: Language, day: chrono::NaiveDate) -> String {
+    let pattern = language.pick("%d/%m/%Y", "%d/%m/%Y", "%Y-%m-%d");
+    day.format(pattern).to_string()
+}
+
+pub fn renewal_message(
+    language: Language,
+    store: &str,
+    to: &str,
+    vars: Vec<(&'static str, String)>,
+) -> Email {
+    build(language, "subscription.renewal", store, to, vars)
+}
+
 /// `kind`: `past_due`, `canceled` or `suspended`.
 pub fn subscription_message(language: Language, store: &str, to: &str, kind: &str, plan: &str) -> Email {
     let key = match kind {
@@ -471,6 +518,9 @@ pub fn sample_vars(key: &str, language: Language, currency: &str) -> Vec<(&'stat
                         "payment_method" => payment_text(language, Some("pix")),
                         "order_link" => "https://example.com/orders/1042".to_string(),
                         "plan" => "Plan".to_string(),
+                        "amount" => format_amount(language, currency, 2990),
+                        "date" => format_day(language, chrono::Utc::now().date_naive()),
+                        "payment" => renewal_payment(language, false),
                         "code" => "123456".to_string(),
                         "link" => "https://example.com/reset?token=abc".to_string(),
                         "downloads" => "Ebook.pdf\nhttps://example.com/download/abc".to_string(),
@@ -498,6 +548,15 @@ pub fn format_amount(language: Language, currency: &str, cents: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_renewal_notice_leaves_no_hole() {
+        for language in [Language::Portuguese, Language::Spanish, Language::English] {
+            let vars = sample_vars("subscription.renewal", language, "BRL");
+            let email = renewal_message(language, "Loja", "a@b.co", vars);
+            assert!(!email.subject.contains('{') && !email.body.contains('{'));
+        }
+    }
 
     fn update(language: Language, store: &str, status: &str) -> Option<Email> {
         let vars = vec![("order", "N1".to_string()), ("total", "BRL 1,00".to_string())];

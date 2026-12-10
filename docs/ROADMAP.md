@@ -198,7 +198,7 @@ never stores card data.
 - [x] Domain events `subscription.created`, `subscription.renewed`, `subscription.past_due` and
   `subscription.canceled`.
 - [x] Price changes apply to new subscribers, and existing ones keep their price.
-- [ ] Notice e-mail before a renewal (today the new-order e-mail serves as the notice).
+- [x] Notice e-mail before a renewal.
 
 ## Phase 13 · E-mail plugins
 
@@ -346,7 +346,7 @@ server once. The plugin can offer both ways and the owner chooses.
 - [ ] Google Drive and other integration plugins.
 - [x] Google Merchant Center: built in, in Admin → Plugins, off until the owner turns it on.
 - [ ] Category tree with images.
-- [ ] CSV export.
+- [x] CSV export of orders, customers and products.
 - [ ] Taxes.
 - [ ] Official server-rendered storefront template.
 
@@ -359,4 +359,4 @@ up the real store, adjusting these points as they come up.
   address and payment method, as variables the text and the theme can use (for example `{items}`).
 - [x] Product image next to each line in the HTML version.
 - [x] A link to the order page.
-- [ ] The sample storefront's e-mails updated to use all of it.
+- [x] The sample storefront's e-mails updated to use all of it.

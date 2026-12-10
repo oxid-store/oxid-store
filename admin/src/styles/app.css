@@ -190,8 +190,13 @@
   margin: 0 auto;
 }
 
+/* In a narrow table the codes and buttons stay on one line; the table scrolls. */
+.table .btn, .table td.mono { white-space: nowrap; }
+
 .ob-page {
   display: grid;
+  /* A wide table scrolls inside its card instead of widening the page. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 28px;
 }
 
@@ -292,7 +297,7 @@
 
 @media (max-width: 640px) {
   .ob-shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     padding-bottom: 72px;
   }
   .ob-rail {

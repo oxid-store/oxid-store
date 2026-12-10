@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { apiRequest, formatCents, type CustomerSummary, type Paginated } from '../lib/api'
 import { formatDateTime, t } from '../lib/i18n'
 import type { SortOrder } from '../lib/orderStatus'
+import { downloadCsv, fetchAll, money } from '../lib/csv'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
 import SortTh from '../components/SortTh.vue'
@@ -22,17 +23,47 @@ const { error, feedback, showError, showSuccess, clear } = useFeedback()
 let seq = 0
 let debounce: ReturnType<typeof setTimeout> | null = null
 
+function filters(): URLSearchParams {
+  const qs = new URLSearchParams({ sort: sort.value, order: order.value })
+  if (search.value.trim()) qs.set('search', search.value.trim())
+  return qs
+}
+
+const exporting = ref(false)
+async function exportCsv() {
+  exporting.value = true
+  clear()
+  try {
+    const all = await fetchAll<CustomerSummary>('/api/v1/admin/customers', filters())
+    downloadCsv(
+      'customers',
+      ['csv.name', 'csv.email', 'csv.document', 'csv.phone', 'csv.active', 'csv.orders', 'csv.spent', 'csv.since', 'csv.externalId'].map((k) => t(k)),
+      all.map((c) => [
+        c.name,
+        c.email,
+        c.document,
+        c.phone,
+        t(c.is_active ? 'csv.yes' : 'csv.no'),
+        c.orders_count,
+        money(c.total_spent_cents),
+        formatDateTime(c.created_at),
+        c.external_id,
+      ]),
+    )
+  } catch (err) {
+    showError(err)
+  } finally {
+    exporting.value = false
+  }
+}
+
 async function loadCustomers() {
   const mine = ++seq
   loading.value = true
   try {
-    const qs = new URLSearchParams({
-      per_page: String(PER_PAGE),
-      page: String(page.value),
-      sort: sort.value,
-      order: order.value,
-    })
-    if (search.value.trim()) qs.set('search', search.value.trim())
+    const qs = filters()
+    qs.set('per_page', String(PER_PAGE))
+    qs.set('page', String(page.value))
     const res = await apiRequest<Paginated<CustomerSummary>>(`/api/v1/admin/customers?${qs}`)
     if (mine !== seq) return
     customers.value = res.items
@@ -95,7 +126,10 @@ onBeforeUnmount(() => {
         <div class="label" style="margin-bottom: 8px">{{ t('customers.eyebrow') }}</div>
         <h1 class="display display--md">{{ t('nav.customers') }}</h1>
       </div>
-      <span class="label mono">{{ total }} {{ t('common.records') }}</span>
+      <div class="ob-row" style="align-items: center">
+        <span class="label mono">{{ total }} {{ t('common.records') }}</span>
+        <button type="button" class="btn btn--sm" :disabled="exporting || !total" @click="exportCsv">{{ t('common.exportCsv') }}</button>
+      </div>
     </header>
 
     <FeedbackBar :error="error" :feedback="feedback" />

@@ -7,22 +7,24 @@ use zip::ZipArchive;
 
 use crate::services::{events, plugin_data, plugin_read, versioning};
 
-const ALLOWED_TYPES: [&str; 7] = [
+const ALLOWED_TYPES: [&str; 8] = [
     "payment",
     "shipping",
     "storage",
     "address",
     "email",
+    "ai",
     "integration",
     "event_hook",
 ];
-pub const CATEGORIES: [&str; 7] = [
+pub const CATEGORIES: [&str; 8] = [
     "payments",
     "shipping",
     "address",
     "storage",
     "marketing",
     "fiscal",
+    "ai",
     "other",
 ];
 
@@ -34,6 +36,7 @@ pub fn default_category(plugin_type: &str) -> &'static str {
         "address" => "address",
         "storage" => "storage",
         "email" => "marketing",
+        "ai" => "ai",
         _ => "other",
     }
 }
@@ -473,6 +476,7 @@ pub fn required_exports(plugin_type: &str) -> &'static [&'static str] {
         "storage" => &["upload_object", "delete_object"],
         "address" => &["lookup_address"],
         "email" => &["send_email"],
+        "ai" => &["chat"],
         _ => &[],
     }
 }
@@ -558,8 +562,9 @@ pub fn parse_plugin_zip(bytes: Vec<u8>) -> Result<ExtractedPluginPackage> {
 
     if !ALLOWED_TYPES.contains(&manifest.plugin_type.as_str()) {
         return Err(Error::BadRequest(format!(
-            "invalid plugin type '{}'. Allowed: payment, shipping, storage, address, email, integration, event_hook",
-            manifest.plugin_type
+            "invalid plugin type '{}'. Allowed: {}",
+            manifest.plugin_type,
+            ALLOWED_TYPES.join(", ")
         )));
     }
 
@@ -815,5 +820,44 @@ mod tests {
         m.data_version = 2;
         assert!(m.required_exports().contains(&"migrate"));
         assert_eq!(serde_json::to_value(&m).unwrap()["data_version"], 2);
+    }
+
+    #[test]
+    fn ai_manifest_requires_chat_export_and_defaults_to_ai_category() {
+        use std::io::Write;
+        let mut buf = Cursor::new(Vec::new());
+        {
+            let mut zip = zip::ZipWriter::new(&mut buf);
+            let options = zip::write::SimpleFileOptions::default();
+            zip.start_file("manifest.json", options).unwrap();
+            let raw = json!({
+                "slug": "openai-provider",
+                "name": "OpenAI",
+                "version": "0.1.0",
+                "type": "ai",
+                "permissions": ["api.openai.com"],
+                "config_schema": [
+                    { "key": "api_key", "label": "API Key", "type": "secret", "required": true },
+                    { "key": "endpoint", "label": "Endpoint", "type": "text" }
+                ]
+            });
+            zip.write_all(raw.to_string().as_bytes()).unwrap();
+            zip.start_file("plugin.wasm", options).unwrap();
+            zip.write_all(&[0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]).unwrap();
+            zip.finish().unwrap();
+        }
+
+        let pkg = parse_plugin_zip(buf.into_inner()).unwrap();
+        assert_eq!(pkg.manifest.plugin_type, "ai");
+        assert_eq!(pkg.manifest.category, "ai");
+        assert_eq!(required_exports("ai"), &["chat"]);
+        assert_eq!(pkg.manifest.required_exports(), vec!["chat"]);
+
+        let masked = pkg.manifest.mask_secrets(json!({
+            "api_key": "sk-live-secret",
+            "endpoint": "https://api.openai.com/v1"
+        }));
+        assert_eq!(masked["api_key"], SECRET_MASK);
+        assert_eq!(masked["endpoint"], "https://api.openai.com/v1");
     }
 }

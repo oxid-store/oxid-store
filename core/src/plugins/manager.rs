@@ -16,7 +16,10 @@ use crate::{
         manifest::{default_category, parse_plugin_zip, PluginManifest},
         versions,
         pix_mock::PixMockProvider,
-        traits::{AddressLookup, PaymentProvider, ShippingItem, ShippingProvider, ShippingRate, StorageProvider},
+        traits::{
+            AddressLookup, AiChatInput, AiMessage, AiRole, PaymentProvider, ShippingItem,
+            ShippingProvider, ShippingRate, StorageProvider,
+        },
         wasm_host::{self, ExtismPaymentProvider, ExtismShippingProvider, ExtismStorageProvider},
     },
     services::{
@@ -38,7 +41,7 @@ pub struct PluginView {
     pub config: Value,
     /// Campos obrigatórios ainda vazios. O plugin não pode ser ativado enquanto houver algum.
     pub missing_config: Vec<String>,
-    /// Só para `storage` e `address`, em que um único plugin ativo responde.
+    /// Só para `storage`, `address`, `email` e `ai`, em que um único plugin ativo responde.
     pub in_use: bool,
     pub created_at: chrono::DateTime<chrono::FixedOffset>,
     pub updated_at: chrono::DateTime<chrono::FixedOffset>,
@@ -374,7 +377,7 @@ pub async fn list_plugins(ctx: &AppContext) -> Result<Vec<PluginView>> {
 /// Espelha a escolha de `resolve_active_storage_provider` e `lookup_address`:
 /// entre os ativos do tipo, vale o atualizado por último.
 fn mark_in_use(views: &mut [PluginView]) {
-    for kind in ["storage", "address", "email"] {
+    for kind in ["storage", "address", "email", "ai"] {
         let current = views
             .iter()
             .enumerate()
@@ -450,6 +453,7 @@ pub async fn test_plugin(ctx: &AppContext, slug: &str, mut input: Value) -> Resu
         "address" => "lookup_address",
         "shipping" => "calculate_rates",
         "email" => "send_email",
+        "ai" => "chat",
         other => {
             return Err(Error::BadRequest(format!(
                 "plugins of type '{other}' cannot be tested from the Admin"
@@ -461,6 +465,8 @@ pub async fn test_plugin(ctx: &AppContext, slug: &str, mut input: Value) -> Resu
     let config = crypto::decrypt_config(&model.config_encrypted)?;
     if model.plugin_type == "email" {
         input = email_test_message(ctx, &input).await?;
+    } else if model.plugin_type == "ai" {
+        input = ai_test_message()?;
     }
     let allowed_hosts = storage_allowed_hosts(&manifest, &config);
     input
@@ -477,6 +483,7 @@ pub async fn test_plugin(ctx: &AppContext, slug: &str, mut input: Value) -> Resu
     )
     .await;
     // An e-mail plugin answers `{ "ok": false, "error": "..." }` instead of failing the call.
+    // An `ai` plugin answers `{ "error": "..." }` when the provider refuses or fails the request.
     let outcome = outcome.and_then(|value| {
         if model.plugin_type == "email" && value.get("ok").and_then(Value::as_bool) != Some(true) {
             let reason = value
@@ -484,6 +491,10 @@ pub async fn test_plugin(ctx: &AppContext, slug: &str, mut input: Value) -> Resu
                 .and_then(Value::as_str)
                 .unwrap_or("the plugin did not confirm the delivery");
             Err(Error::BadRequest(reason.to_string()))
+        } else if model.plugin_type == "ai" {
+            let parsed = crate::services::ai::parse_chat_output(value)?;
+            serde_json::to_value(parsed)
+                .map_err(|e| Error::string(&format!("failed to serialize ai output: {e}")))
         } else {
             Ok(value)
         }
@@ -501,6 +512,23 @@ pub async fn test_plugin(ctx: &AppContext, slug: &str, mut input: Value) -> Resu
         output,
         error,
     })
+}
+
+/// Minimal prompt sent when testing an `ai` plugin from the Admin.
+fn ai_test_message() -> Result<Value> {
+    serde_json::to_value(AiChatInput {
+        config: Value::Null,
+        system: String::new(),
+        messages: vec![AiMessage {
+            role: AiRole::User,
+            content: "Reply with the word ok".to_string(),
+            tool_calls: Vec::new(),
+            tool_call_id: None,
+        }],
+        tools: Vec::new(),
+        max_tokens: 16,
+    })
+    .map_err(|e| Error::string(&format!("failed to serialize ai test input: {e}")))
 }
 
 /// The message of the e-mail test: to `input.to`, from the store's sender (a plugin may have its own).
@@ -949,6 +977,16 @@ pub async fn lookup_address(ctx: &AppContext, zip: &str) -> Result<AddressLookup
         .ok_or_else(|| Error::NotFound)
 }
 
+/// The `ai` plugin that answers chat requests, if one is active.
+pub async fn active_ai_plugin(ctx: &AppContext) -> Result<Option<plugins_model::Model>> {
+    Ok(plugins_model::Entity::find()
+        .filter(plugins_model::Column::PluginType.eq("ai"))
+        .filter(plugins_model::Column::IsActive.eq(true))
+        .order_by_desc(plugins_model::Column::UpdatedAt)
+        .one(&ctx.db)
+        .await?)
+}
+
 /// The `email` plugin that delivers the store's messages, if one is active.
 pub async fn active_email_plugin(ctx: &AppContext) -> Result<Option<plugins_model::Model>> {
     Ok(plugins_model::Entity::find()
@@ -1004,7 +1042,7 @@ fn extract_host_from_url(url: &str) -> Option<String> {
     }
 }
 
-fn storage_allowed_hosts(manifest: &PluginManifest, config: &Value) -> Vec<String> {
+pub(crate) fn storage_allowed_hosts(manifest: &PluginManifest, config: &Value) -> Vec<String> {
     let mut hosts = manifest.permissions.clone();
     if let Some(endpoint) = config.get("endpoint").and_then(|v| v.as_str()) {
         if let Some(host) = extract_host_from_url(endpoint) {

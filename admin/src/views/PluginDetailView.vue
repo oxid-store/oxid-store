@@ -219,7 +219,7 @@ onMounted(load)
                 v-else
                 :id="`${plugin.slug}-${field.key}`"
                 v-model="draft[field.key]"
-                :type="field.type === 'password' || field.secret ? 'password' : field.type === 'number' ? 'number' : 'text'"
+                :type="field.type === 'password' || field.type === 'secret' || field.secret ? 'password' : field.type === 'number' ? 'number' : 'text'"
                 :required="field.required"
                 :placeholder="field.description || field.key"
                 class="field"

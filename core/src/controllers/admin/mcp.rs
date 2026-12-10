@@ -117,7 +117,7 @@ fn parse_args<T: serde::de::DeserializeOwned>(args: Value) -> Result<T> {
     serde_json::from_value(args).map_err(|e| Error::BadRequest(format!("invalid args: {e}")))
 }
 
-fn all_tools() -> Vec<(String, Value)> {
+pub(crate) fn all_tools() -> Vec<(String, Value)> {
     vec![
         tool_def(
             "get_dashboard_stats",
@@ -1074,7 +1074,7 @@ fn all_tools() -> Vec<(String, Value)> {
     ]
 }
 
-fn required_scope_for_tool(name: &str) -> Option<&'static str> {
+pub(crate) fn required_scope_for_tool(name: &str) -> Option<&'static str> {
     match name {
         "get_dashboard_stats"
         | "get_sales_report"

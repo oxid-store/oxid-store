@@ -202,3 +202,171 @@ pub trait StorageProvider: Send + Sync {
 
     async fn delete(&self, key: String, config: Value) -> Result<()>;
 }
+
+/// Speaker of a message exchanged with an `ai` plugin.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AiRole {
+    User,
+    Assistant,
+    Tool,
+}
+
+/// Reason why the model stopped generating a reply.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AiStopReason {
+    End,
+    ToolUse,
+    MaxTokens,
+}
+
+/// Store tool description passed to an `ai` plugin.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AiTool {
+    pub name: String,
+    pub description: String,
+    pub input_schema: Value,
+}
+
+/// Tool invocation requested by the model inside an assistant message.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AiToolCall {
+    pub id: String,
+    pub name: String,
+    pub arguments: Value,
+}
+
+/// One conversation turn sent to or returned by an `ai` plugin.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AiMessage {
+    pub role: AiRole,
+    #[serde(default)]
+    pub content: String,
+    /// Tool calls requested by the model. Present only on `assistant` messages.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tool_calls: Vec<AiToolCall>,
+    /// Identifier of the tool call this message answers. Present only on `tool` messages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_call_id: Option<String>,
+}
+
+/// Token counts reported by the AI provider.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AiUsage {
+    #[serde(default)]
+    pub input_tokens: u64,
+    #[serde(default)]
+    pub output_tokens: u64,
+}
+
+/// Input sent by the core to an `ai` plugin's `chat` export.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AiChatInput {
+    /// Decrypted plugin configuration, including the owner's API key.
+    #[serde(default)]
+    pub config: Value,
+    /// System prompt guiding the model.
+    #[serde(default)]
+    pub system: String,
+    /// Conversation history in chronological order.
+    pub messages: Vec<AiMessage>,
+    /// Store tools available to the model for this turn.
+    #[serde(default)]
+    pub tools: Vec<AiTool>,
+    /// Maximum number of output tokens to generate.
+    pub max_tokens: u32,
+}
+
+/// Output returned by an `ai` plugin's `chat` export.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AiChatOutput {
+    /// Assistant reply containing text, tool calls, or both.
+    pub message: AiMessage,
+    /// Why generation stopped (`end`, `tool_use`, or `max_tokens`).
+    pub stop: AiStopReason,
+    /// Token usage reported by the provider.
+    #[serde(default)]
+    pub usage: AiUsage,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn ai_chat_input_and_output_round_trip_with_tool_calls() {
+        let input = AiChatInput {
+            config: json!({ "api_key": "sk-test", "model": "example-model" }),
+            system: "You help manage the store.".to_string(),
+            messages: vec![
+                AiMessage {
+                    role: AiRole::User,
+                    content: "How many orders do we have?".to_string(),
+                    tool_calls: Vec::new(),
+                    tool_call_id: None,
+                },
+                AiMessage {
+                    role: AiRole::Assistant,
+                    content: String::new(),
+                    tool_calls: vec![AiToolCall {
+                        id: "call_1".to_string(),
+                        name: "get_dashboard_stats".to_string(),
+                        arguments: json!({}),
+                    }],
+                    tool_call_id: None,
+                },
+                AiMessage {
+                    role: AiRole::Tool,
+                    content: "{\"total_orders\":12}".to_string(),
+                    tool_calls: Vec::new(),
+                    tool_call_id: Some("call_1".to_string()),
+                },
+            ],
+            tools: vec![AiTool {
+                name: "get_dashboard_stats".to_string(),
+                description: "Returns current store metrics.".to_string(),
+                input_schema: json!({ "type": "object", "properties": {} }),
+            }],
+            max_tokens: 512,
+        };
+
+        let encoded = serde_json::to_value(&input).unwrap();
+        assert_eq!(encoded["messages"][0]["role"], "user");
+        assert!(encoded["messages"][0].get("tool_calls").is_none());
+        assert!(encoded["messages"][0].get("tool_call_id").is_none());
+        assert_eq!(encoded["messages"][1]["role"], "assistant");
+        assert_eq!(encoded["messages"][1]["tool_calls"][0]["id"], "call_1");
+        assert_eq!(encoded["messages"][2]["role"], "tool");
+        assert_eq!(encoded["messages"][2]["tool_call_id"], "call_1");
+
+        let decoded: AiChatInput = serde_json::from_value(encoded).unwrap();
+        assert_eq!(decoded, input);
+
+        let output = AiChatOutput {
+            message: AiMessage {
+                role: AiRole::Assistant,
+                content: "Checking orders now.".to_string(),
+                tool_calls: vec![AiToolCall {
+                    id: "call_2".to_string(),
+                    name: "list_orders".to_string(),
+                    arguments: json!({ "page": 1 }),
+                }],
+                tool_call_id: None,
+            },
+            stop: AiStopReason::ToolUse,
+            usage: AiUsage {
+                input_tokens: 120,
+                output_tokens: 45,
+            },
+        };
+
+        let encoded_out = serde_json::to_value(&output).unwrap();
+        assert_eq!(encoded_out["stop"], "tool_use");
+        assert_eq!(encoded_out["usage"]["input_tokens"], 120);
+        assert_eq!(encoded_out["usage"]["output_tokens"], 45);
+        let decoded_out: AiChatOutput = serde_json::from_value(encoded_out).unwrap();
+        assert_eq!(decoded_out, output);
+    }
+}

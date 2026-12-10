@@ -2,6 +2,7 @@ pub mod openapi;
 pub mod account;
 pub mod admin_login;
 pub mod after_sales;
+pub mod ai;
 pub mod api_tokens;
 pub mod audit;
 pub mod auth;

@@ -14,8 +14,9 @@ const samples: Record<string, unknown> = {
   },
 }
 const isEmail = props.type === 'email'
+const isAi = props.type === 'ai'
 const emailTo = ref('')
-const testable = props.type in samples || isEmail
+const testable = props.type in samples || isEmail || isAi
 const input = ref(JSON.stringify(samples[props.type] ?? {}, null, 2))
 const result = ref<PluginTestResult | null>(null)
 const failure = ref('')
@@ -26,7 +27,11 @@ async function run() {
   result.value = null
   let body: string
   try {
-    body = isEmail ? JSON.stringify({ to: emailTo.value.trim() }) : JSON.stringify(JSON.parse(input.value))
+    body = isEmail
+      ? JSON.stringify({ to: emailTo.value.trim() })
+      : isAi
+        ? '{}'
+        : JSON.stringify(JSON.parse(input.value))
   } catch {
     failure.value = t('plugins.testBadJson')
     return
@@ -54,6 +59,7 @@ async function run() {
         <label class="label" for="pt-to">{{ t('plugins.testEmailTo') }}</label>
         <input id="pt-to" v-model="emailTo" type="email" class="field" style="max-width: 360px" autocomplete="off" />
       </div>
+      <p v-else-if="isAi" class="muted" style="margin: 0; font-size: 13px">{{ t('plugins.testAiHint') }}</p>
       <textarea v-else v-model="input" class="field mono" rows="10" spellcheck="false" :aria-label="t('plugins.testInput')" style="font-size: 12px; height: auto; min-height: 180px; padding-block: 12px; resize: vertical"></textarea>
       <div>
         <button type="button" class="btn btn--primary" :disabled="running || (isEmail && !emailTo.includes('@'))" @click="run">

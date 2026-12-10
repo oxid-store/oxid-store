@@ -249,7 +249,7 @@ export interface OrderDetail {
 export interface PluginConfigField {
   key: string
   label: string
-  type: 'text' | 'password' | 'boolean' | 'number' | 'select'
+  type: 'text' | 'password' | 'secret' | 'boolean' | 'number' | 'select'
   required?: boolean
   secret?: boolean
   default?: unknown
@@ -265,7 +265,7 @@ export interface PluginManifest {
   description?: string
   category: string
   min_oxidstore_version?: string
-  type: 'payment' | 'shipping' | 'storage' | 'address' | 'email' | 'integration' | 'event_hook'
+  type: 'payment' | 'shipping' | 'storage' | 'address' | 'email' | 'ai' | 'integration' | 'event_hook'
   integration?: {
     events: string[]
     webhooks: boolean

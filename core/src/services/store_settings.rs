@@ -82,6 +82,8 @@ pub struct StoreSettingsDto {
     pub brand_color: Option<String>,
     /// The logo shown in the e-mails: an `https://` address or a path on this store.
     pub logo_url: Option<String>,
+    /// Send a daily e-mail summary to active admins when there are critical alerts.
+    pub alert_digest_enabled: bool,
     pub updated_at: chrono::DateTime<chrono::FixedOffset>,
 }
 
@@ -105,6 +107,7 @@ pub struct UpdateStoreSettingsInput {
     pub tracking_scripts: Option<Vec<TrackingScript>>,
     pub brand_color: Option<String>,
     pub logo_url: Option<String>,
+    pub alert_digest_enabled: Option<bool>,
 }
 
 impl From<store_settings::Model> for StoreSettingsDto {
@@ -130,6 +133,7 @@ impl From<store_settings::Model> for StoreSettingsDto {
             tracking_scripts: serde_json::from_value(m.tracking_scripts).unwrap_or_default(),
             brand_color: m.brand_color,
             logo_url: m.logo_url,
+            alert_digest_enabled: m.alert_digest_enabled,
             updated_at: m.updated_at,
         }
     }
@@ -164,6 +168,8 @@ async fn ensure_row(ctx: &AppContext) -> Result<store_settings::Model> {
         tracking_scripts: Set(json!([])),
         brand_color: Set(None),
         logo_url: Set(None),
+        alert_digest_enabled: Set(true),
+        alert_digest_sent_on: Set(None),
         updated_at: Set(now),
     }
     .insert(&ctx.db)
@@ -197,6 +203,7 @@ fn settings_snapshot(dto: &StoreSettingsDto) -> Value {
         "tracking_scripts": dto.tracking_scripts,
         "brand_color": dto.brand_color,
         "logo_url": dto.logo_url,
+        "alert_digest_enabled": dto.alert_digest_enabled,
     })
 }
 
@@ -350,6 +357,10 @@ pub async fn update_settings(
 
     if let Some(enabled) = input.customer_messages_enabled {
         active.customer_messages_enabled = Set(enabled);
+    }
+
+    if let Some(enabled) = input.alert_digest_enabled {
+        active.alert_digest_enabled = Set(enabled);
     }
 
     if let Some(scripts) = input.tracking_scripts {

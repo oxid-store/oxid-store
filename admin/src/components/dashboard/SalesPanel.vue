@@ -144,6 +144,38 @@ const method = (name: string) => ({ pix: 'Pix', boleto: 'Boleto', credit_card: t
           <li><span>{{ t('dash.returningCustomers') }}</span><span class="mono">{{ report.returning_customers }}</span></li>
         </ul>
       </section>
+
+      <section class="card col-12">
+        <div class="card__head"><span>{{ t('dash.productMargin') }}</span></div>
+        <p v-if="!report.products_margin.length" class="muted">{{ t('dash.marginEmpty') }}</p>
+        <div v-else class="scroll">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>{{ t('dash.colProduct') }}</th>
+                <th class="num">{{ t('dash.colUnits') }}</th>
+                <th class="num">{{ t('dash.colRevenue') }}</th>
+                <th class="num">{{ t('dash.colCost') }}</th>
+                <th class="num">{{ t('dash.colMargin') }}</th>
+                <th class="num">%</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="p in report.products_margin" :key="p.product_id">
+                <td>{{ p.title }}</td>
+                <td class="num">{{ p.units }}</td>
+                <td class="num">{{ formatCents(p.revenue_cents) }}</td>
+                <td class="num">{{ formatCents(p.cost_cents) }}</td>
+                <td class="num">{{ formatCents(p.margin_cents) }}</td>
+                <td class="num">{{ p.margin_pct !== null ? `${p.margin_pct.toLocaleString(currentLocale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%` : '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p v-if="report.items_without_cost > 0" class="muted note">
+          {{ t('dash.marginWithoutCost', { n: report.items_without_cost }) }}
+        </p>
+      </section>
     </template>
   </div>
 </template>

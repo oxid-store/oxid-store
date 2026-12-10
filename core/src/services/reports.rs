@@ -2,14 +2,24 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use chrono::{DateTime, Datelike, Duration, FixedOffset, Utc};
+use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDate, Utc};
 use loco_rs::prelude::*;
-use sea_orm::{sea_query::OnConflict, ColumnTrait, EntityTrait, QueryFilter, Set};
+use sea_orm::{
+    sea_query::OnConflict, ColumnTrait, ConnectionTrait, DatabaseBackend, EntityTrait,
+    QueryFilter, Set, Statement, TransactionTrait,
+};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::models::{
-    alert_dismissals, email_outbox, order_items, orders, product_variants, products, refunds,
+use crate::{
+    models::{
+        alert_dismissals, email_outbox, order_items, orders, product_variants, products, refunds,
+        store_settings, users,
+    },
+    services::{
+        email_texts::{self, Language},
+        mail, seo,
+    },
 };
 
 /// Statuses of an order whose money came in. A canceled order is out, and so is its refund.
@@ -17,6 +27,7 @@ const SOLD: [&str; 5] = ["paid", "processing", "shipped", "delivered", "returned
 /// Stock that lasts less than this, at the pace of the last 30 days, is running out.
 const SHORT_DAYS: i64 = 14;
 const LIST: usize = 8;
+const MARGIN_LIST: usize = 20;
 
 #[derive(Debug, Default, Deserialize, schemars::JsonSchema)]
 pub struct ReportQuery {
@@ -51,6 +62,17 @@ pub struct Ranked {
     pub revenue_cents: i64,
 }
 
+#[derive(Debug, Serialize, PartialEq)]
+pub struct ProductMargin {
+    pub product_id: Uuid,
+    pub title: String,
+    pub units: i64,
+    pub revenue_cents: i64,
+    pub cost_cents: i64,
+    pub margin_cents: i64,
+    pub margin_pct: Option<f64>,
+}
+
 #[derive(Debug, Serialize)]
 pub struct SalesReport {
     pub days: i64,
@@ -62,6 +84,9 @@ pub struct SalesReport {
     pub payment_methods: Vec<Ranked>,
     pub new_customers: u64,
     pub returning_customers: u64,
+    pub products_margin: Vec<ProductMargin>,
+    /// Sold units excluded from margin because no unit cost was recorded on the item.
+    pub items_without_cost: i64,
 }
 
 fn totals(rows: &[&orders::Model], refunded: &HashMap<Uuid, i64>) -> Totals {
@@ -153,16 +178,59 @@ pub async fn sales(ctx: &AppContext, query: ReportQuery) -> Result<SalesReport> 
         entry.1 += net;
     }
 
-    let mut products_sold: HashMap<String, (i64, i64)> = HashMap::new();
-    for item in order_items::Entity::find()
+    let sold_items = order_items::Entity::find()
         .filter(order_items::Column::OrderId.is_in(sold.iter().map(|o| o.id)))
         .all(&ctx.db)
-        .await?
-    {
-        let entry = products_sold.entry(item.title_snapshot).or_default();
+        .await?;
+
+    let mut products_sold: HashMap<String, (i64, i64)> = HashMap::new();
+    for item in &sold_items {
+        let entry = products_sold.entry(item.title_snapshot.clone()).or_default();
         entry.0 += i64::from(item.quantity);
         entry.1 += item.unit_price_cents * i64::from(item.quantity);
     }
+
+    let variant_ids: HashSet<Uuid> = sold_items.iter().map(|i| i.variant_id).collect();
+    let variant_to_product: HashMap<Uuid, Uuid> = if variant_ids.is_empty() {
+        HashMap::new()
+    } else {
+        product_variants::Entity::find()
+            .filter(product_variants::Column::Id.is_in(variant_ids))
+            .all(&ctx.db)
+            .await?
+            .into_iter()
+            .map(|v| (v.id, v.product_id))
+            .collect()
+    };
+    let product_ids: HashSet<Uuid> = variant_to_product.values().copied().collect();
+    let product_titles: HashMap<Uuid, String> = if product_ids.is_empty() {
+        HashMap::new()
+    } else {
+        products::Entity::find()
+            .filter(products::Column::Id.is_in(product_ids))
+            .all(&ctx.db)
+            .await?
+            .into_iter()
+            .map(|p| (p.id, p.title))
+            .collect()
+    };
+    let (products_margin, items_without_cost) = compute_products_margin(sold_items.iter().map(|item| {
+        let product_id = variant_to_product
+            .get(&item.variant_id)
+            .copied()
+            .unwrap_or(item.variant_id);
+        let title = product_titles
+            .get(&product_id)
+            .cloned()
+            .unwrap_or_else(|| item.title_snapshot.clone());
+        MarginInput {
+            product_id,
+            title,
+            quantity: i64::from(item.quantity),
+            unit_price_cents: item.unit_price_cents,
+            unit_cost_cents: item.unit_cost_cents,
+        }
+    }));
 
     let buyers: HashSet<String> = sold.iter().filter_map(|o| buyer(o)).collect();
     let earlier: HashSet<String> = orders::Entity::find()
@@ -191,7 +259,64 @@ pub async fn sales(ctx: &AppContext, query: ReportQuery) -> Result<SalesReport> 
         payment_methods: ranked(methods),
         new_customers: buyers.len() as u64 - returning,
         returning_customers: returning,
+        products_margin,
+        items_without_cost,
     })
+}
+
+struct MarginInput {
+    product_id: Uuid,
+    title: String,
+    quantity: i64,
+    unit_price_cents: i64,
+    unit_cost_cents: Option<i64>,
+}
+
+/// Computes per-product gross margin from sold items with a recorded unit cost, returning the top
+/// products ordered by margin descending and the total units skipped for lacking a cost.
+fn compute_products_margin(
+    items: impl IntoIterator<Item = MarginInput>,
+) -> (Vec<ProductMargin>, i64) {
+    let mut by_product: HashMap<Uuid, (String, i64, i64, i64)> = HashMap::new();
+    let mut without_cost: i64 = 0;
+
+    for item in items {
+        let Some(unit_cost) = item.unit_cost_cents else {
+            without_cost += item.quantity;
+            continue;
+        };
+        let entry = by_product
+            .entry(item.product_id)
+            .or_insert_with(|| (item.title.clone(), 0, 0, 0));
+        entry.1 += item.quantity;
+        entry.2 += item.unit_price_cents * item.quantity;
+        entry.3 += unit_cost * item.quantity;
+    }
+
+    let mut list: Vec<ProductMargin> = by_product
+        .into_iter()
+        .map(|(product_id, (title, units, revenue_cents, cost_cents))| {
+            let margin_cents = revenue_cents - cost_cents;
+            let margin_pct = (revenue_cents > 0)
+                .then(|| ((margin_cents as f64 / revenue_cents as f64) * 1000.0).round() / 10.0);
+            ProductMargin {
+                product_id,
+                title,
+                units,
+                revenue_cents,
+                cost_cents,
+                margin_cents,
+                margin_pct,
+            }
+        })
+        .collect();
+    list.sort_by(|a, b| {
+        b.margin_cents
+            .cmp(&a.margin_cents)
+            .then_with(|| a.title.cmp(&b.title))
+    });
+    list.truncate(MARGIN_LIST);
+    (list, without_cost)
 }
 
 fn ranked(map: HashMap<String, (i64, i64)>) -> Vec<Ranked> {
@@ -471,6 +596,162 @@ pub async fn health(ctx: &AppContext) -> Result<Health> {
     })
 }
 
+/// Decides whether the daily urgent-alerts e-mail should be queued today.
+fn should_send_digest(
+    enabled: bool,
+    today: NaiveDate,
+    sent_on: Option<NaiveDate>,
+    has_urgent: bool,
+) -> bool {
+    enabled && has_urgent && sent_on != Some(today)
+}
+
+async fn store_today(db: &DatabaseConnection, timezone: &str) -> NaiveDate {
+    let stmt = Statement::from_sql_and_values(
+        DatabaseBackend::Postgres,
+        "SELECT (NOW() AT TIME ZONE $1)::date AS today",
+        vec![timezone.into()],
+    );
+    match db.query_one_raw(stmt).await {
+        Ok(Some(row)) => match row.try_get::<NaiveDate>("", "today") {
+            Ok(date) => date,
+            Err(_) => Utc::now().date_naive(),
+        },
+        Ok(None) => Utc::now().date_naive(),
+        Err(err) => {
+            tracing::warn!(timezone, error = %err, "failed to resolve store local date, falling back to UTC");
+            Utc::now().date_naive()
+        }
+    }
+}
+
+fn admin_url(ctx: &AppContext) -> String {
+    let base = std::env::var("PUBLIC_URL")
+        .ok()
+        .map(|u| u.trim().trim_end_matches('/').to_string())
+        .filter(|u| u.starts_with("http"))
+        .unwrap_or_else(|| seo::public_url(ctx));
+    format!("{base}/admin/")
+}
+
+fn format_digest_alerts(language: Language, alerts: &[&Alert]) -> String {
+    alerts
+        .iter()
+        .map(|a| {
+            let label = match a.kind {
+                "out_of_stock" => language.pick(
+                    "item(ns) esgotado(s)",
+                    "artículo(s) agotado(s)",
+                    "item(s) out of stock",
+                ),
+                "refunds_open" => language.pick(
+                    "estorno(s) pendente(s) ou com falha",
+                    "reembolso(s) pendiente(s) o fallido(s)",
+                    "pending or failed refund(s)",
+                ),
+                "email_failing" => language.pick(
+                    "e-mail(s) que falharam no envio",
+                    "correo(s) que fallaron al enviarse",
+                    "e-mail(s) failing to send",
+                ),
+                "license_keys_out" => language.pick(
+                    "produto(s) sem chaves de licença na lista",
+                    "producto(s) sin claves de licencia en la lista",
+                    "product(s) out of license keys",
+                ),
+                other => other,
+            };
+            if a.examples.is_empty() {
+                format!("- {} {label}", a.count)
+            } else {
+                format!("- {} {label}: {}", a.count, a.examples.join(", "))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Sends at most one daily e-mail summary to active admins when there are critical alerts.
+/// Returns the number of queued e-mails.
+pub async fn send_alert_digest(ctx: &AppContext) -> Result<u64> {
+    if !mail::is_configured(ctx).await? {
+        return Ok(0);
+    }
+    let Some(settings) = store_settings::Entity::find_by_id("default".to_string())
+        .one(&ctx.db)
+        .await?
+    else {
+        return Ok(0);
+    };
+    let today = store_today(&ctx.db, &settings.timezone).await;
+    if !should_send_digest(
+        settings.alert_digest_enabled,
+        today,
+        settings.alert_digest_sent_on,
+        true,
+    ) {
+        return Ok(0);
+    }
+
+    let health = health(ctx).await?;
+    let urgent: Vec<&Alert> = health
+        .alerts
+        .iter()
+        .filter(|a| a.severity == "critical")
+        .collect();
+    if !should_send_digest(
+        settings.alert_digest_enabled,
+        today,
+        settings.alert_digest_sent_on,
+        !urgent.is_empty(),
+    ) {
+        return Ok(0);
+    }
+
+    let admins = users::Entity::find()
+        .filter(users::Column::Role.eq("admin"))
+        .filter(users::Column::IsActive.eq(true))
+        .all(&ctx.db)
+        .await?;
+    if admins.is_empty() {
+        return Ok(0);
+    }
+
+    let language = Language::from_locale(&settings.default_locale);
+    let summary = format_digest_alerts(language, &urgent);
+    let link = admin_url(ctx);
+
+    let txn = ctx.db.begin().await?;
+    let claimed = txn
+        .execute_raw(Statement::from_sql_and_values(
+            DatabaseBackend::Postgres,
+            "UPDATE store_settings \
+             SET alert_digest_sent_on = $1 \
+             WHERE id = 'default' \
+               AND alert_digest_enabled = true \
+               AND (alert_digest_sent_on IS NULL OR alert_digest_sent_on <> $1)",
+            vec![today.into()],
+        ))
+        .await?;
+    if claimed.rows_affected() == 0 {
+        txn.commit().await?;
+        return Ok(0);
+    }
+
+    for admin in &admins {
+        let email = email_texts::alert_digest(
+            language,
+            &settings.store_name,
+            &admin.email,
+            &summary,
+            &link,
+        );
+        mail::enqueue(&txn, email).await?;
+    }
+    txn.commit().await?;
+    Ok(admins.len() as u64)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -517,5 +798,96 @@ mod tests {
         ]));
         assert_eq!(list[0].name, "a");
         assert_eq!(list[1].quantity, 9);
+    }
+
+    #[test]
+    fn product_margin_sums_variants_skips_missing_cost_and_orders_desc() {
+        let p1 = Uuid::new_v4();
+        let p2 = Uuid::new_v4();
+        let p3 = Uuid::new_v4();
+        let (rows, without_cost) = compute_products_margin([
+            MarginInput {
+                product_id: p1,
+                title: "Shirt".to_string(),
+                quantity: 2,
+                unit_price_cents: 1000,
+                unit_cost_cents: Some(600),
+            },
+            MarginInput {
+                product_id: p1,
+                title: "Shirt".to_string(),
+                quantity: 1,
+                unit_price_cents: 1000,
+                unit_cost_cents: Some(500),
+            },
+            MarginInput {
+                product_id: p2,
+                title: "Jacket".to_string(),
+                quantity: 1,
+                unit_price_cents: 5000,
+                unit_cost_cents: Some(2000),
+            },
+            MarginInput {
+                product_id: p2,
+                title: "Jacket".to_string(),
+                quantity: 3,
+                unit_price_cents: 5000,
+                unit_cost_cents: None,
+            },
+            MarginInput {
+                product_id: p3,
+                title: "Freebie".to_string(),
+                quantity: 1,
+                unit_price_cents: 0,
+                unit_cost_cents: Some(100),
+            },
+        ]);
+
+        assert_eq!(without_cost, 3);
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].product_id, p2);
+        assert_eq!(rows[0].units, 1);
+        assert_eq!(rows[0].revenue_cents, 5000);
+        assert_eq!(rows[0].cost_cents, 2000);
+        assert_eq!(rows[0].margin_cents, 3000);
+        assert_eq!(rows[0].margin_pct, Some(60.0));
+
+        assert_eq!(rows[1].product_id, p1);
+        assert_eq!(rows[1].units, 3);
+        assert_eq!(rows[1].revenue_cents, 3000);
+        assert_eq!(rows[1].cost_cents, 1700);
+        assert_eq!(rows[1].margin_cents, 1300);
+        assert_eq!(rows[1].margin_pct, Some(43.3));
+
+        assert_eq!(rows[2].product_id, p3);
+        assert_eq!(rows[2].margin_cents, -100);
+        assert_eq!(rows[2].margin_pct, None);
+    }
+
+    #[test]
+    fn product_margin_caps_at_twenty() {
+        let items = (0..25).map(|i| MarginInput {
+            product_id: Uuid::new_v4(),
+            title: format!("Item {i:02}"),
+            quantity: 1,
+            unit_price_cents: 1000 + i * 100,
+            unit_cost_cents: Some(500),
+        });
+        let (rows, without_cost) = compute_products_margin(items);
+        assert_eq!(without_cost, 0);
+        assert_eq!(rows.len(), 20);
+        assert_eq!(rows[0].title, "Item 24");
+    }
+
+    #[test]
+    fn digest_decision_respects_enabled_date_and_urgency() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 10).unwrap();
+        let yesterday = NaiveDate::from_ymd_opt(2026, 12, 9).unwrap();
+
+        assert!(should_send_digest(true, today, None, true));
+        assert!(should_send_digest(true, today, Some(yesterday), true));
+        assert!(!should_send_digest(true, today, Some(today), true));
+        assert!(!should_send_digest(true, today, None, false));
+        assert!(!should_send_digest(false, today, None, true));
     }
 }

@@ -481,6 +481,7 @@ export interface StoreSettings {
   merchant_feed_enabled: boolean
   show_cookie_notice: boolean
   customer_messages_enabled: boolean
+  alert_digest_enabled: boolean
   tracking_scripts: TrackingScript[]
   brand_color: string | null
   logo_url: string | null
@@ -624,6 +625,16 @@ export interface Ranked {
   revenue_cents: number
 }
 
+export interface ProductMargin {
+  product_id: string
+  title: string
+  units: number
+  revenue_cents: number
+  cost_cents: number
+  margin_cents: number
+  margin_pct: number | null
+}
+
 export interface SalesReport {
   days: number
   current: SalesTotals
@@ -633,6 +644,8 @@ export interface SalesReport {
   payment_methods: Ranked[]
   new_customers: number
   returning_customers: number
+  products_margin: ProductMargin[]
+  items_without_cost: number
 }
 
 export interface StoreAlert {

@@ -230,6 +230,22 @@ pub const TEMPLATES: &[Template] = &[
     },
 ];
 
+/// Internal admin e-mail, kept out of `TEMPLATES` so it does not appear in customer e-mail settings.
+const ALERT_DIGEST: Template = Template {
+    key: "admin.alert_digest",
+    vars: &["alerts", "admin_link"],
+    subject: [
+        "Alertas urgentes na loja",
+        "Alertas urgentes en la tienda",
+        "Urgent store alerts",
+    ],
+    body: [
+        "Os seguintes alertas urgentes precisam de atenção:\n\n{alerts}\n\nAbra o painel:\n{admin_link}",
+        "Las siguientes alertas urgentes necesitan atención:\n\n{alerts}\n\nAbra el panel:\n{admin_link}",
+        "The following urgent alerts need your attention:\n\n{alerts}\n\nOpen the Admin:\n{admin_link}",
+    ],
+};
+
 pub fn template(key: &str) -> Option<&'static Template> {
     TEMPLATES.iter().find(|t| t.key == key)
 }
@@ -383,6 +399,30 @@ pub fn subscription_message(language: Language, store: &str, to: &str, kind: &st
 
 pub fn test_message(language: Language, store: &str, to: &str) -> Email {
     build(language, "test", store, to, Vec::new())
+}
+
+pub fn alert_digest(
+    language: Language,
+    store: &str,
+    to: &str,
+    alerts: &str,
+    admin_link: &str,
+) -> Email {
+    let tpl = Tpl {
+        key: ALERT_DIGEST.key,
+        language,
+        store: store.to_string(),
+        vars: vec![
+            ("alerts", alerts.to_string()),
+            ("admin_link", admin_link.to_string()),
+        ],
+        extra: None,
+        items: Vec::new(),
+    };
+    let i = index(language);
+    let mut email = compose(&tpl, to, ALERT_DIGEST.subject[i], ALERT_DIGEST.body[i]);
+    email.template = None;
+    email
 }
 
 /// The `{items}` text: one line per product.
@@ -622,5 +662,24 @@ mod tests {
         let mail = update(Language::English, "Shop", "shipped").unwrap();
         let mail = with_extra(mail, "Correios\nAB123".to_string());
         assert!(mail.body.contains("Correios\nAB123\n\nShop\n"));
+    }
+
+    #[test]
+    fn alert_digest_is_internal_and_fills_all_languages() {
+        assert!(template("admin.alert_digest").is_none());
+        for language in [Language::Portuguese, Language::Spanish, Language::English] {
+            let mail = alert_digest(
+                language,
+                "Loja",
+                "admin@example.com",
+                "- 2 items out of stock",
+                "https://shop.example.com/admin/",
+            );
+            assert!(mail.template.is_none());
+            assert!(!mail.subject.contains('{') && !mail.body.contains('{'));
+            assert!(mail.body.contains("- 2 items out of stock"));
+            assert!(mail.body.contains("https://shop.example.com/admin/"));
+            assert!(mail.subject.ends_with("· Loja"));
+        }
     }
 }

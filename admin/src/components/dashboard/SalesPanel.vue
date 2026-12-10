@@ -167,7 +167,7 @@ const method = (name: string) => ({ pix: 'Pix', boleto: 'Boleto', credit_card: t
                 <td class="num">{{ formatCents(p.revenue_cents) }}</td>
                 <td class="num">{{ formatCents(p.cost_cents) }}</td>
                 <td class="num">{{ formatCents(p.margin_cents) }}</td>
-                <td class="num">{{ p.margin_pct !== null ? `${p.margin_pct.toFixed(1)}%` : '—' }}</td>
+                <td class="num">{{ p.margin_pct !== null ? `${p.margin_pct.toLocaleString(currentLocale.value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%` : '—' }}</td>
               </tr>
             </tbody>
           </table>

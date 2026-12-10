@@ -734,6 +734,19 @@ pub async fn checkout_from_cart(
         return Err(Error::BadRequest("cart is empty".to_string()));
     }
 
+    // A signed-in customer cannot order with another customer's cart.
+    if authenticated_customer_id.is_some_and(|id| cart.customer_id.is_some_and(|owner| owner != id))
+    {
+        return Err(Error::NotFound);
+    }
+    // A line outside the limits would make the order total wrong.
+    if raw_items
+        .iter()
+        .any(|item| !(1..=super::cart::MAX_QUANTITY).contains(&item.quantity))
+    {
+        return Err(Error::BadRequest("invalid quantity in the cart".to_string()));
+    }
+
     // Ordenação determinística por variant_id evita deadlocks em checkouts concorrentes
     raw_items.sort_by_key(|item| item.variant_id);
 
@@ -897,7 +910,8 @@ pub async fn checkout_from_cart(
 
     let total_cents = compute_checkout_total(subtotal_cents, shipping_cents, applied_discount_cents);
     let order_number = generate_order_number();
-    let customer_id = authenticated_customer_id.or(cart.customer_id);
+    // Only a signed-in checkout goes to an account: knowing a cart id is not being its owner.
+    let customer_id = authenticated_customer_id;
     let expires_at = (Utc::now() + Duration::minutes(RESERVATION_TTL_MINUTES)).fixed_offset();
 
     orders::ActiveModel {

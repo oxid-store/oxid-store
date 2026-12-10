@@ -56,6 +56,8 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
   order anonymization, and the `customer.deleted` event.
 - After-sales: shipments with tracking, return requests with approval and restocking, and refund
   records, in the Admin and in the customer account.
+- `ai` plugin type and provider contract (`chat` export for messages, tool calls, usage, and
+  provider errors), scoped tool catalog shared with MCP, and Admin plugin test support.
 - `integration` plugin type: domain events, inbound webhooks, scheduled tasks and validated
   actions, with an example in `examples/plugin-hello-integration`.
 - Optional `refund_payment` export for payment plugins.

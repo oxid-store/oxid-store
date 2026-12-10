@@ -138,6 +138,98 @@ never log the input.
 
 ---
 
+### `ai` — AI Providers
+
+Connects the Admin to an AI provider using the store owner's own account. The most recently updated
+active `ai` plugin answers.
+
+The core always makes the request to the provider, never the browser. Keep the owner's API key as a
+secret field in `config_schema` (`"type": "secret"` or `"secret": true`): it is stored encrypted at
+rest and is never returned to the browser.
+
+If the plugin exposes an `endpoint` field in `config_schema`, the core automatically extracts its
+host and adds it to the Extism sandbox allowed hosts, so OpenAI-compatible servers (including local
+models) work without changing the manifest.
+
+A `chat` call may run for up to 120 seconds; other plugin calls stop after 10 seconds.
+
+Exported Wasm function:
+
+- `chat(input_json) -> output_json`
+
+**Input example:**
+
+```json
+{
+  "config": {
+    "api_key": "sk-...",
+    "model": "gpt-4o-mini",
+    "endpoint": "https://api.openai.com/v1"
+  },
+  "system": "You are a helpful store assistant.",
+  "messages": [
+    { "role": "user", "content": "How many orders do we have?" }
+  ],
+  "tools": [
+    {
+      "name": "get_dashboard_stats",
+      "description": "Returns current store metrics.",
+      "input_schema": { "type": "object", "properties": {} }
+    }
+  ],
+  "max_tokens": 1024
+}
+```
+
+Each entry in `messages` has `role` (`"user"`, `"assistant"`, or `"tool"`), `content`, optional
+`tool_calls` (only on `"assistant"` messages), and optional `tool_call_id` (only on `"tool"`
+messages).
+
+**Output example (tool call):**
+
+```json
+{
+  "message": {
+    "role": "assistant",
+    "content": "",
+    "tool_calls": [
+      {
+        "id": "call_1",
+        "name": "get_dashboard_stats",
+        "arguments": {}
+      }
+    ]
+  },
+  "stop": "tool_use",
+  "usage": {
+    "input_tokens": 142,
+    "output_tokens": 28
+  }
+}
+```
+
+**Output example (final reply):**
+
+```json
+{
+  "message": {
+    "role": "assistant",
+    "content": "You have 12 orders."
+  },
+  "stop": "end",
+  "usage": {
+    "input_tokens": 210,
+    "output_tokens": 14
+  }
+}
+```
+
+`stop` must be `"end"`, `"tool_use"`, or `"max_tokens"`. When the provider rejects or fails the
+request, return `{ "error": "clear reason" }`; the core turns it into a readable error. Never log
+the API key or customer data.
+
+---
+
 ### `integration` — ERPs, Carriers, CRMs and Automations
 
 Reacts to the store and asks it to make a limited set of changes. It never touches the database.
@@ -339,7 +431,7 @@ and honest.
 - `description` (optional, in `manifest.json`) is shown on the plugin page.
 - Fields with `"secret": true` or `"type": "password"` are never returned by the Admin API or MCP. They come back as `••••••••`; sending the mask keeps the saved value.
 - A plugin with an empty `required` field cannot be activated.
-- The Admin **Test** tab runs `address` and `shipping` plugins with the saved settings.
+- The Admin **Test** tab runs `address`, `shipping`, `email`, and `ai` plugins with the saved settings.
 
 ## 4. Installing via Admin
 

@@ -268,9 +268,9 @@ scopes and the same audit.
 | Scopes, rate limits, spending cap and the Audit Log | The call to the provider's API |
 
 - [ ] Chat screen in the Admin: stream the answer, show each tool call, and keep the history.
-- [ ] Plugin type `ai`: the contract between the core and a provider (messages and tool calls in,
+- [x] Plugin type `ai`: the contract between the core and a provider (messages and tool calls in,
   answer and tool calls out). Providers are plugins, in line with the product rule above.
-- [ ] The owner's own API key, stored encrypted like other plugin secrets and never sent back to the
+- [x] The owner's own API key, stored encrypted like other plugin secrets and never sent back to the
   browser. The core makes the request, not the browser.
 - [ ] Same tools and scopes as MCP. Anything that cannot be undone (delete, refund, bulk change)
   shows a confirmation card with what will happen, and runs only after the owner accepts it.

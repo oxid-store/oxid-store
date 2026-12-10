@@ -19,6 +19,8 @@ use crate::plugins::traits::{
 };
 
 const WASM_EXEC_TIMEOUT_MS: u64 = 10_000;
+/// An AI provider can take much longer than other plugins to answer one chat turn.
+const WASM_AI_CHAT_TIMEOUT_MS: u64 = 120_000;
 const WASM_MAX_MEMORY_PAGES: u32 = 1024; // 64 MB max linear memory per plugin call
 const BLOCKED_METADATA_HOSTS: [&str; 4] = [
     "169.254.169.254",
@@ -229,9 +231,14 @@ pub(crate) async fn call_extism_json_with_host(
     let functions = storage_data.as_ref().map(host_functions).unwrap_or_default();
     let counted = storage_data.clone();
 
+    let timeout_ms = if function_name == "chat" {
+        WASM_AI_CHAT_TIMEOUT_MS
+    } else {
+        WASM_EXEC_TIMEOUT_MS
+    };
     let output = tokio::task::spawn_blocking(move || {
         let mut manifest = Manifest::new([Wasm::file(&wasm_path)])
-            .with_timeout(Duration::from_millis(WASM_EXEC_TIMEOUT_MS))
+            .with_timeout(Duration::from_millis(timeout_ms))
             .with_memory_max(WASM_MAX_MEMORY_PAGES);
 
         if !allowed_hosts.is_empty() {

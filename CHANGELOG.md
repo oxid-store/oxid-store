@@ -39,6 +39,7 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 - Dashboard tabs: alerts (stock, waiting orders, refunds, e-mails, a fall in sales), sales of 7, 30
   or 90 days compared with the period before, and stock to restock or standing still. The same data
   is in the API and in the MCP tools `get_sales_report` and `get_store_alerts`.
+- Alerts behind a bell on every Admin page, with the reason of a failed e-mail and a dismiss button.
 - Log files in `storage/logs/`.
 - E-mail delivery by SMTP or an `email` plugin, and order e-mails.
 - Code on new devices for the Admin, remembered devices and a server command for recovery.

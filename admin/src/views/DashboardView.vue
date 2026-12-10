@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
   apiRequest,
   formatCents,
@@ -7,19 +8,30 @@ import {
   type OrderDetail,
   type Paginated,
   type SecurityStatus,
-  type StoreHealth,
 } from '../lib/api'
 import { statusLabel, t } from '../lib/i18n'
 import FeedbackBar from '../components/FeedbackBar.vue'
 import NavIcon, { type NavIconName } from '../components/NavIcon.vue'
 import { awaitingCount, refreshAwaitingCount } from '../composables/useInbox'
-import AlertList from '../components/dashboard/AlertList.vue'
+import { health, refreshAlerts } from '../composables/useAlerts'
 import SalesPanel from '../components/dashboard/SalesPanel.vue'
 import StockPanel from '../components/dashboard/StockPanel.vue'
 
 const tab = ref<'today' | 'sales' | 'stock'>('today')
 const TABS = ['today', 'sales', 'stock'] as const
-const health = ref<StoreHealth | null>(null)
+const route = useRoute()
+const router = useRouter()
+// The bell sends here to show what has to be restocked.
+watch(
+  () => route.query.tab,
+  (value) => {
+    if (value !== 'stock') return
+    tab.value = 'stock'
+    // Cleared so the same link works again after changing tabs.
+    router.replace({ query: {} })
+  },
+  { immediate: true },
+)
 const stats = ref<DashboardStats | null>(null)
 const recentOrders = ref<OrderDetail[]>([])
 const loading = ref(true)
@@ -52,9 +64,7 @@ onMounted(async () => {
   apiRequest<SecurityStatus>('/api/v1/admin/auth/security')
     .then((status) => (unprotected.value = status.production && !status.code_required))
     .catch(() => {})
-  apiRequest<StoreHealth>('/api/v1/admin/dashboard/health')
-    .then((data) => (health.value = data))
-    .catch(() => {})
+  refreshAlerts(true)
   apiRequest<Record<string, number>>('/api/v1/admin/orders/counts')
     .then((counts) => (orderCounts.value = counts))
     .catch(() => {})
@@ -107,7 +117,6 @@ onMounted(async () => {
       </template>
 
       <div v-else class="bento">
-        <AlertList v-if="health" :alerts="health.alerts" @stock="tab = 'stock'" />
         <section class="card col-12">
           <div class="card__head"><span>{{ t('dash.todo') }}</span></div>
           <p v-if="!pending.length" class="muted">{{ t('dash.todoEmpty') }}</p>

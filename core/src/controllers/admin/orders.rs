@@ -103,6 +103,15 @@ pub(crate) async fn store_health(
     format::json(crate::services::reports::health(&ctx).await?)
 }
 
+pub(crate) async fn dismiss_alert(
+    _admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    Json(input): Json<crate::services::reports::DismissInput>,
+) -> Result<Response> {
+    crate::services::reports::dismiss(&ctx, input).await?;
+    format::empty_json()
+}
+
 pub(crate) async fn dashboard(_admin: AuthAdmin, State(ctx): State<AppContext>) -> Result<Response> {
     let stats = checkout::get_dashboard_stats(&ctx).await?;
     format::json(stats)

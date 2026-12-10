@@ -1,4 +1,5 @@
 pub mod admin_login_challenges;
+pub mod alert_dismissals;
 pub mod api_tokens;
 pub mod audit_logs;
 pub mod cart_items;

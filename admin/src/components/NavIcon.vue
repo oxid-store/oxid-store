@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Inline stroke icons for the sidebar, so the admin needs no icon dependency.
 const PATHS = {
+  bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4',
   security: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4',
   privacy: 'M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3M12 15v2',
   dashboard: 'M3 3h8v8H3zM13 3h8v5h-8zM13 12h8v9h-8zM3 15h8v6H3z',

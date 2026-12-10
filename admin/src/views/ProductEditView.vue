@@ -5,6 +5,7 @@ import {
   apiRequest,
   formatCents,
   type CollectionModel,
+  type LicenseMode,
   type ManufacturerModel,
   type MediaAsset,
   type ProductDetail,
@@ -18,6 +19,7 @@ import MoneyInput from '../components/MoneyInput.vue'
 import MediaPickerModal from '../components/MediaPickerModal.vue'
 import EntityAuditHistory from '../components/EntityAuditHistory.vue'
 import ProductFiles from '../components/ProductFiles.vue'
+import ProductLicenseKeys from '../components/ProductLicenseKeys.vue'
 import { confirmDanger } from '../lib/confirm'
 
 type Tab = 'general' | 'fiscal' | 'variants' | 'media' | 'files' | 'history'
@@ -67,6 +69,7 @@ const form = reactive({
   status: 'draft' as 'draft' | 'active' | 'archived',
   product_type: 'physical' as 'physical' | 'digital',
   subscription_only: false,
+  license_mode: 'none' as LicenseMode,
   description: '',
   seo_title: '',
   seo_description: '',
@@ -193,6 +196,7 @@ function resetGeneral() {
   form.status = p.status
   form.product_type = p.product_type
   form.subscription_only = p.subscription_only
+  form.license_mode = p.license_mode || 'none'
   form.description = p.description || ''
   form.seo_title = p.seo_title || ''
   form.seo_description = p.seo_description || ''
@@ -323,6 +327,7 @@ async function saveProduct(): Promise<boolean> {
         status: form.status,
         product_type: form.product_type,
         subscription_only: form.product_type === 'digital' && form.subscription_only,
+        license_mode: form.product_type === 'digital' ? form.license_mode : 'none',
         description: form.description,
         seo_title: form.seo_title,
         seo_description: form.seo_description,
@@ -675,6 +680,19 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
                   {{ t('pe.subscriptionOnlyHint') }}
                   <router-link to="/subscriptions" style="color: inherit">{{ t('nav.subscriptions') }}</router-link>
                 </span>
+                <div class="field-wrap" style="margin-top: 12px">
+                  <label class="label" for="pe-license-mode">{{ t('lic.modeLabel') }}</label>
+                  <select id="pe-license-mode" v-model="form.license_mode" class="field">
+                    <option value="none">{{ t('lic.modeNone') }}</option>
+                    <option value="generated">{{ t('lic.modeGenerated') }}</option>
+                    <option value="list">{{ t('lic.modeList') }}</option>
+                  </select>
+                  <span class="muted" style="font-size: 12px">{{ t('lic.modeHint') }}</span>
+                </div>
+                <ProductLicenseKeys
+                  v-if="product && form.license_mode === 'list'"
+                  :product-id="product.id"
+                />
               </template>
             </div>
           </div>

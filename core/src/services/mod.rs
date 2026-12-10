@@ -21,6 +21,7 @@ pub mod email_templates;
 pub mod email_texts;
 pub mod events;
 pub mod integrations;
+pub mod license_keys;
 pub mod mail;
 pub mod manufacturers;
 pub mod media;

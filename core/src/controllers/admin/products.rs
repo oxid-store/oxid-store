@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use crate::services::{
     auth::AuthAdmin,
+    license_keys,
     product_files,
     catalog::{
         self, CreateProductInput, CreateVariantInput, ListProductsFilter, UpdateProductInput,
@@ -142,6 +143,23 @@ pub(crate) async fn delete_file(
 ) -> Result<Response> {
     product_files::delete(&ctx, id, file_id, &admin.audit_actor()).await?;
     format::empty()
+}
+
+pub(crate) async fn license_keys_summary(
+    _admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    Path(id): Path<Uuid>,
+) -> Result<Response> {
+    format::json(license_keys::get_summary(&ctx, id).await?)
+}
+
+pub(crate) async fn add_license_keys(
+    admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    Path(id): Path<Uuid>,
+    Json(input): Json<license_keys::AddKeysInput>,
+) -> Result<Response> {
+    format::json(license_keys::add_keys(&ctx, id, input, &admin.audit_actor()).await?)
 }
 
 pub(crate) async fn upload_image(

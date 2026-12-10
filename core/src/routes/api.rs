@@ -280,6 +280,8 @@ fn admin_products() -> Routes {
             )),
         )
         .add("/{id}/files/{file_id}", delete(handlers::delete_file))
+        .add("/{id}/license-keys", get(handlers::license_keys_summary))
+        .add("/{id}/license-keys", post(handlers::add_license_keys))
         .add("/{id}/images", post(handlers::upload_image))
         .add("/{id}/images/attach", post(handlers::attach_image))
         .add("/{id}/images/reorder", put(handlers::reorder_images))

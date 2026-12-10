@@ -182,6 +182,16 @@ export interface OrderItem {
   unit_price_cents: number
 }
 
+export interface LicenseKeyView {
+  id: string
+  product_id: string
+  product_title: string
+  order_item_id: string | null
+  key: string
+  assigned_at: string | null
+  revoked: boolean
+}
+
 export interface OrderDetail {
   customer_name?: string | null
   id: string
@@ -196,6 +206,7 @@ export interface OrderDetail {
   payment_external_id: string | null
   payment_payload: Record<string, unknown>
   items: OrderItem[]
+  license_keys?: LicenseKeyView[]
   reservation_expires_at?: string | null
   shipping_address: Record<string, unknown>
   unread_from_staff: number

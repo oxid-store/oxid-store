@@ -220,10 +220,21 @@ impl EventSubscriber for OrderEmailSubscriber {
             }
         }
         if status == "paid" {
-            if let Ok(list) = downloads::list_for_order(&self.ctx, order.id).await {
-                if let Some(block) = downloads::email_block(&list, language) {
-                    email = email_texts::with_extra(email, block);
-                }
+            let dl_block = match downloads::list_for_order(&self.ctx, order.id).await {
+                Ok(list) => downloads::email_block(&list, language),
+                Err(_) => None,
+            };
+            let key_block = match crate::services::license_keys::list_for_order(&self.ctx.db, order.id).await {
+                Ok(keys) => crate::services::license_keys::email_block(&keys, language),
+                Err(_) => None,
+            };
+            let extra = [dl_block, key_block]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join("\n\n");
+            if !extra.is_empty() {
+                email = email_texts::with_extra(email, extra);
             }
         }
         mail::enqueue(txn, email).await?;

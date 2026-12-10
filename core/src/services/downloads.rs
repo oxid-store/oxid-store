@@ -20,7 +20,7 @@ use crate::{
         audit::{self, AuditActor},
         email_texts,
         events::{self, DomainEventInput},
-        mail, product_files as files, store_settings, webhooks,
+        license_keys, mail, product_files as files, store_settings, webhooks,
     },
 };
 
@@ -125,6 +125,11 @@ pub async fn list_for_order(ctx: &AppContext, order_id: Uuid) -> Result<Vec<Down
         .await?
         .ok_or_else(|| Error::NotFound)?;
     let access = order_has_access(ctx, &order).await?;
+    // Keys are revoked only when the order is canceled or fully refunded: closing the downloads
+    // for a while must not take the customer's key away for good.
+    if access {
+        license_keys::assign_for_order(ctx, order_id).await?;
+    }
     let files = if access {
         order_files(ctx, order_id).await?
     } else {
@@ -247,13 +252,8 @@ pub fn email_block(list: &[DownloadView], language: email_texts::Language) -> Op
     ))
 }
 
-/// Admin: e-mail the order's download links again.
+/// Admin: e-mail the order's download links and license keys again.
 pub async fn resend(ctx: &AppContext, order_id: Uuid, actor: &AuditActor) -> Result<()> {
-    if public_base().is_none() {
-        return Err(Error::BadRequest(
-            "set PUBLIC_URL to the store's address to e-mail download links".to_string(),
-        ));
-    }
     if !mail::is_configured(ctx).await? {
         return Err(Error::BadRequest("e-mail sending is not set up".to_string()));
     }
@@ -269,10 +269,29 @@ pub async fn resend(ctx: &AppContext, order_id: Uuid, actor: &AuditActor) -> Res
     .filter(|e| e.contains('@'))
     .ok_or_else(|| Error::BadRequest("the order has no e-mail address".to_string()))?;
     let list = list_for_order(ctx, order_id).await?;
+    let open_downloads: Vec<DownloadView> = list.into_iter().filter(|d| d.url.is_some()).collect();
+    let keys = license_keys::list_for_order(&ctx.db, order_id).await?;
     let language_store = store_settings::get_settings(ctx).await?;
     let language = email_texts::Language::from_locale(&language_store.default_locale);
-    let block = email_block(&list.into_iter().filter(|d| d.url.is_some()).collect::<Vec<_>>(), language)
-        .ok_or_else(|| Error::BadRequest("this order has no open downloads".to_string()))?;
+    let key_block = license_keys::email_block(&keys, language);
+    if !open_downloads.is_empty() && public_base().is_none() && key_block.is_none() {
+        return Err(Error::BadRequest(
+            "set PUBLIC_URL to the store's address to e-mail download links".to_string(),
+        ));
+    }
+    let dl_block = if public_base().is_some() {
+        email_block(&open_downloads, language)
+    } else {
+        None
+    };
+    let block = [dl_block, key_block]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    if block.is_empty() {
+        return Err(Error::BadRequest("this order has no open downloads".to_string()));
+    }
     let email = email_texts::downloads_message(
         language,
         &language_store.store_name,

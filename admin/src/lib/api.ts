@@ -156,6 +156,33 @@ export interface ProductFile {
   created_at: string
 }
 
+export type LicenseMode = 'none' | 'generated' | 'list'
+
+export interface LicenseKeyView {
+  id: string
+  product_id: string
+  product_title: string
+  order_item_id: string | null
+  key: string
+  assigned_at: string | null
+  revoked: boolean
+}
+
+export interface LicensePoolSummary {
+  product_id: string
+  license_mode: LicenseMode
+  available: number
+  assigned: number
+  revoked: number
+  total: number
+}
+
+export interface AddLicenseKeysResult {
+  added: number
+  skipped: number
+  summary: LicensePoolSummary
+}
+
 export interface ProductDetail {
   id: string
   title: string
@@ -172,6 +199,7 @@ export interface ProductDetail {
   status: 'draft' | 'active' | 'archived'
   product_type: 'physical' | 'digital'
   subscription_only: boolean
+  license_mode: LicenseMode
   metadata: Record<string, unknown>
   collection_ids: string[]
   collections: CollectionModel[]
@@ -242,6 +270,7 @@ export interface OrderDetail {
   reservation_expires_at: string | null
   awaiting_reply: boolean
   items: OrderItem[]
+  license_keys: LicenseKeyView[]
   created_at: string
   updated_at: string
 }

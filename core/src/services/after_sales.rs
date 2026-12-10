@@ -878,6 +878,21 @@ async fn finish_refund(
     active.updated_at = Set(Utc::now().fixed_offset());
     let saved = active.update(&txn).await?;
     announce_refund(&txn, &saved, actor).await?;
+    if status == "completed" {
+        if let Some(order) = orders::Entity::find_by_id(saved.order_id).one(&txn).await? {
+            let refunded: i64 = refunds::Entity::find()
+                .filter(refunds::Column::OrderId.eq(saved.order_id))
+                .filter(refunds::Column::Status.ne("failed"))
+                .all(&txn)
+                .await?
+                .iter()
+                .map(|r| r.amount_cents)
+                .sum();
+            if refunded >= order.total_cents {
+                crate::services::license_keys::revoke_for_order(&txn, saved.order_id).await?;
+            }
+        }
+    }
     txn.commit().await?;
     Ok(saved)
 }
@@ -957,6 +972,9 @@ pub async fn create_refund(
     .insert(&txn)
     .await?;
     announce_refund(&txn, &refund, actor).await?;
+    if committed + refund.amount_cents >= order.total_cents {
+        crate::services::license_keys::revoke_for_order(&txn, order_id).await?;
+    }
     txn.commit().await?;
 
     let Some((slug, payment_external_id)) = payment else {
@@ -1142,6 +1160,9 @@ pub async fn record_gateway_refund(
             .insert(&txn)
             .await?;
             announce_refund(&txn, &refund, actor).await?;
+            if committed + refund.amount_cents >= order.total_cents {
+                crate::services::license_keys::revoke_for_order(&txn, order.id).await?;
+            }
             txn.commit().await?;
             Ok(Some(refund))
         }

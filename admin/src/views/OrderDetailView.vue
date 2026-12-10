@@ -360,6 +360,26 @@ onMounted(loadOrder)
 
       <OrderDownloads :key="`${order.id}-${order.status}`" :order-id="order.id" />
 
+      <section
+        v-if="order.license_keys && order.license_keys.length > 0"
+        class="card col-12"
+        style="display: grid; gap: 12px"
+      >
+        <div class="card__head" style="margin-bottom: 0">
+          <span>{{ t('lic.orderTitle') }}</span>
+          <span class="tag mono">{{ order.license_keys.length }}</span>
+        </div>
+        <ul class="list">
+          <li v-for="k in order.license_keys" :key="k.id" style="flex-wrap: wrap; gap: 10px">
+            <div>
+              <div class="mono" style="color: var(--color-white)">{{ k.key }}</div>
+              <div class="muted" style="font-size: 12px">{{ k.product_title }}</div>
+            </div>
+            <span v-if="k.revoked" class="tag">{{ t('lic.revoked') }}</span>
+          </li>
+        </ul>
+      </section>
+
       <!-- Reloads when the status changes, and tells the page when a shipment moves the order. -->
       <OrderAfterSales :key="`${order.id}-${order.status}`" :order-id="order.id" :order-status="order.status" :total-cents="order.total_cents" @changed="refreshStatus" />
 

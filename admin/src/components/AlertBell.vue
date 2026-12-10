@@ -23,6 +23,7 @@ const LINKS: Record<string, string> = {
   paid_waiting: '/orders?status=paid',
   refunds_open: '/orders',
   email_failing: '/security',
+  license_keys_out: '/products',
 }
 const link = (kind: string) => {
   const to = LINKS[kind]

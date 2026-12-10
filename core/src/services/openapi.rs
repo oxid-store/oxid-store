@@ -101,6 +101,8 @@ const ENDPOINTS: &[(&str, &str, Auth, Body, &str)] = &[
     ("GET", "/api/v1/admin/auth/devices", Auth::Staff, Body::None, "Remembered devices"),
     ("DELETE", "/api/v1/admin/auth/devices/{id}", Auth::Staff, Body::None, "Forget a device"),
     ("POST", "/api/v1/admin/auth/password", Auth::Staff, Body::Json(schema::<crate::services::team::OwnPasswordInput>), "Change your own password"),
+    ("GET", "/api/v1/admin/ai/status", Auth::Owner, Body::None, "Which AI provider answers the chat"),
+    ("POST", "/api/v1/admin/ai/chat", Auth::Owner, Body::Json(schema::<crate::services::ai_chat::ChatRequest>), "Send a message to the AI chat, or decide on its actions"),
     ("GET", "/api/v1/admin/team", Auth::Owner, Body::None, "List team members"),
     ("POST", "/api/v1/admin/team", Auth::Owner, Body::Json(schema::<crate::services::team::NewMemberInput>), "Add a team member"),
     ("PATCH", "/api/v1/admin/team/{id}", Auth::Owner, Body::Json(schema::<crate::services::team::UpdateMemberInput>), "Change a member's name, role, access or password"),

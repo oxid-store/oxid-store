@@ -3,6 +3,7 @@ pub mod account;
 pub mod admin_login;
 pub mod after_sales;
 pub mod ai;
+pub mod ai_chat;
 pub mod api_tokens;
 pub mod audit;
 pub mod auth;

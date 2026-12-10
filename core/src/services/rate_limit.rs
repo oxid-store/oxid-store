@@ -23,6 +23,8 @@ pub struct Limit {
     window: Duration,
 }
 
+/// Messages to the AI chat from one admin.
+pub const AI_CHAT: Limit = Limit::new("ai_chat", 20, 60);
 /// Sign-in attempts from one address.
 pub const LOGIN: Limit = Limit::new("login", 10, 60);
 /// New accounts from one address.

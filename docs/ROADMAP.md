@@ -267,19 +267,22 @@ scopes and the same audit.
 | Chat screen, conversation history, tool execution and confirmation cards | One `ai` plugin per provider: Claude, OpenAI, Gemini, or any OpenAI-compatible server (local models included) |
 | Scopes, rate limits, spending cap and the Audit Log | The call to the provider's API |
 
-- [ ] Chat screen in the Admin: stream the answer, show each tool call, and keep the history.
+- [x] Chat screen in the Admin, showing each tool call. Only the store owner can use it, and the
+  conversation stays in the browser tab. Still open: stream the answer and keep the history in the
+  store.
 - [x] Plugin type `ai`: the contract between the core and a provider (messages and tool calls in,
   answer and tool calls out). Providers are plugins, in line with the product rule above.
 - [x] The owner's own API key, stored encrypted like other plugin secrets and never sent back to the
   browser. The core makes the request, not the browser.
-- [ ] Same tools and scopes as MCP. Anything that cannot be undone (delete, refund, bulk change)
-  shows a confirmation card with what will happen, and runs only after the owner accepts it.
-- [ ] Each staff role sees only the tools its role allows. The Audit Log records the AI chat as the
-  actor, with the staff member who asked.
-- [ ] Limits: requests per minute, a monthly spending cap and a maximum number of tool calls per
-  message.
-- [ ] Privacy: the chat can send customer data to the provider, so the screen says so, and a setting
-  keeps personal data (e-mail, document, phone, address) out of what the AI receives.
+- [x] Same tools as MCP. Every action that changes something shows a confirmation card with what
+  will happen, and runs only after the owner accepts it. Tools that carry secrets or export
+  personal data are not offered.
+- [ ] Each staff role sees only the tools its role allows (today the chat is for the owner only).
+  Done: the Audit Log records the AI chat as the actor, with the staff member who asked.
+- [ ] A monthly spending cap. Done: 20 messages a minute and at most 8 steps per message.
+- [x] Privacy: the screen says that data goes to the provider, and personal data (e-mail,
+  document, phone, address) is hidden from tool results unless the owner switches that off. Text
+  that customers typed freely may still hold personal data.
 
 ## Phase 15 · Asaas payment plugin
 

@@ -1195,7 +1195,7 @@ fn import_rows(args: &Value) -> Result<Vec<Value>> {
         .ok_or_else(|| Error::BadRequest("'rows' must be a list".to_string()))
 }
 
-async fn execute_tool(
+pub(crate) async fn execute_tool(
     ctx: &AppContext,
     name: &str,
     args: Value,

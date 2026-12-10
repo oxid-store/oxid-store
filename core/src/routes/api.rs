@@ -22,6 +22,7 @@ pub fn register(routes: AppRoutes) -> AppRoutes {
         .add_route(admin_status())
         .add_route(admin_auth())
         .add_route(admin_team())
+        .add_route(admin_ai())
         .add_route(admin_email())
         .add_route(admin_email_templates())
         .add_route(admin_audit_logs())
@@ -240,6 +241,15 @@ fn admin_auth() -> Routes {
         .add("/security", get(handlers::security))
         .add("/devices", get(handlers::list_devices))
         .add("/devices/{id}", delete(handlers::revoke_device))
+}
+
+fn admin_ai() -> Routes {
+    use crate::controllers::admin::ai as handlers;
+
+    Routes::new()
+        .prefix("/api/v1/admin/ai")
+        .add("/status", get(handlers::status))
+        .add("/chat", post(handlers::chat))
 }
 
 fn admin_team() -> Routes {

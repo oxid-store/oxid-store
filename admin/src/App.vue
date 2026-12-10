@@ -6,6 +6,8 @@ import { clearToken, isOwner, loadCurrentUser } from './lib/api'
 import { AVAILABLE_LOCALES, currentLocale, setLocale, t } from './lib/i18n'
 import { awaitingCount, refreshAwaitingCount } from './composables/useInbox'
 import ConfirmHost from './components/ConfirmHost.vue'
+import AlertBell from './components/AlertBell.vue'
+import { refreshAlerts } from './composables/useAlerts'
 
 const RAIL_COLLAPSED_KEY = 'oxidstore_rail_collapsed'
 const GROUPS_COLLAPSED_KEY = 'oxidstore_groups_collapsed'
@@ -30,7 +32,9 @@ const collapsedGroups = reactive<Record<string, boolean>>(loadCollapsedGroups())
 
 let inboxTimer: ReturnType<typeof setInterval>
 function pollInbox() {
-  if (!isPublic.value && !document.hidden) refreshAwaitingCount()
+  if (isPublic.value || document.hidden) return
+  refreshAwaitingCount()
+  refreshAlerts()
 }
 watch(() => route.path, pollInbox)
 watch(() => route.path, () => isPublic.value || loadCurrentUser())
@@ -309,6 +313,8 @@ function logout() {
         </button>
       </div>
     </aside>
+
+    <AlertBell />
 
     <main class="ob-main">
       <router-view />

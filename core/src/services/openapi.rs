@@ -173,6 +173,7 @@ const ENDPOINTS: &[(&str, &str, Auth, Body, &str)] = &[
     ("GET", "/api/v1/admin/dashboard", Auth::Staff, Body::None, "Dashboard numbers"),
     ("GET", "/api/v1/admin/dashboard/sales", Auth::Staff, Body::Query(schema::<crate::services::reports::ReportQuery>), "Sales of a period, compared with the one before"),
     ("GET", "/api/v1/admin/dashboard/health", Auth::Staff, Body::None, "Alerts and stock to restock"),
+    ("POST", "/api/v1/admin/dashboard/alerts/dismiss", Auth::Staff, Body::Json(schema::<crate::services::reports::DismissInput>), "Hide an alert until something new joins it"),
     ("GET", "/api/v1/admin/orders", Auth::Staff, Body::Query(schema::<crate::services::checkout::ListOrdersFilter>), "List orders"),
     ("GET", "/api/v1/admin/orders/counts", Auth::Staff, Body::None, "Orders per status"),
     ("GET", "/api/v1/admin/orders/{id}", Auth::Staff, Body::None, "One order"),

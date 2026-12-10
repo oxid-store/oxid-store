@@ -2,13 +2,15 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use chrono::{DateTime, Duration, FixedOffset, Utc};
+use chrono::{DateTime, Datelike, Duration, FixedOffset, Utc};
 use loco_rs::prelude::*;
-use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+use sea_orm::{sea_query::OnConflict, ColumnTrait, EntityTrait, QueryFilter, Set};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::models::{email_outbox, order_items, orders, product_variants, products, refunds};
+use crate::models::{
+    alert_dismissals, email_outbox, order_items, orders, product_variants, products, refunds,
+};
 
 /// Statuses of an order whose money came in. A canceled order is out, and so is its refund.
 const SOLD: [&str; 5] = ["paid", "processing", "shipped", "delivered", "returned"];
@@ -219,6 +221,14 @@ pub struct Alert {
     pub count: u64,
     /// A few names or numbers to recognize what it is about.
     pub examples: Vec<String>,
+    /// Everything it covers; send it back to dismiss the alert.
+    pub keys: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct DismissInput {
+    pub kind: String,
+    pub keys: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -247,13 +257,59 @@ fn days_left(available: i32, sold_30d: i64) -> Option<i64> {
     (sold_30d > 0).then(|| i64::from(available.max(0)) * 30 / sold_30d)
 }
 
-fn alert(kind: &'static str, severity: &'static str, names: Vec<String>) -> Option<Alert> {
-    (!names.is_empty()).then(|| Alert {
+/// `items` are (what identifies it, how to name it).
+fn alert(
+    kind: &'static str,
+    severity: &'static str,
+    items: Vec<(String, String)>,
+) -> Option<Alert> {
+    (!items.is_empty()).then(|| Alert {
         kind,
         severity,
-        count: names.len() as u64,
-        examples: names.into_iter().take(3).collect(),
+        count: items.len() as u64,
+        examples: items
+            .iter()
+            .map(|(_, name)| name.clone())
+            .filter(|name| !name.is_empty())
+            .take(3)
+            .collect(),
+        keys: items.into_iter().map(|(key, _)| key).collect(),
     })
+}
+
+/// Dismissed while it brings nothing that was not there at the time.
+fn dismissed(alert: &Alert, before: &HashSet<String>) -> bool {
+    alert.keys.iter().all(|key| before.contains(key))
+}
+
+pub async fn dismiss(ctx: &AppContext, input: DismissInput) -> Result<()> {
+    const KINDS: [&str; 6] = [
+        "out_of_stock",
+        "running_out",
+        "paid_waiting",
+        "refunds_open",
+        "email_failing",
+        "sales_drop",
+    ];
+    if !KINDS.contains(&input.kind.as_str()) || input.keys.len() > 5000 {
+        return Err(Error::BadRequest("unknown alert".to_string()));
+    }
+    alert_dismissals::Entity::insert(alert_dismissals::ActiveModel {
+        kind: Set(input.kind),
+        keys: Set(serde_json::json!(input.keys)),
+        dismissed_at: Set(Utc::now().fixed_offset()),
+    })
+    .on_conflict(
+        OnConflict::column(alert_dismissals::Column::Kind)
+            .update_columns([
+                alert_dismissals::Column::Keys,
+                alert_dismissals::Column::DismissedAt,
+            ])
+            .to_owned(),
+    )
+    .exec(&ctx.db)
+    .await?;
+    Ok(())
 }
 
 /// A fall worth a warning: half or less of a week that had a few sales.
@@ -318,39 +374,54 @@ pub async fn health(ctx: &AppContext) -> Result<Health> {
     restock.sort_by_key(|r| (r.available > 0, r.days_left, -r.sold_30d));
     idle.sort_by_key(|r| -i64::from(r.available));
 
-    let waiting: Vec<String> = orders::Entity::find()
+    let waiting: Vec<(String, String)> = orders::Entity::find()
         .filter(orders::Column::Status.eq("paid"))
         .filter(orders::Column::UpdatedAt.lt(now - Duration::days(2)))
         .all(&ctx.db)
         .await?
         .into_iter()
-        .map(|o| o.order_number)
+        .map(|o| (o.order_number.clone(), o.order_number))
         .collect();
     let open_refunds = refunds::Entity::find()
         .filter(refunds::Column::Status.is_in(["pending", "failed"]))
         .filter(refunds::Column::CreatedAt.gte(now - Duration::days(30)))
         .all(&ctx.db)
         .await?;
-    let refunded_orders: Vec<String> = orders::Entity::find()
+    let numbers: HashMap<Uuid, String> = orders::Entity::find()
         .filter(orders::Column::Id.is_in(open_refunds.iter().map(|r| r.order_id)))
         .all(&ctx.db)
         .await?
         .into_iter()
-        .map(|o| o.order_number)
+        .map(|o| (o.id, o.order_number))
         .collect();
-    let failing: Vec<String> = email_outbox::Entity::find()
+    let refunded_orders: Vec<(String, String)> = open_refunds
+        .iter()
+        .map(|r| {
+            let number = numbers.get(&r.order_id).cloned().unwrap_or_default();
+            (r.id.to_string(), number)
+        })
+        .collect();
+    let failing: Vec<(String, String)> = email_outbox::Entity::find()
         .filter(email_outbox::Column::SentAt.is_null())
         .filter(email_outbox::Column::LastError.is_not_null())
         .filter(email_outbox::Column::CreatedAt.gte(now - Duration::days(7)))
         .all(&ctx.db)
         .await?
         .into_iter()
-        .map(|m| m.subject)
+        .map(|m| {
+            let reason: String = m.last_error.unwrap_or_default().chars().take(200).collect();
+            let name = format!("{} → {}: {reason}", m.subject, m.recipient);
+            (m.id.to_string(), name)
+        })
         .collect();
 
     let (out, short): (Vec<&StockRow>, Vec<&StockRow>) =
         restock.iter().partition(|r| r.available <= 0);
-    let names = |rows: Vec<&StockRow>| rows.into_iter().map(|r| r.name.clone()).collect();
+    let names = |rows: Vec<&StockRow>| {
+        rows.into_iter()
+            .map(|r| (r.sku.clone(), r.name.clone()))
+            .collect()
+    };
     let mut alerts: Vec<Alert> = [
         alert("out_of_stock", "critical", names(out)),
         alert("refunds_open", "critical", refunded_orders),
@@ -362,22 +433,30 @@ pub async fn health(ctx: &AppContext) -> Result<Health> {
     .flatten()
     .collect();
 
-    let week = sales(
-        ctx,
-        ReportQuery {
-            days: Some(7),
-            tz_offset: None,
-        },
-    )
-    .await?;
-    if dropped(&week.current, &week.previous) {
-        alerts.push(Alert {
-            kind: "sales_drop",
-            severity: "warning",
-            count: 1,
-            examples: Vec::new(),
-        });
+    let week_ago = now - Duration::days(7);
+    let fortnight = orders::Entity::find()
+        .filter(orders::Column::CreatedAt.gte(now - Duration::days(14)))
+        .all(&ctx.db)
+        .await?;
+    let refunded = refunded_by_order(ctx, fortnight.iter().map(|o| o.id).collect()).await?;
+    let (last, before): (Vec<_>, Vec<_>) = fortnight.iter().partition(|o| o.created_at >= week_ago);
+    if dropped(&totals(&last, &refunded), &totals(&before, &refunded)) {
+        // One key per calendar week, so dismissing it does not silence next week's.
+        let week = now.iso_week();
+        let key = format!("{}-{}", week.year(), week.week());
+        alerts.extend(alert("sales_drop", "warning", vec![(key, String::new())]));
     }
+
+    let seen: HashMap<String, HashSet<String>> = alert_dismissals::Entity::find()
+        .all(&ctx.db)
+        .await?
+        .into_iter()
+        .map(|d| {
+            let keys = serde_json::from_value(d.keys).unwrap_or_default();
+            (d.kind, keys)
+        })
+        .collect();
+    alerts.retain(|a| !seen.get(a.kind).is_some_and(|keys| dismissed(a, keys)));
 
     restock.truncate(20);
     idle.truncate(20);
@@ -407,6 +486,24 @@ mod tests {
         assert!(!dropped(&week(4, 600), &week(6, 1000)));
         // Too few sales before to say anything.
         assert!(!dropped(&week(0, 0), &week(2, 1000)));
+    }
+
+    #[test]
+    fn a_dismissed_alert_returns_only_with_something_new() {
+        let items = |keys: &[&str]| {
+            keys.iter()
+                .map(|k| (k.to_string(), k.to_string()))
+                .collect()
+        };
+        let seen = HashSet::from(["a".to_string(), "b".to_string()]);
+        assert!(dismissed(
+            &alert("x", "warning", items(&["a"])).unwrap(),
+            &seen
+        ));
+        assert!(!dismissed(
+            &alert("x", "warning", items(&["a", "c"])).unwrap(),
+            &seen
+        ));
     }
 
     #[test]

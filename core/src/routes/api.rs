@@ -377,6 +377,7 @@ fn admin_orders() -> Routes {
         .add("/dashboard", get(handlers::dashboard))
         .add("/dashboard/sales", get(handlers::sales_report))
         .add("/dashboard/health", get(handlers::store_health))
+        .add("/dashboard/alerts/dismiss", post(handlers::dismiss_alert))
         .add("/orders", get(handlers::list))
         .add("/orders/counts", get(handlers::counts))
         .add("/orders/{id}", get(handlers::get_one))

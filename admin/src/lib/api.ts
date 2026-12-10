@@ -610,6 +610,7 @@ export interface StoreAlert {
   severity: 'critical' | 'warning'
   count: number
   examples: string[]
+  keys: string[]
 }
 
 export interface StockRow {

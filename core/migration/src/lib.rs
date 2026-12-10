@@ -42,6 +42,7 @@ mod m20250130_000180_email_outbox_template;
 mod m20250131_000190_order_payer;
 mod m20250201_000200_merchant_feed;
 mod m20250202_000210_saved_card;
+mod m20250203_000220_alert_dismissals;
 
 pub struct Migrator;
 
@@ -91,6 +92,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20250131_000190_order_payer::Migration),
             Box::new(m20250201_000200_merchant_feed::Migration),
             Box::new(m20250202_000210_saved_card::Migration),
+            Box::new(m20250203_000220_alert_dismissals::Migration),
         ]
     }
 }

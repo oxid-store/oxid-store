@@ -654,6 +654,11 @@ fn format_digest_alerts(language: Language, alerts: &[&Alert]) -> String {
                     "correo(s) que fallaron al enviarse",
                     "e-mail(s) failing to send",
                 ),
+                "license_keys_out" => language.pick(
+                    "produto(s) sem chaves de licença na lista",
+                    "producto(s) sin claves de licencia en la lista",
+                    "product(s) out of license keys",
+                ),
                 other => other,
             };
             if a.examples.is_empty() {

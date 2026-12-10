@@ -150,13 +150,14 @@ function tabDirty(tab: 'general' | 'fiscal'): boolean {
 }
 
 const dirtyVariantIds = computed(() => Object.keys(variantEdits).filter((id) => variantDirty(id)))
-const showSaveBar = computed(() => generalDirty.value || dirtyVariantIds.value.length > 0)
+const showSaveBar = computed(() => generalDirty.value || variantsDirty.value)
 
 async function saveAll() {
   if (generalDirty.value && !(await saveProduct())) return
   for (const id of [...dirtyVariantIds.value]) {
     if (!(await saveVariant(id))) return
   }
+  if (newVariantDirty.value) await addVariant()
 }
 
 async function discardAll() {
@@ -386,8 +387,8 @@ async function saveVariant(variantId: string): Promise<boolean> {
   }
 }
 
-async function addVariant() {
-  if (!product.value) return
+async function addVariant(): Promise<boolean> {
+  if (!product.value) return false
   clear()
   if (
     invalidMoney['new:price'] ||
@@ -396,7 +397,7 @@ async function addVariant() {
     newVariant.price === null
   ) {
     showError(t('pe.fixErrors'))
-    return
+    return false
   }
   try {
     await apiRequest(`/api/v1/admin/products/${product.value.id}/variants`, {
@@ -412,8 +413,10 @@ async function addVariant() {
     await refreshProduct()
     historyRef.value?.reload()
     showSuccess(t('pe.skuCreated'))
+    return true
   } catch (err) {
     showError(err)
+    return false
   }
 }
 

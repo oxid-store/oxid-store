@@ -278,6 +278,7 @@ fn admin_products() -> Routes {
         .add("/{id}", get(handlers::get_one))
         .add("/{id}", put(handlers::update))
         .add("/{id}", delete(handlers::remove))
+        .add("/{id}/preview-link", post(handlers::preview_link))
         .add("/{id}/variants", post(handlers::create_variant))
         .add("/{id}/variants/{variant_id}", put(handlers::update_variant))
         .add(

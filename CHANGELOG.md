@@ -2,6 +2,19 @@
 
 Notable changes to OxidStore. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased
+
+### Added
+
+- Preview a product as the store shows it, even as a draft: the button "View in store" on the
+  product page of the Admin opens a one-hour link for that product only. The page shows a notice,
+  cannot be bought and stays out of search, sitemap and feeds.
+
+### Changed
+
+- Sign-in by code for customers is on by default (password or code). It shows in the store once
+  e-mail delivery is set up; until then customers use the password.
+
 ## 0.0.7-beta · 2026-12-11
 
 ### Added

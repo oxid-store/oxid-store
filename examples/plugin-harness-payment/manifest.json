@@ -1,0 +1,22 @@
+{
+  "slug": "harness-payment",
+  "name": "Harness Payment (fake gateway)",
+  "version": "0.1.0",
+  "author": "OxidStore",
+  "type": "payment",
+  "category": "payments",
+  "description": "A fake gateway for the development harness. It never touches the network.",
+  "min_oxidstore_version": "0.0.3-alpha",
+  "permissions": [],
+  "payment_methods": ["pix", "boleto", "credit_card"],
+  "config_schema": [
+    {
+      "key": "decline_trigger",
+      "label": "Decline trigger",
+      "type": "text",
+      "required": false,
+      "default": "decline",
+      "description": "A payment is declined when the customer e-mail contains this text. Leave empty to never decline."
+    }
+  ]
+}

@@ -110,6 +110,26 @@ touch core/src/controllers/admin/spa.rs core/src/controllers/storefront/spa.rs
 docker run --rm -p 5173:5173 -v "$(pwd)/docs:/app/docs" -w /app/docs node:22-alpine sh -c "npm run dev -- --host"
 ```
 
+### Development Harness
+
+To prove a feature on a clean store (and to test the "no plugin installed" rule) without
+building a database by hand, use the harness in `scripts/harness/`. It needs Docker (for the dev
+Postgres container `oxidstore_postgres_dev`), Rust, `curl` and `jq`.
+
+```bash
+docker compose -f docker-compose.dev.yml up -d postgres   # once
+scripts/harness/plugins/build.sh                          # optional: builds the fake plugins (Docker)
+scripts/harness/up.sh                                     # throwaway database + core on a free port
+scripts/harness/seed.sh                                   # sample products, coupons, customer, settings
+scripts/harness/scenarios/run-all.sh                      # every scenario; or run one file
+scripts/harness/down.sh                                   # stops the core, drops the database, removes the temp folder
+```
+
+Without the plugin packages the scenarios that need them print `SKIP` with the reason. See
+`scripts/harness/README.md` for the helpers, the scenarios and how to add one. It is not part of
+the GitHub workflows yet; to run it in CI, start the Postgres service, then call `up.sh`,
+`scenarios/run-all.sh` and `down.sh` in one job (the exit code is non-zero when a scenario fails).
+
 ---
 
 ## 5. Engineering Conventions

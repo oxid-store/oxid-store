@@ -7,6 +7,7 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 ### Added
 
 - Coupons can apply only to chosen products, products with a tag, or categories, in the Admin and the MCP tools.
+- Development harness (`scripts/harness/`): one command starts a throwaway store with its own database, a free port and fake payment and shipping plugins (`examples/plugin-harness-*`), seeds sample data through the API, and runs scenarios that check the "no plugin installed" rule, coupon scope, draft preview and customer isolation.
 
 ### Changed
 

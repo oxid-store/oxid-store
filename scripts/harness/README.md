@@ -1,0 +1,90 @@
+# Development harness
+
+One command gives you a throwaway OxidStore, filled with sample data, with fake payment and
+shipping plugins, plus scenarios that check behaviour through the real API. It never touches the
+dev database (`oxidstore_dev`): it creates its own `harness_<random>` database in the dev
+Postgres container and drops it on `down.sh`.
+
+## Needs
+
+- Docker, with the dev Postgres container running (`docker compose -f docker-compose.dev.yml up -d postgres`;
+  the container name is `oxidstore_postgres_dev`, override with `PG_CONTAINER`). Port 5432 must be published.
+- Rust (`cargo build` of `core/`), `curl`, `jq`, `python3`.
+- `admin/dist` and `storefront/dist` (the core embeds them). In a git worktree, `up.sh` links them
+  from the main checkout when missing. Build output never goes into those folders.
+
+## Commands
+
+```bash
+scripts/harness/plugins/build.sh        # fake plugins -> scripts/harness/.build/*.oxid (Docker, optional)
+scripts/harness/up.sh                   # build the core, new database, free port, wait for /_health
+scripts/harness/seed.sh                 # sample data through the API
+scripts/harness/scenarios/run-all.sh    # all scenarios (or run one file)
+scripts/harness/down.sh                 # stop the core by its PID, drop the database, remove the temp folder
+```
+
+`up.sh` options: `HARNESS_SKIP_BUILD=1` (use the binary already built), `HARNESS_ENV=development`
+(default is `production`, which is a store with no plugin and no `pix-mock`; development adds the
+built-in `pix-mock` payment).
+
+What `up.sh` does: creates the database with `psql` through `docker exec` (the container's own
+variables, so no password is typed or printed); starts `oxidstore-cli start` with `APP_PORT`,
+`DATABASE_URL`, an isolated `STORAGE_PATH` in a temp folder, a `JWT_SECRET` and `ENCRYPTION_KEY`
+made for this run, and `ADMIN_LOGIN_CODE=off`; creates the first admin with the project's
+`create_admin` task. The state (PID, database name, admin login) lives in the temp folder
+`/tmp/oxid-harness.*` (mode 700); `scripts/harness/.build/current` points to it.
+
+## Helpers (`lib.sh`)
+
+Source it from a bash script, then `harness_load` and `admin_login`.
+
+| Helper | What it does |
+| :--- | :--- |
+| `api METHOD PATH [JSON]` | Calls the core with `$API_TOKEN`. Sets `STATUS` and `BODY`; `HARNESS_VERBOSE=1` prints them. |
+| `api_as TOKEN METHOD PATH [JSON]` | Same, with another token (`""` for none). |
+| `jqb FILTER` | `jq` on `$BODY`. |
+| `mk_product`, `mk_customer`, `mk_cart`, `checkout_body` | Sample data and a cart/checkout in one line. |
+| `install_plugin FILE SLUG [CONFIG]`, `remove_all_plugins` | Plugin install, config and toggle through the Admin API. |
+| `pass`, `fail`, `skip`, `expect_status`, `expect_jq`, `finish` | `PASS:`/`FAIL:`/`SKIP:` lines; `finish` exits non-zero on any failure. |
+| `skip_scenario MSG` | Ends a scenario with a clear `SKIP:` line (exit 0). |
+| `core_has PATTERN` | Feature detection in `core/src`, so a scenario skips on a checkout without the feature. |
+
+## Fake plugins
+
+Sources are in `examples/plugin-harness-payment/` and `examples/plugin-harness-shipping/`, built
+with the toolchain of `docs/PLUGINS_GUIDE.md` (Rust, `extism-pdk`, `rust:1.85-slim`, wasm32). No network.
+
+- `harness-payment`: `pix`, `boleto`, `credit_card`. Returns a `harness.invalid` payment URL. A payment
+  is declined when the customer e-mail contains the `decline_trigger` setting (default `decline`).
+  "Pay" an order by posting `{"external_id": "...", "status": "approved"}` to
+  `/api/v1/webhooks/plugins/harness-payment`. It charges in one payment: the core has no
+  `supports_installments` manifest field yet, so there is nothing to declare (TODO in its source).
+- `harness-shipping`: setting `mode`: `ok` (two fixed rates), `fallback` (one fixed fallback rate),
+  `fail` (the plugin errors, to test the checkout when shipping breaks).
+
+## Scenarios
+
+Each prints `PASS:`/`FAIL:`/`SKIP:` lines and exits non-zero on a failure. They create their own data
+(random suffix), so they can run again.
+
+| Scenario | Checks |
+| :--- | :--- |
+| `no-plugin.sh` | No plugin: payment methods empty, "price on request" keeps its WhatsApp state, a normal product goes to the cart, checkout is refused with a clear 4xx, installments only 1x (when the core has them). |
+| `coupon-scope.sh` | A scoped coupon discounts only matching lines and is refused when none match. |
+| `customer-isolation.sh` | A customer token gets 401 on the admin API; a customer cannot read or cancel another one's order. |
+| `draft-preview.sh` | A draft is 404 on the public API; the preview link works; a bad token does not. |
+| `payment-plugin.sh` | Installs the fake payment plugin through the Admin API, places an order, pays it, checks a decline. |
+| `shipping-plugin.sh` | Fixed rates at checkout; a failing shipping plugin must leave the checkout usable. |
+
+A scenario that needs a feature this checkout lacks, or a plugin package that was not built, skips with the reason.
+
+## Adding a scenario
+
+Copy a small one, keep `. "$(dirname "${BASH_SOURCE[0]}")/_init.sh"` at the top, end with `finish`, and add
+the name to `run-all.sh`.
+
+## In CI (not wired yet)
+
+The harness is not part of the GitHub workflows. To run it there: start a Postgres service container
+named like `PG_CONTAINER` (with `POSTGRES_USER`/`POSTGRES_PASSWORD` set and port 5432 published),
+build the SPAs, then run `up.sh`, `scenarios/run-all.sh` and `down.sh` (use `if: always()` for `down.sh`).

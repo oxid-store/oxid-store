@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { apiRequest, type ApiTokenView, type CreatedApiToken } from '../lib/api'
+import { apiRequest, type ApiTokenView, type CreatedApiToken, type StoreSettings } from '../lib/api'
 import { formatDateTime, t } from '../lib/i18n'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
@@ -23,14 +23,26 @@ const form = reactive({
 const mcpEndpoint = computed(() => `${window.location.origin}/api/v1/mcp`)
 const displayToken = computed(() => newlyCreated.value?.token || 'YOUR_OXID_MCP_TOKEN')
 
+// The server is registered with the store's name, so several stores can be told apart.
+const storeName = ref('')
+const serverName = computed(
+  () =>
+    storeName.value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'oxidstore',
+)
+
 const snippetText = computed(() => {
   if (activeClient.value === 'claude') {
-    return `claude mcp add --transport http oxidstore ${mcpEndpoint.value} \\\n  --header "Authorization: Bearer ${displayToken.value}"`
+    return `claude mcp add --transport http ${serverName.value} ${mcpEndpoint.value} \\\n  --header "Authorization: Bearer ${displayToken.value}"`
   }
   return JSON.stringify(
     {
       mcpServers: {
-        oxidstore: {
+        [serverName.value]: {
           url: mcpEndpoint.value,
           headers: {
             Authorization: `Bearer ${displayToken.value}`,
@@ -58,6 +70,14 @@ async function copyText(text: string, key: string) {
     }, 1800)
   } catch {
     // ignore
+  }
+}
+
+async function loadStoreName() {
+  try {
+    storeName.value = (await apiRequest<StoreSettings>('/api/v1/admin/settings')).store_name
+  } catch {
+    // keeps the default name
   }
 }
 
@@ -104,7 +124,10 @@ async function revokeToken(tok: ApiTokenView) {
   }
 }
 
-onMounted(loadTokens)
+onMounted(() => {
+  loadTokens()
+  loadStoreName()
+})
 </script>
 
 <template>

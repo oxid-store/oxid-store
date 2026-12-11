@@ -359,6 +359,7 @@ server once. The plugin can offer both ways and the owner chooses.
 
 Written down so they are not lost. None of them has a date.
 
+- [x] Development harness: one command starts a throwaway store (own database, own port, fake payment and shipping plugins) and runs scenarios for the "no plugin installed" rule, coupons, draft preview and customer isolation. Not wired into the GitHub workflows yet.
 - [ ] Product reviews: only buyers can review, the owner moderates in the Admin and through MCP,
   and the stars reach the product page and the search engine data.
 - [ ] Draft preview for pages other than products (categories, institutional pages).

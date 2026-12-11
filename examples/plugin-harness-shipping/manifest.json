@@ -1,0 +1,22 @@
+{
+  "slug": "harness-shipping",
+  "name": "Harness Shipping (fixed rates)",
+  "version": "0.1.0",
+  "author": "OxidStore",
+  "type": "shipping",
+  "category": "shipping",
+  "description": "Fixed rates for the development harness. It never touches the network.",
+  "min_oxidstore_version": "0.0.3-alpha",
+  "permissions": [],
+  "config_schema": [
+    {
+      "key": "mode",
+      "label": "Mode",
+      "type": "select",
+      "required": false,
+      "default": "ok",
+      "options": ["ok", "fail", "fallback"],
+      "description": "ok: two fixed rates. fail: the plugin errors. fallback: the carrier is 'down' and the plugin returns one fixed fallback rate."
+    }
+  ]
+}

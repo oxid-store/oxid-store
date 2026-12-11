@@ -651,7 +651,7 @@ pub(crate) fn all_tools() -> Vec<(String, Value)> {
                     "merchant_feed_enabled": { "type": "boolean", "description": "Built-in Google Merchant Center plugin: publish the product feed at /feeds/products.xml" },
                     "show_cookie_notice": { "type": "boolean", "description": "Show the cookie notice in the storefront" },
                     "customer_messages_enabled": { "type": "boolean", "description": "Let customers send messages about their orders. When false, the storefront hides the chat and new customer messages are refused." },
-                    "customer_login_mode": { "type": "string", "enum": ["password", "both", "code"], "description": "How customers sign in: password (default), both (password or a code sent by e-mail) or code (only the e-mailed code). Needs e-mail delivery." },
+                    "customer_login_mode": { "type": "string", "enum": ["password", "both", "code"], "description": "How customers sign in: password, both (default: password or a code sent by e-mail, once e-mail delivery is set up) or code (only the e-mailed code). Needs e-mail delivery." },
                     "whatsapp_number": { "type": "string", "description": "WhatsApp with country and area code, for products with price on request (empty string clears)" },
                     "alert_digest_enabled": { "type": "boolean", "description": "Send a daily e-mail summary to active admins when there are critical store alerts." }
                 }

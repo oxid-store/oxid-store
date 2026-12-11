@@ -174,7 +174,7 @@ async fn ensure_row(ctx: &AppContext) -> Result<store_settings::Model> {
         show_cookie_notice: Set(true),
         customer_messages_enabled: Set(true),
         whatsapp_number: Set(None),
-        customer_login_mode: Set("password".to_string()),
+        customer_login_mode: Set("both".to_string()),
         tracking_scripts: Set(json!([])),
         brand_color: Set(None),
         logo_url: Set(None),
@@ -374,10 +374,11 @@ pub async fn update_settings(
                 "customer_login_mode must be one of: password, both, code".to_string(),
             ));
         }
-        // Without e-mail delivery nobody would receive a code.
-        if mode != "password" && !crate::services::mail::is_configured(ctx).await? {
+        // Without e-mail delivery nobody would receive a code. `both` is safe:
+        // the storefront keeps the password form until e-mail is set up.
+        if mode == "code" && !crate::services::mail::is_configured(ctx).await? {
             return Err(Error::BadRequest(
-                "set up e-mail delivery before turning on sign-in by code".to_string(),
+                "set up e-mail delivery before allowing sign-in by code only".to_string(),
             ));
         }
         active.customer_login_mode = Set(mode);

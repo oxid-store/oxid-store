@@ -929,6 +929,9 @@ mod tests {
             brand_color: None,
             logo_url: logo.map(Into::into),
             alert_digest_enabled: false,
+            installment_rules: vec![],
+            min_installment_cents: 500,
+            min_installments_order_cents: 0,
             updated_at: chrono::Utc::now().fixed_offset(),
         }
     }

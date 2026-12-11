@@ -234,6 +234,9 @@ onBeforeUnmount(() => clearInterval(timer))
         <div class="flex justify-between text-stone-600">
           <span>Frete</span><span class="font-mono">{{ formatCents(order.shipping_cents) }}</span>
         </div>
+        <div v-if="(order.installment_fee_cents ?? 0) > 0" class="flex justify-between text-stone-600">
+          <span>Juros do parcelamento ({{ order.installments }}x)</span><span class="font-mono">{{ formatCents(order.installment_fee_cents ?? 0) }}</span>
+        </div>
         <div class="flex justify-between font-semibold text-stone-900 pt-2 border-t border-stone-100">
           <span>Total</span><span class="font-mono">{{ formatCents(order.total_cents) }}</span>
         </div>

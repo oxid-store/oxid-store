@@ -448,13 +448,14 @@ pub fn items_text(items: &[Item]) -> String {
         .join("\n")
 }
 
-/// The `{totals}` text. The discount only shows when there is one.
+/// The `{totals}` text. The discount and the installment fee only show when there is one.
 pub fn totals_text(
     language: Language,
     currency: &str,
     subtotal: i64,
     shipping: i64,
     discount: i64,
+    installment_fee: i64,
     total: i64,
 ) -> String {
     let line = |label: &str, cents: i64| format!("{label}: {}", format_amount(language, currency, cents));
@@ -464,6 +465,12 @@ pub fn totals_text(
     ];
     if discount > 0 {
         lines.push(line(language.pick("Desconto", "Descuento", "Discount"), -discount));
+    }
+    if installment_fee > 0 {
+        lines.push(line(
+            language.pick("Juros do parcelamento", "Intereses de las cuotas", "Installment fee"),
+            installment_fee,
+        ));
     }
     lines.push(line("Total", total));
     lines.join("\n")
@@ -560,7 +567,7 @@ pub fn sample_vars(key: &str, language: Language, currency: &str) -> Vec<(&'stat
                         "total" => format_amount(language, currency, 12990),
                         "refund" => format_amount(language, currency, 4990),
                         "items" => items_text(&sample_items(key, language, currency)),
-                        "totals" => totals_text(language, currency, 12990, 1500, 1500, 12990),
+                        "totals" => totals_text(language, currency, 12990, 1500, 1500, 0, 12990),
                         "address" => address_text(
                             language,
                             &serde_json::json!({
@@ -657,8 +664,10 @@ mod tests {
         // A digital order: the storefront sends only the name.
         assert_eq!(address_text(en, &serde_json::json!({"recipient_name": "Ana"})), "");
         assert_eq!(payment_text(en, None), "");
-        assert!(!totals_text(en, "USD", 100, 0, 0, 100).contains("Discount"));
-        assert!(totals_text(en, "USD", 100, 0, 10, 90).contains("Discount: USD -0.10"));
+        assert!(!totals_text(en, "USD", 100, 0, 0, 0, 100).contains("Discount"));
+        assert!(!totals_text(en, "USD", 100, 0, 0, 0, 100).contains("Installment fee"));
+        assert!(totals_text(en, "USD", 100, 0, 10, 0, 90).contains("Discount: USD -0.10"));
+        assert!(totals_text(en, "USD", 100, 0, 0, 5, 105).contains("Installment fee: USD 0.05"));
         let tpl = Tpl {
             key: "order.paid",
             language: en,

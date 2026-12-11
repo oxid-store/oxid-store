@@ -25,6 +25,7 @@ use crate::{
         audit::{self, AuditActor, StockChangeEntry},
         after_sales, catalog, discounts,
         events::{self, DomainEventInput},
+        installments,
         store_settings,
         subscriptions,
     },
@@ -72,6 +73,10 @@ pub struct CheckoutInput {
     /// The card typed in the checkout, only for a plugin that shows its own card form. Handed to
     /// the plugin and dropped: it is never stored or logged.
     pub card: Option<CardData>,
+    /// Card payments only: how many installments. Only the number: the server works out the fee and
+    /// the values, and refuses a number that is not one of the options (`GET /storefront/installments`).
+    /// Ignored for other payment methods.
+    pub installments: Option<u8>,
     /// The customer's address, set by the controller from the request; the client cannot send it.
     #[serde(skip)]
     #[schemars(skip)]
@@ -85,6 +90,9 @@ pub struct PayOrderInput {
     /// Subscription orders only: keep the card (a gateway token) and charge each renewal with it.
     #[serde(default)]
     pub save_card: bool,
+    /// Card payments only: how many installments (see `CheckoutInput`). Left out: the order keeps
+    /// the number it already has.
+    pub installments: Option<u8>,
     /// For an order created without them (a subscription): how to pay and who pays.
     pub payment_method: Option<String>,
     pub customer_name: Option<String>,
@@ -250,6 +258,21 @@ fn payment_failure_notice(err: &Error) -> String {
     text.split_once("failed: ").map(|(_, rest)| rest.to_string()).unwrap_or(text)
 }
 
+/// The installments of a payment: only a card payment has them. Returns the option chosen (1x when
+/// there is none) from the order total before any fee. `supported`: the plugin that will charge the
+/// order declares `supports_installments`; without it more than 1x is refused, so no fee is stored.
+fn installment_choice(
+    policy: &installments::InstallmentPolicy,
+    method: Option<&str>,
+    requested: Option<u8>,
+    base_total_cents: i64,
+    supported: bool,
+) -> Result<installments::InstallmentOption> {
+    let wanted = if method == Some("credit_card") { requested.unwrap_or(1) } else { 1 };
+    installments::ensure_supported(wanted, supported)?;
+    installments::choose(policy, base_total_cents, wanted)
+}
+
 fn today() -> String {
     Utc::now().format("%Y-%m-%d").to_string()
 }
@@ -297,6 +320,9 @@ pub struct OrderDetail {
     pub discount_cents: i64,
     pub discount_code: Option<String>,
     pub total_cents: i64,
+    /// Card installments chosen (1 = in full) and the fee they added, already inside `total_cents`.
+    pub installments: i32,
+    pub installment_fee_cents: i64,
     pub shipping_address: Value,
     pub payment_plugin_id: Option<String>,
     pub payment_external_id: Option<String>,
@@ -352,6 +378,9 @@ pub struct StorefrontOrderDetail {
     pub discount_cents: i64,
     pub discount_code: Option<String>,
     pub total_cents: i64,
+    /// Card installments chosen (1 = in full) and the fee they added, already inside `total_cents`.
+    pub installments: i32,
+    pub installment_fee_cents: i64,
     pub shipping_address: Value,
     pub payment_plugin_id: Option<String>,
     pub payment_external_id: Option<String>,
@@ -379,6 +408,8 @@ impl From<OrderDetail> for StorefrontOrderDetail {
             discount_cents: o.discount_cents,
             discount_code: o.discount_code,
             total_cents: o.total_cents,
+            installments: o.installments,
+            installment_fee_cents: o.installment_fee_cents,
             shipping_address: o.shipping_address,
             payment_plugin_id: o.payment_plugin_id,
             payment_external_id: o.payment_external_id,
@@ -514,6 +545,8 @@ async fn hydrate_orders(
             discount_cents: o.discount_cents,
             discount_code: o.discount_code,
             total_cents: o.total_cents,
+            installments: o.installments,
+            installment_fee_cents: o.installment_fee_cents,
             shipping_address: o.shipping_address,
             payment_plugin_id: o.payment_plugin_id,
             payment_external_id: o.payment_external_id,
@@ -564,6 +597,11 @@ pub fn select_shipping_cents(
         return Ok(0);
     }
 
+    // Every plugin failed: there was nothing to choose from.
+    if !quotes.is_empty() && quotes.iter().all(|q| q.message.is_some()) {
+        return Err(plugins::manager::shipping_unavailable());
+    }
+
     let Some(c) = code else {
         return Err(Error::BadRequest(
             "shipping_service_code is required".to_string(),
@@ -582,6 +620,13 @@ pub fn select_shipping_cents(
                 return Err(Error::string("shipping plugin returned negative price"));
             }
             Ok(rate.price_cents)
+        }
+        // The plugin that should have quoted this service failed: not the shopper's mistake.
+        None if quotes
+            .iter()
+            .any(|q| slug.is_none_or(|s| q.plugin_slug == s) && q.message.is_some()) =>
+        {
+            Err(plugins::manager::shipping_unavailable())
         }
         None => Err(Error::BadRequest(format!(
             "unknown shipping_service_code '{c}'"
@@ -625,6 +670,7 @@ pub async fn checkout_from_cart(
     )?;
     let card = check_card(requirements.card_form, payer.method.as_deref(), input.card.clone())?;
     let payer_address = card.as_ref().map(|c| payer_address(&input.shipping_address, c));
+    let installment_policy = installments::load_policy(ctx).await?;
 
     // Calcula o frete no servidor fora da transação SQL para não segurar locks durante I/O de plugin
     let pre_cart = carts::Entity::find_by_id(input.cart_id)
@@ -919,7 +965,16 @@ pub async fn checkout_from_cart(
         applied_discount_code = Some(canonical_code);
     }
 
-    let total_cents = compute_checkout_total(subtotal_cents, shipping_cents, applied_discount_cents);
+    let base_total_cents = compute_checkout_total(subtotal_cents, shipping_cents, applied_discount_cents);
+    // The fee of the installments is part of what is charged: the order total includes it.
+    let installment = installment_choice(
+        &installment_policy,
+        payer.method.as_deref(),
+        input.installments,
+        base_total_cents,
+        requirements.supports_installments,
+    )?;
+    let total_cents = installment.total_cents;
     let order_number = generate_order_number();
     // Only a signed-in checkout goes to an account: knowing a cart id is not being its owner.
     let customer_id = authenticated_customer_id;
@@ -936,6 +991,8 @@ pub async fn checkout_from_cart(
         discount_cents: Set(applied_discount_cents),
         discount_code: Set(applied_discount_code.clone()),
         total_cents: Set(total_cents),
+        installments: Set(i32::from(installment.installments)),
+        installment_fee_cents: Set(installment.fee_cents),
         shipping_address: Set(input.shipping_address),
         payment_plugin_id: Set(Some(canonical_slug.clone())),
         customer_name: Set(payer.name.clone()),
@@ -992,6 +1049,8 @@ pub async fn checkout_from_cart(
             "discount_cents": applied_discount_cents,
             "discount_code": applied_discount_code,
             "total_cents": total_cents,
+            "installments": installment.installments,
+            "installment_fee_cents": installment.fee_cents,
         }),
     )
     .await?;
@@ -1043,6 +1102,8 @@ pub async fn checkout_from_cart(
                 "discount_cents": applied_discount_cents,
                 "discount_code": applied_discount_code,
                 "total_cents": total_cents,
+                "installments": installment.installments,
+                "installment_fee_cents": installment.fee_cents,
                 "currency": cart_currency,
                 "payment_plugin_id": canonical_slug,
                 "items": order_items_payload,
@@ -1063,6 +1124,8 @@ pub async fn checkout_from_cart(
                 order_id,
                 order_number,
                 total_cents,
+                installments: installment.installments,
+                installment_fee_cents: installment.fee_cents,
                 currency: cart_currency,
                 customer_email: input.customer_email,
                 customer_name: payer.name,
@@ -1181,12 +1244,37 @@ pub async fn resume_payment(
         && subscriptions::of_order(ctx, order_id).await?.is_some();
     let saved_ip = remote_ip.clone();
     let currency = store_settings::get_settings(ctx).await?.default_currency;
+
+    // The fee is part of the total, so the choice starts from the total without it.
+    let policy = installments::load_policy(ctx).await?;
+    let base_total_cents = order.total_cents - order.installment_fee_cents;
+    let installment = installment_choice(
+        &policy,
+        order.payment_method.as_deref(),
+        Some(input.installments.unwrap_or_else(|| u8::try_from(order.installments).unwrap_or(1))),
+        base_total_cents,
+        requirements.supports_installments,
+    )?;
+    let order = if i64::from(installment.installments) != i64::from(order.installments)
+        || installment.fee_cents != order.installment_fee_cents
+    {
+        let mut active: orders::ActiveModel = order.into();
+        active.total_cents = Set(installment.total_cents);
+        active.installments = Set(i32::from(installment.installments));
+        active.installment_fee_cents = Set(installment.fee_cents);
+        active.updated_at = Set(Utc::now().fixed_offset());
+        active.update(&ctx.db).await?
+    } else {
+        order
+    };
     let created = provider
         .create_payment(
             OrderPaymentContext {
                 order_id,
                 order_number: order.order_number,
                 total_cents: order.total_cents,
+                installments: installment.installments,
+                installment_fee_cents: installment.fee_cents,
                 currency,
                 customer_email: Some(customer_email),
                 customer_name: order.customer_name,
@@ -1266,6 +1354,8 @@ pub async fn charge_saved_card(
                 order_id: order.id,
                 order_number: order.order_number,
                 total_cents: order.total_cents,
+                installments: 1,
+                installment_fee_cents: 0,
                 currency,
                 customer_email: order.customer_email,
                 customer_name: order.customer_name,
@@ -1335,6 +1425,13 @@ pub async fn confirm_payment_by_external_id(
     // Idempotência: se já foi pago (ou já andou depois de pago), apenas retorna o pedido. Um gateway
     // pode avisar de novo semanas depois, e responder com erro faria ele repetir o aviso para sempre.
     if matches!(order.status.as_str(), "paid" | "processing" | "shipped" | "delivered") {
+        txn.commit().await?;
+        return get_order_by_id(ctx, order_id).await;
+    }
+
+    // The later installments of a card plan are confirmed weeks after the first one, when the order
+    // may be canceled or refunded already: they change nothing.
+    if order.installments > 1 && order.status != "pending_payment" {
         txn.commit().await?;
         return get_order_by_id(ctx, order_id).await;
     }
@@ -2227,6 +2324,7 @@ mod tests {
                     estimated_days: 2,
                 },
             ],
+            message: None,
         }]
     }
 
@@ -2271,6 +2369,50 @@ mod tests {
 
         let err = select_shipping_cents(false, &[], Some("SEDEX"), None).unwrap_err();
         assert!(matches!(err, Error::BadRequest(_)));
+    }
+
+    fn failed_quote(slug: &str) -> PluginShippingQuote {
+        PluginShippingQuote {
+            plugin_slug: slug.to_string(),
+            plugin_name: slug.to_string(),
+            rates: vec![],
+            message: Some(plugins::manager::SHIPPING_UNAVAILABLE_MESSAGE.to_string()),
+        }
+    }
+
+    fn assert_shipping_unavailable(err: Error) {
+        let Error::CustomError(status, detail) = err else {
+            panic!("expected a CustomError");
+        };
+        assert_eq!(status, axum::http::StatusCode::SERVICE_UNAVAILABLE);
+        let body = format!("{detail:?}");
+        assert!(body.contains("shipping_unavailable"));
+        assert!(!body.contains("wasm"));
+    }
+
+    #[test]
+    fn failing_shipping_plugin_gives_the_generic_503() {
+        let all_failed = vec![failed_quote("carrier-a")];
+        assert_shipping_unavailable(
+            select_shipping_cents(true, &all_failed, Some("PAC"), None).unwrap_err(),
+        );
+        assert_shipping_unavailable(
+            select_shipping_cents(true, &all_failed, None, None).unwrap_err(),
+        );
+
+        // Another plugin works: its rate is used and the failing one is ignored.
+        let mut mixed = vec![failed_quote("broken")];
+        mixed.extend(sample_quotes());
+        assert_eq!(select_shipping_cents(true, &mixed, Some("PAC"), None).unwrap(), 1990);
+        // The shopper picked the broken plugin's service: generic error, not "unknown code".
+        assert_shipping_unavailable(
+            select_shipping_cents(true, &mixed, Some("X"), Some("broken")).unwrap_err(),
+        );
+        // An unknown code with only healthy quotes stays a 400.
+        assert!(matches!(
+            select_shipping_cents(true, &sample_quotes(), Some("X"), None).unwrap_err(),
+            Error::BadRequest(_)
+        ));
     }
 
     #[test]
@@ -2365,6 +2507,47 @@ mod tests {
             Some("10001".to_string())
         );
         assert_eq!(extract_dest_zip(&json!({ "zip": "   " })), None);
+    }
+
+    fn tiered() -> installments::InstallmentPolicy {
+        installments::InstallmentPolicy {
+            rules: vec![installments::InstallmentRule { from: 2, to: 6, fee_percent: 5.0 }],
+            min_installment_cents: 500,
+            min_order_cents: 0,
+        }
+    }
+
+    #[test]
+    fn the_server_refuses_a_number_of_installments_that_is_not_an_option() {
+        assert!(installment_choice(&tiered(), Some("credit_card"), Some(7), 100_000, true).is_err());
+        assert!(installment_choice(&tiered(), Some("credit_card"), Some(0), 100_000, true).is_err());
+        let ok = installment_choice(&tiered(), Some("credit_card"), Some(4), 100_000, true).unwrap();
+        assert_eq!((ok.fee_cents, ok.total_cents), (5_000, 105_000));
+        // no number means in full
+        let full = installment_choice(&tiered(), Some("credit_card"), None, 100_000, true).unwrap();
+        assert_eq!((full.installments, full.fee_cents, full.total_cents), (1, 0, 100_000));
+    }
+
+    #[test]
+    fn a_plugin_that_cannot_split_refuses_installments_and_stores_no_fee() {
+        // no plugin, plugin off or plugin without the flag all arrive here as `supported = false`
+        let err = installment_choice(&tiered(), Some("credit_card"), Some(4), 100_000, false);
+        assert!(matches!(err, Err(Error::BadRequest(_))));
+        // 1x, with or without the number, is always fine and carries no fee
+        for requested in [None, Some(1)] {
+            let o = installment_choice(&tiered(), Some("credit_card"), requested, 100_000, false).unwrap();
+            assert_eq!((o.installments, o.fee_cents, o.total_cents), (1, 0, 100_000));
+        }
+        // pix never asks for installments, so the number is ignored rather than refused
+        assert!(installment_choice(&tiered(), Some("pix"), Some(4), 100_000, false).is_ok());
+    }
+
+    #[test]
+    fn installments_are_ignored_for_pix_and_boleto() {
+        for method in [Some("pix"), Some("boleto"), None] {
+            let o = installment_choice(&tiered(), method, Some(6), 100_000, true).unwrap();
+            assert_eq!((o.installments, o.fee_cents, o.total_cents), (1, 0, 100_000));
+        }
     }
 
     fn card(number: &str) -> CardData {

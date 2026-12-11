@@ -65,6 +65,21 @@ pub struct PluginShippingQuote {
     pub plugin_slug: String,
     pub plugin_name: String,
     pub rates: Vec<ShippingRate>,
+    /// Set when the plugin failed: a short generic text for the shopper, never the plugin's error.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+/// What the shopper sees when a shipping plugin fails. The real error stays in the server log.
+pub const SHIPPING_UNAVAILABLE_MESSAGE: &str =
+    "Shipping is unavailable right now. Try again or contact the store.";
+
+/// 503 with a generic body, for a shipping plugin that failed.
+pub fn shipping_unavailable() -> Error {
+    Error::CustomError(
+        axum::http::StatusCode::SERVICE_UNAVAILABLE,
+        loco_rs::controller::ErrorDetail::new("shipping_unavailable", SHIPPING_UNAVAILABLE_MESSAGE),
+    )
 }
 
 pub fn plugins_base_path(ctx: &AppContext) -> PathBuf {
@@ -696,6 +711,8 @@ pub struct PublicPaymentMethod {
     pub requires_document: bool,
     /// The checkout must show the card form when the customer picks `credit_card`.
     pub card_form: bool,
+    /// The plugin splits card charges into installments (`supports_installments` in the manifest).
+    pub supports_installments: bool,
 }
 
 pub(crate) fn mock_payments_enabled() -> bool {
@@ -721,6 +738,7 @@ pub async fn list_active_payment_methods(ctx: &AppContext) -> Result<Vec<PublicP
             methods: Vec::new(),
             requires_document: false,
             card_form: false,
+            supports_installments: false,
         });
     }
 
@@ -744,6 +762,7 @@ pub async fn list_active_payment_methods(ctx: &AppContext) -> Result<Vec<PublicP
             name: p.name,
             is_native: false,
             methods: manifest.as_ref().map(|m| m.payment_methods.clone()).unwrap_or_default(),
+            supports_installments: manifest.as_ref().is_some_and(PluginManifest::offers_installments),
             requires_document: manifest.is_some_and(|m| m.requires_document),
             card_form,
         });
@@ -760,6 +779,29 @@ pub struct PaymentRequirements {
     pub requires_document: bool,
     /// The card typed in the checkout (see `card_form` in the manifest), with the plugin's current settings.
     pub card_form: bool,
+    /// The plugin splits card charges into installments.
+    pub supports_installments: bool,
+}
+
+/// Whether any of the payment plugins (`is_active`, manifest) can split a card charge. An inactive
+/// plugin, one that does not declare it and a store with no plugin all answer no.
+pub fn any_offers_installments<'a>(plugins: impl IntoIterator<Item = (bool, &'a PluginManifest)>) -> bool {
+    plugins.into_iter().any(|(active, m)| active && m.offers_installments())
+}
+
+/// Whether the store has an active payment plugin that can split a card charge. Only then the core
+/// offers card installments.
+pub async fn installments_supported(ctx: &AppContext) -> Result<bool> {
+    let plugins = plugins_model::Entity::find()
+        .filter(plugins_model::Column::PluginType.eq("payment"))
+        .filter(plugins_model::Column::IsActive.eq(true))
+        .all(&ctx.db)
+        .await?;
+    let manifests: Vec<PluginManifest> = plugins
+        .into_iter()
+        .filter_map(|p| serde_json::from_value(p.manifest).ok())
+        .collect();
+    Ok(any_offers_installments(manifests.iter().map(|m| (true, m))))
 }
 
 /// The native mock needs nothing.
@@ -770,16 +812,23 @@ pub async fn payment_requirements(ctx: &AppContext, slug: &str) -> Result<Paymen
         .one(&ctx.db)
         .await?
     else {
-        return Ok(PaymentRequirements { methods: Vec::new(), requires_document: false, card_form: false });
+        return Ok(PaymentRequirements {
+            methods: Vec::new(),
+            requires_document: false,
+            card_form: false,
+            supports_installments: false,
+        });
     };
     let manifest: PluginManifest = serde_json::from_value(model.manifest)
         .map_err(|e| Error::string(&format!("invalid plugin manifest: {e}")))?;
     let card_form = manifest.card_form.is_some()
         && manifest.card_form_enabled(&crypto::decrypt_config(&model.config_encrypted)?);
+    let supports_installments = manifest.offers_installments();
     Ok(PaymentRequirements {
         methods: manifest.payment_methods,
         requires_document: manifest.requires_document,
         card_form,
+        supports_installments,
     })
 }
 
@@ -846,34 +895,52 @@ async fn run_shipping_plugins(
 ) -> Result<Vec<PluginShippingQuote>> {
     let mut quotes = Vec::new();
     for model in active_shipping {
-        let manifest: PluginManifest = serde_json::from_value(model.manifest.clone())
-            .map_err(|e| Error::string(&format!("invalid plugin manifest: {e}")))?;
-        let config = crypto::decrypt_config(&model.config_encrypted)?;
-        let wasm_path = plugins_base_path(ctx).join(&model.slug).join("plugin.wasm");
-
-        let provider = ExtismShippingProvider {
-            slug: model.slug.clone(),
-            wasm_path,
-            allowed_hosts: manifest.permissions,
+        let result = quote_one_shipping_plugin(ctx, &model, origin_zip, dest_zip, &items).await;
+        let (rates, message) = match result {
+            Ok(rates) => (rates, None),
+            Err(e) => {
+                // Only the plugin slug and the error go to the log: no config, no zip, no items.
+                tracing::warn!(plugin = %model.slug, error = %e, "shipping plugin failed");
+                (Vec::new(), Some(SHIPPING_UNAVAILABLE_MESSAGE.to_string()))
+            }
         };
-
-        let rates = provider
-            .calculate_rates(
-                origin_zip.to_string(),
-                dest_zip.to_string(),
-                items.clone(),
-                config,
-            )
-            .await?;
-
         quotes.push(PluginShippingQuote {
             plugin_slug: model.slug,
             plugin_name: model.name,
             rates,
+            message,
         });
     }
 
     Ok(quotes)
+}
+
+async fn quote_one_shipping_plugin(
+    ctx: &AppContext,
+    model: &plugins_model::Model,
+    origin_zip: &str,
+    dest_zip: &str,
+    items: &[ShippingItem],
+) -> Result<Vec<ShippingRate>> {
+    let manifest: PluginManifest = serde_json::from_value(model.manifest.clone())
+        .map_err(|e| Error::string(&format!("invalid plugin manifest: {e}")))?;
+    let config = crypto::decrypt_config(&model.config_encrypted)?;
+    let wasm_path = plugins_base_path(ctx).join(&model.slug).join("plugin.wasm");
+
+    let provider = ExtismShippingProvider {
+        slug: model.slug.clone(),
+        wasm_path,
+        allowed_hosts: manifest.permissions,
+    };
+
+    provider
+        .calculate_rates(
+            origin_zip.to_string(),
+            dest_zip.to_string(),
+            items.to_vec(),
+            config,
+        )
+        .await
 }
 
 /// Indica se existe ao menos um plugin de frete ativo.
@@ -1130,4 +1197,36 @@ pub async fn resolve_storage_provider_by_slug(
         }),
         config,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn payment(supports: bool, methods: Value) -> PluginManifest {
+        serde_json::from_value(json!({
+            "slug": "gw", "name": "Gateway", "version": "1", "type": "payment",
+            "payment_methods": methods, "supports_installments": supports
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn installments_need_an_active_payment_plugin_that_declares_them() {
+        let with = payment(true, json!(["pix", "credit_card"]));
+        let without = payment(false, json!(["pix", "credit_card"]));
+        // no payment plugin
+        assert!(!any_offers_installments(Vec::<(bool, &PluginManifest)>::new()));
+        // plugin off
+        assert!(!any_offers_installments([(false, &with)]));
+        // plugin without the flag (an older plugin)
+        assert!(!any_offers_installments([(true, &without)]));
+        // plugin with it
+        assert!(any_offers_installments([(true, &with)]));
+        // one plugin that declares it is enough, even next to one that does not
+        assert!(any_offers_installments([(true, &without), (true, &with)]));
+        // declaring it without taking cards does not count
+        assert!(!any_offers_installments([(true, &payment(true, json!(["pix"])))]));
+    }
 }

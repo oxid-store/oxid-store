@@ -194,6 +194,10 @@ onMounted(loadOrder)
             <span class="muted">{{ t('orderDetail.discount') }}</span>
             <span class="mono">- {{ formatCents(order.discount_cents) }}</span>
           </li>
+          <li v-if="(order.installment_fee_cents ?? 0) > 0">
+            <span class="muted">{{ t('orderDetail.installmentFee') }} ({{ order.installments }}x)</span>
+            <span class="mono">{{ formatCents(order.installment_fee_cents ?? 0) }}</span>
+          </li>
           <li>
             <span style="font-weight: 500">{{ t('orderDetail.total') }}</span>
             <span class="mono" style="color: var(--color-primary)">{{ formatCents(order.total_cents) }}</span>

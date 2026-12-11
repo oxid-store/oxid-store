@@ -8,11 +8,26 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 
 - Coupons can apply only to chosen products, products with a tag, or categories, in the Admin and the MCP tools.
 - Development harness (`scripts/harness/`): one command starts a throwaway store with its own database, a free port and fake payment and shipping plugins (`examples/plugin-harness-*`), seeds sample data through the API, and runs scenarios that check the "no plugin installed" rule, coupon scope, draft preview and customer isolation.
+- Card installments: in Settings, "Card installments" takes ranges of installments with the fee
+  charged to the customer, a minimum installment value and a minimum order value. With no rule,
+  cards charge in one payment, as before. The checkout shows the options and the server works out
+  every amount; the fee is part of the order total and appears as "Installment fee" on the order and
+  in the e-mails. Payment plugins receive `order.installments` (see the plugins guide). Installments
+  are offered only when an active payment plugin that takes cards declares `supports_installments`
+  in its manifest; otherwise the storefront shows 1x only, the Admin explains why, and the core
+  refuses more than one installment.
 
 ### Changed
 
 - The share image (og:image) of the home and of every page without an image of its own is now the
   store logo. Products and collections keep their own image. SVG logos are skipped.
+
+### Fixed
+
+- A shipping plugin that fails no longer blocks the checkout and no longer shows its internal error to
+  the shopper. The failure is logged on the server. The shipping quote lists no rate for that plugin
+  and carries a generic message; other shipping plugins keep working. A checkout that depends on the
+  failed plugin answers 503 `shipping_unavailable` with the same generic message.
 
 ## 0.0.9-beta · 2026-12-11
 

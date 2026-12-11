@@ -180,6 +180,8 @@ fn storefront_checkout() -> Routes {
         .prefix("/api/v1/storefront")
         .add("/checkout", post(handlers::create_order))
         .add("/payment-methods", get(handlers::list_payment_methods))
+        .add("/installments", get(handlers::quote_installments))
+        .add("/orders/{id}/installments", get(handlers::order_installments))
         .add("/shipping/rates", post(handlers::calculate_shipping))
         .add("/address/{zip}", get(handlers::lookup_address))
         .add("/orders", get(handlers::list_my_orders))

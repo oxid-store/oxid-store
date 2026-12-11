@@ -92,10 +92,29 @@ Two optional fields in the manifest tell the checkout what to ask the customer:
   from. It tries once; after a refusal the customer pays from the order page. Without a token,
   renewals stay manual.
 
+- **Card installments (parcelamento):** the owner sets the rules in the Admin (ranges of installments
+  with a fee for the customer); the core checks the number the customer chose and works out every
+  amount. A `credit_card` payment arrives with `order.installments` (1 = in full; missing in older
+  cores, treat as 1) and `order.installment_fee_cents`. `order.total_cents` is the amount to charge:
+  it **already includes the fee**, so charge it as is, split in `order.installments`. Never add or
+  recompute a fee. For other payment methods `installments` is always 1. The order total stored by
+  the store includes the fee, so refunds, reports and the dashboard match what was charged.
+- `"supports_installments": true`: the plugin splits a card charge into `order.installments`. **The
+  core offers installments only when an active payment plugin that has `credit_card` declares this.**
+  Without it the storefront shows 1x only, the Admin warns the owner, and the core refuses
+  `installments` above 1 on checkout and on `POST /orders/{id}/pay` (400), so a customer never pays a
+  fee for a split the plugin would ignore. Declare it only if the plugin really charges the card in
+  `order.installments` parts for `order.total_cents`, and keep reading `order.installments` as 1 when
+  it is missing. It needs `credit_card` in `payment_methods` and only fits `payment` plugins (the
+  package is refused otherwise). Cores that do not know the field ignore it and never send
+  installments, so the plugin keeps working there.
+
 Optional export:
 
 - `refund_payment(input_json) -> output_json` — returns money for an order paid through the plugin.
-  - **Input:** `{ "refund_id": "uuid", "payment_external_id": "...", "order_number": "...", "amount_cents": 1500, "currency": "BRL", "config": { ... } }`
+  - **Input:** `{ "refund_id": "uuid", "payment_external_id": "...", "order_number": "...", "amount_cents": 1500, "installments": 1, "order_total_cents": 9990, "currency": "BRL", "config": { ... } }`
+    (`installments` and `order_total_cents` are for gateways that refund a card plan as a whole; older
+    cores do not send them.)
   - **Output:** `{ "status": "completed" | "pending" | "failed", "external_id": "...", "error": "..." }`
   - Send `refund_id` to the gateway as the idempotency key.
   - If the call fails or gives no valid answer, the refund stays **pending** and the amount stays
@@ -429,6 +448,32 @@ and honest.
   cookie choice. If your plugin messages customers, the store owner needs their own legal basis.
 - **Say it in the README.** List each grant and why you need it, so the owner can compare it with
   what the review screen shows.
+
+## When No Plugin Is Installed
+
+A new store has no plugin at all, and a store can run without some types on purpose: a catalog where
+every product is "price on request" never needs a payment plugin. So every core feature that
+leans on a plugin has to be designed for the day the plugin is missing, off or older than the core.
+Write down the answer to these questions before you write the feature:
+
+1. **What does the shopper see with no plugin?** The option or screen is hidden, not broken. No
+   empty payment step, no shipping line with no price, no card form with nothing behind it.
+2. **What is the default?** The new behaviour starts off. With no setting filled in, the store
+   behaves as it did before the feature existed (for example, no installment rule means the card is
+   charged in one payment).
+3. **Does the plugin say it supports the feature?** When a feature needs the plugin to do its part
+   (installments need the gateway to split the charge), the manifest declares it and the core offers
+   the feature only when the active plugin declares it. A plugin that is older, or from another
+   author, must never make the shopper pay for something it will not deliver. The core ignores
+   manifest fields it does not know, so a new field does not break an older core.
+4. **What does the owner see?** The Admin says why the option is unavailable ("the active payment
+   plugin does not split card payments") instead of hiding it without a word.
+5. **What if the plugin fails at run time?** A shipping plugin that fails must leave the checkout
+   usable (the plugin returns its fixed fallback, or the core shows no rate and says so), and a
+   payment plugin that fails must never leave an order marked as paid.
+
+Test the feature in these states: no plugin of that type, plugin off, plugin without the new
+manifest field, and plugin with it.
 
 ## Settings, Secrets and Testing
 

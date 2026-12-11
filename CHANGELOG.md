@@ -4,6 +4,10 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 
 ## Unreleased
 
+### Changed
+
+- The MCP commands in the Admin register the server under the store name.
+
 ## 0.0.5-beta · 2026-12-11
 
 ### Added

@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use crate::{
     models::{
-        cart_items, collection_products, collections,
+        cart_items, collection_products, collections, product_tags,
         manufacturers::{self as manufacturers_model, StorefrontManufacturer},
         media_assets, order_items, product_images, product_variants, products,
     },
@@ -217,6 +217,60 @@ impl From<VariantDto> for StorefrontVariantDto {
     }
 }
 
+/// A free label that crosses categories, such as a franchise or a theme.
+#[derive(Clone, Debug, Serialize)]
+pub struct ProductTag {
+    pub name: String,
+    pub slug: String,
+}
+
+const MAX_TAGS: usize = 20;
+const MAX_TAG_CHARS: usize = 60;
+
+/// Trims, drops empty ones and keeps one tag per slug.
+fn normalize_tags(raw: Vec<String>) -> Result<Vec<ProductTag>> {
+    let mut tags: Vec<ProductTag> = Vec::new();
+    for value in raw {
+        let name = value.trim().to_string();
+        if name.chars().count() > MAX_TAG_CHARS {
+            return Err(Error::BadRequest(format!(
+                "a tag has at most {MAX_TAG_CHARS} characters"
+            )));
+        }
+        let slug = slugify(&name);
+        if slug.is_empty() || tags.iter().any(|t| t.slug == slug) {
+            continue;
+        }
+        tags.push(ProductTag { name, slug });
+    }
+    if tags.len() > MAX_TAGS {
+        return Err(Error::BadRequest(format!("a product has at most {MAX_TAGS} tags")));
+    }
+    Ok(tags)
+}
+
+async fn sync_product_tags<C: ConnectionTrait>(
+    db: &C,
+    product_id: Uuid,
+    raw: Vec<String>,
+) -> Result<()> {
+    let tags = normalize_tags(raw)?;
+    product_tags::Entity::delete_many()
+        .filter(product_tags::Column::ProductId.eq(product_id))
+        .exec(db)
+        .await?;
+    for tag in tags {
+        product_tags::ActiveModel {
+            product_id: Set(product_id),
+            slug: Set(tag.slug),
+            name: Set(tag.name),
+        }
+        .insert(db)
+        .await?;
+    }
+    Ok(())
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct ProductDetail {
     pub id: Uuid,
@@ -238,6 +292,7 @@ pub struct ProductDetail {
     pub metadata: Value,
     pub collection_ids: Vec<Uuid>,
     pub collections: Vec<collections::Model>,
+    pub tags: Vec<ProductTag>,
     pub variants: Vec<VariantDto>,
     pub images: Vec<product_images::Model>,
     pub created_at: chrono::DateTime<chrono::FixedOffset>,
@@ -263,6 +318,7 @@ pub struct StorefrontProductDetail {
     pub metadata: Value,
     pub collection_ids: Vec<Uuid>,
     pub collections: Vec<collections::Model>,
+    pub tags: Vec<ProductTag>,
     pub variants: Vec<StorefrontVariantDto>,
     pub images: Vec<product_images::Model>,
     pub created_at: chrono::DateTime<chrono::FixedOffset>,
@@ -288,6 +344,7 @@ impl From<ProductDetail> for StorefrontProductDetail {
             metadata: p.metadata,
             collection_ids: p.collection_ids,
             collections: p.collections,
+            tags: p.tags,
             variants: p.variants.into_iter().map(Into::into).collect(),
             images: p.images,
             created_at: p.created_at,
@@ -328,6 +385,8 @@ pub struct ListProductsFilter {
     pub status: Option<String>,
     pub search: Option<String>,
     pub collection: Option<String>,
+    /// Tag slug, such as `mario-bros`.
+    pub tag: Option<String>,
     pub manufacturer: Option<String>,
     pub page: Option<u64>,
     pub per_page: Option<u64>,
@@ -354,6 +413,8 @@ pub struct CreateProductInput {
     pub license_mode: Option<String>,
     pub metadata: Option<Value>,
     pub collection_ids: Option<Vec<Uuid>>,
+    /// Tag names. The list replaces the current one.
+    pub tags: Option<Vec<String>>,
 }
 
 #[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
@@ -378,6 +439,8 @@ pub struct UpdateProductInput {
     pub license_mode: Option<String>,
     pub metadata: Option<Value>,
     pub collection_ids: Option<Vec<Uuid>>,
+    /// Tag names. The list replaces the current one.
+    pub tags: Option<Vec<String>>,
 }
 
 #[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
@@ -495,6 +558,19 @@ async fn hydrate_products<C: ConnectionTrait>(
         .all(db)
         .await?;
 
+    let mut tags_by_product: HashMap<Uuid, Vec<ProductTag>> = HashMap::new();
+    for t in product_tags::Entity::find()
+        .filter(product_tags::Column::ProductId.is_in(product_ids.clone()))
+        .order_by_asc(product_tags::Column::Name)
+        .all(db)
+        .await?
+    {
+        tags_by_product
+            .entry(t.product_id)
+            .or_default()
+            .push(ProductTag { name: t.name, slug: t.slug });
+    }
+
     let all_links = collection_products::Entity::find()
         .filter(collection_products::Column::ProductId.is_in(product_ids))
         .all(db)
@@ -574,6 +650,7 @@ async fn hydrate_products<C: ConnectionTrait>(
                 images: images_by_product.remove(&p.id).unwrap_or_default(),
                 collection_ids,
                 collections: cols,
+                tags: tags_by_product.remove(&p.id).unwrap_or_default(),
                 id: p.id,
                 title: p.title,
                 slug: p.slug,
@@ -754,6 +831,28 @@ pub async fn list_products(
         }
     }
 
+    if let Some(tag) = filter.tag {
+        let slug = tag.trim();
+        if !slug.is_empty() {
+            let pids: Vec<Uuid> = product_tags::Entity::find()
+                .filter(product_tags::Column::Slug.eq(slug))
+                .all(&ctx.db)
+                .await?
+                .into_iter()
+                .map(|t| t.product_id)
+                .collect();
+            if pids.is_empty() {
+                return Ok(PaginatedProducts {
+                    items: vec![],
+                    page,
+                    per_page,
+                    total: 0,
+                });
+            }
+            query = query.filter(products::Column::Id.is_in(pids));
+        }
+    }
+
     let paginator = query.paginate(&ctx.db, per_page);
     let total = paginator.num_items().await?;
     let rows = paginator.fetch_page(page - 1).await?;
@@ -818,6 +917,7 @@ fn product_audit_snapshot(p: &ProductDetail) -> Value {
         "status": p.status,
         "metadata": p.metadata,
         "collection_ids": p.collection_ids,
+        "tags": p.tags.iter().map(|t| &t.name).collect::<Vec<_>>(),
     })
 }
 
@@ -932,6 +1032,9 @@ pub async fn create_product(
 
     if let Some(col_ids) = input.collection_ids {
         sync_product_collections(&txn, model.id, col_ids).await?;
+    }
+    if let Some(tags) = input.tags {
+        sync_product_tags(&txn, model.id, tags).await?;
     }
 
     events::publish(
@@ -1137,6 +1240,9 @@ pub async fn update_product(
 
     if let Some(col_ids) = input.collection_ids {
         sync_product_collections(&txn, id, col_ids).await?;
+    }
+    if let Some(tags) = input.tags {
+        sync_product_tags(&txn, id, tags).await?;
     }
 
     events::publish(
@@ -1925,6 +2031,7 @@ mod tests {
             metadata: json!({}),
             collection_ids: vec![],
             collections: vec![],
+            tags: vec![],
             variants: vec![VariantDto {
                 id: var_id,
                 product_id: prod_id,

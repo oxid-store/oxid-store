@@ -184,6 +184,7 @@ export interface AddLicenseKeysResult {
 }
 
 export interface ProductDetail {
+  tags: { name: string; slug: string }[]
   id: string
   title: string
   slug: string

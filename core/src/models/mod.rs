@@ -35,6 +35,7 @@ pub mod plugin_schedules;
 pub mod plugin_versions;
 pub mod plugins;
 pub mod product_images;
+pub mod product_tags;
 pub mod product_variants;
 pub mod products;
 pub mod refunds;

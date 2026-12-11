@@ -426,6 +426,7 @@ async fn newest_products(
             status: None,
             search: None,
             collection,
+            tag: None,
             manufacturer: None,
             page: Some(page),
             per_page: Some(LIST_LIMIT),

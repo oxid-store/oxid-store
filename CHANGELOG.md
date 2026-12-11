@@ -2,6 +2,13 @@
 
 Notable changes to OxidStore. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased
+
+### Changed
+
+- The share image (og:image) of the home and of every page without an image of its own is now the
+  store logo. Products and collections keep their own image. SVG logos are skipped.
+
 ## 0.0.9-beta · 2026-12-11
 
 ### Fixed

@@ -564,6 +564,11 @@ pub fn select_shipping_cents(
         return Ok(0);
     }
 
+    // Every plugin failed: there was nothing to choose from.
+    if !quotes.is_empty() && quotes.iter().all(|q| q.message.is_some()) {
+        return Err(plugins::manager::shipping_unavailable());
+    }
+
     let Some(c) = code else {
         return Err(Error::BadRequest(
             "shipping_service_code is required".to_string(),
@@ -582,6 +587,13 @@ pub fn select_shipping_cents(
                 return Err(Error::string("shipping plugin returned negative price"));
             }
             Ok(rate.price_cents)
+        }
+        // The plugin that should have quoted this service failed: not the shopper's mistake.
+        None if quotes
+            .iter()
+            .any(|q| slug.is_none_or(|s| q.plugin_slug == s) && q.message.is_some()) =>
+        {
+            Err(plugins::manager::shipping_unavailable())
         }
         None => Err(Error::BadRequest(format!(
             "unknown shipping_service_code '{c}'"
@@ -2227,6 +2239,7 @@ mod tests {
                     estimated_days: 2,
                 },
             ],
+            message: None,
         }]
     }
 
@@ -2271,6 +2284,50 @@ mod tests {
 
         let err = select_shipping_cents(false, &[], Some("SEDEX"), None).unwrap_err();
         assert!(matches!(err, Error::BadRequest(_)));
+    }
+
+    fn failed_quote(slug: &str) -> PluginShippingQuote {
+        PluginShippingQuote {
+            plugin_slug: slug.to_string(),
+            plugin_name: slug.to_string(),
+            rates: vec![],
+            message: Some(plugins::manager::SHIPPING_UNAVAILABLE_MESSAGE.to_string()),
+        }
+    }
+
+    fn assert_shipping_unavailable(err: Error) {
+        let Error::CustomError(status, detail) = err else {
+            panic!("expected a CustomError");
+        };
+        assert_eq!(status, axum::http::StatusCode::SERVICE_UNAVAILABLE);
+        let body = format!("{detail:?}");
+        assert!(body.contains("shipping_unavailable"));
+        assert!(!body.contains("wasm"));
+    }
+
+    #[test]
+    fn failing_shipping_plugin_gives_the_generic_503() {
+        let all_failed = vec![failed_quote("carrier-a")];
+        assert_shipping_unavailable(
+            select_shipping_cents(true, &all_failed, Some("PAC"), None).unwrap_err(),
+        );
+        assert_shipping_unavailable(
+            select_shipping_cents(true, &all_failed, None, None).unwrap_err(),
+        );
+
+        // Another plugin works: its rate is used and the failing one is ignored.
+        let mut mixed = vec![failed_quote("broken")];
+        mixed.extend(sample_quotes());
+        assert_eq!(select_shipping_cents(true, &mixed, Some("PAC"), None).unwrap(), 1990);
+        // The shopper picked the broken plugin's service: generic error, not "unknown code".
+        assert_shipping_unavailable(
+            select_shipping_cents(true, &mixed, Some("X"), Some("broken")).unwrap_err(),
+        );
+        // An unknown code with only healthy quotes stays a 400.
+        assert!(matches!(
+            select_shipping_cents(true, &sample_quotes(), Some("X"), None).unwrap_err(),
+            Error::BadRequest(_)
+        ));
     }
 
     #[test]

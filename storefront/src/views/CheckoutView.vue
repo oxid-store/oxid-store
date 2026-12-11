@@ -65,6 +65,7 @@ const simulating = ref(false)
 const lookingUpZip = ref(false)
 const zipFound = ref(false)
 const error = ref('')
+const shippingNotice = ref('')
 const copied = ref(false)
 
 const address = reactive({
@@ -133,6 +134,7 @@ watch(
       lookingUpZip.value = false
     }
 
+    shippingNotice.value = ''
     if (cart.value && cart.value.items.length > 0) {
       try {
         const quotes = await quoteShipping(
@@ -147,6 +149,9 @@ watch(
           q.rates.map((r) => ({ ...r, plugin_slug: q.plugin_slug })),
         )
         shippingRates.value = allRates
+        if (allRates.length === 0) {
+          shippingNotice.value = quotes.find((q) => q.message)?.message ?? ''
+        }
         selectedShippingCode.value = allRates[0]?.service_code ?? ''
       } catch {
         shippingRates.value = []
@@ -558,6 +563,10 @@ async function copyPix() {
             </label>
           </div>
         </div>
+
+        <p v-if="shippingNotice" class="text-sm text-amber-700 pt-5 border-t border-stone-100">
+          {{ shippingNotice }}
+        </p>
 
         <!-- Forma de Pagamento -->
         <div class="space-y-3 pt-5 border-t border-stone-100">

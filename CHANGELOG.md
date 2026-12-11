@@ -2,6 +2,12 @@
 
 Notable changes to OxidStore. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased
+
+### Fixed
+
+- The e-mail "Customer sign-in code" had no name in the Admin e-mail list.
+
 ## 0.0.8-beta · 2026-12-11
 
 ### Added

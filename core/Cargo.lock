@@ -3231,7 +3231,7 @@ dependencies = [
 
 [[package]]
 name = "oxidstore"
-version = "0.0.4-alpha"
+version = "0.0.5-beta"
 dependencies = [
  "aes-gcm",
  "async-trait",

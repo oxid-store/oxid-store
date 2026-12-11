@@ -4,6 +4,8 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 
 ## Unreleased
 
+## 0.0.5-beta · 2026-12-11
+
 ### Added
 
 - Coupon links: a store address with `?cupom=CODE` (or `?coupon=CODE`) applies the coupon to the

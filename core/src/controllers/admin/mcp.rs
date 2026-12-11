@@ -653,7 +653,10 @@ pub(crate) fn all_tools() -> Vec<(String, Value)> {
                     "customer_messages_enabled": { "type": "boolean", "description": "Let customers send messages about their orders. When false, the storefront hides the chat and new customer messages are refused." },
                     "customer_login_mode": { "type": "string", "enum": ["password", "both", "code"], "description": "How customers sign in: password, both (default: password or a code sent by e-mail, once e-mail delivery is set up) or code (only the e-mailed code). Needs e-mail delivery." },
                     "whatsapp_number": { "type": "string", "description": "WhatsApp with country and area code, for products with price on request (empty string clears)" },
-                    "alert_digest_enabled": { "type": "boolean", "description": "Send a daily e-mail summary to active admins when there are critical store alerts." }
+                    "alert_digest_enabled": { "type": "boolean", "description": "Send a daily e-mail summary to active admins when there are critical store alerts." },
+                    "installment_rules": { "type": "array", "description": "Card installments: ranges with the fee charged to the customer. Empty (default): only one payment. Ranges go from 1 to 21 and cannot overlap; 1x cannot have a fee.", "items": { "type": "object", "properties": { "from": { "type": "integer", "minimum": 1, "maximum": 21 }, "to": { "type": "integer", "minimum": 1, "maximum": 21 }, "fee_percent": { "type": "number", "minimum": 0, "maximum": 100, "description": "Percent added to the order total; 0 is interest-free." } }, "required": ["from", "to", "fee_percent"] } },
+                    "min_installment_cents": { "type": "integer", "description": "Smallest installment value in cents (default 500, at least 100)." },
+                    "min_installments_order_cents": { "type": "integer", "description": "Smallest order total in cents that can be paid in installments (0: no minimum)." }
                 }
             }),
         ),

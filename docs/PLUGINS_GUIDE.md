@@ -92,10 +92,21 @@ Two optional fields in the manifest tell the checkout what to ask the customer:
   from. It tries once; after a refusal the customer pays from the order page. Without a token,
   renewals stay manual.
 
+- **Card installments (parcelamento):** the owner sets the rules in the Admin (ranges of installments
+  with a fee for the customer); the core checks the number the customer chose and works out every
+  amount. A `credit_card` payment arrives with `order.installments` (1 = in full; missing in older
+  cores, treat as 1) and `order.installment_fee_cents`. `order.total_cents` is the amount to charge:
+  it **already includes the fee**, so charge it as is, split in `order.installments`. Never add or
+  recompute a fee. Older plugins ignore the fields and charge `total_cents` in one payment. For other
+  payment methods `installments` is always 1. The order total stored by the store includes the fee,
+  so refunds, reports and the dashboard match what was charged.
+
 Optional export:
 
 - `refund_payment(input_json) -> output_json` — returns money for an order paid through the plugin.
-  - **Input:** `{ "refund_id": "uuid", "payment_external_id": "...", "order_number": "...", "amount_cents": 1500, "currency": "BRL", "config": { ... } }`
+  - **Input:** `{ "refund_id": "uuid", "payment_external_id": "...", "order_number": "...", "amount_cents": 1500, "installments": 1, "order_total_cents": 9990, "currency": "BRL", "config": { ... } }`
+    (`installments` and `order_total_cents` are for gateways that refund a card plan as a whole; older
+    cores do not send them.)
   - **Output:** `{ "status": "completed" | "pending" | "failed", "external_id": "...", "error": "..." }`
   - Send `refund_id` to the gateway as the idempotency key.
   - If the call fails or gives no valid answer, the refund stays **pending** and the amount stays

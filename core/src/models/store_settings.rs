@@ -27,6 +27,9 @@ pub struct Model {
     pub brand_color: Option<String>,
     pub logo_url: Option<String>,
     pub alert_digest_enabled: bool,
+    pub installment_rules: Json,
+    pub min_installment_cents: i32,
+    pub min_installments_order_cents: i32,
     pub alert_digest_sent_on: Option<Date>,
     pub updated_at: DateTimeWithTimeZone,
 }

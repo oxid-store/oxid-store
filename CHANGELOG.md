@@ -2,6 +2,16 @@
 
 Notable changes to OxidStore. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased
+
+### Added
+
+- Card installments: in Settings, "Card installments" takes ranges of installments with the fee
+  charged to the customer, a minimum installment value and a minimum order value. With no rule,
+  cards charge in one payment, as before. The checkout shows the options and the server works out
+  every amount; the fee is part of the order total and appears as "Installment fee" on the order and
+  in the e-mails. Payment plugins receive `order.installments` (see the plugins guide).
+
 ## 0.0.9-beta · 2026-12-11
 
 ### Fixed

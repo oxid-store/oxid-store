@@ -48,9 +48,14 @@ pub struct CodeRequested {
     pub expires_in: i64,
 }
 
-/// `password`, `both` or `code`.
+/// `password`, `both` or `code`. Without e-mail delivery nobody could get a
+/// code, so the answer falls back to `password`.
 pub async fn mode(ctx: &AppContext) -> Result<String> {
-    Ok(store_settings::get_settings(ctx).await?.customer_login_mode)
+    let stored = store_settings::get_settings(ctx).await?.customer_login_mode;
+    if stored != "password" && !crate::services::mail::is_configured(ctx).await? {
+        return Ok("password".to_string());
+    }
+    Ok(stored)
 }
 
 /// With `code` mode the password sign-in and sign-up are closed.

@@ -31,6 +31,7 @@ pub(crate) async fn status() -> Result<Response> {
 }
 
 pub(crate) async fn public_settings(State(ctx): State<AppContext>) -> Result<Response> {
-    let settings = store_settings::get_settings(&ctx).await?;
+    let mut settings = store_settings::get_settings(&ctx).await?;
+    settings.customer_login_mode = crate::services::customer_login::mode(&ctx).await?;
     format::json(settings)
 }

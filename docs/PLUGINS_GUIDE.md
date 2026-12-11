@@ -449,6 +449,32 @@ and honest.
 - **Say it in the README.** List each grant and why you need it, so the owner can compare it with
   what the review screen shows.
 
+## When No Plugin Is Installed
+
+A new store has no plugin at all, and a store can run without some types on purpose: a catalog where
+every product is "price on request" never needs a payment plugin. So every core feature that
+leans on a plugin has to be designed for the day the plugin is missing, off or older than the core.
+Write down the answer to these questions before you write the feature:
+
+1. **What does the shopper see with no plugin?** The option or screen is hidden, not broken. No
+   empty payment step, no shipping line with no price, no card form with nothing behind it.
+2. **What is the default?** The new behaviour starts off. With no setting filled in, the store
+   behaves as it did before the feature existed (for example, no installment rule means the card is
+   charged in one payment).
+3. **Does the plugin say it supports the feature?** When a feature needs the plugin to do its part
+   (installments need the gateway to split the charge), the manifest declares it and the core offers
+   the feature only when the active plugin declares it. A plugin that is older, or from another
+   author, must never make the shopper pay for something it will not deliver. The core ignores
+   manifest fields it does not know, so a new field does not break an older core.
+4. **What does the owner see?** The Admin says why the option is unavailable ("the active payment
+   plugin does not split card payments") instead of hiding it without a word.
+5. **What if the plugin fails at run time?** A shipping plugin that fails must leave the checkout
+   usable (the plugin returns its fixed fallback, or the core shows no rate and says so), and a
+   payment plugin that fails must never leave an order marked as paid.
+
+Test the feature in these states: no plugin of that type, plugin off, plugin without the new
+manifest field, and plugin with it.
+
 ## Settings, Secrets and Testing
 
 - `description` (optional, in `manifest.json`) is shown on the plugin page.

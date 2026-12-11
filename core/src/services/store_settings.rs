@@ -79,6 +79,8 @@ pub struct StoreSettingsDto {
     pub customer_messages_enabled: bool,
     /// Digits with country code, for "price on request" products.
     pub whatsapp_number: Option<String>,
+    /// How customers sign in: `password` (default), `both` (password or e-mailed code) or `code`.
+    pub customer_login_mode: String,
     pub tracking_scripts: Vec<TrackingScript>,
     /// `#rrggbb`, used in the header of the e-mails.
     pub brand_color: Option<String>,
@@ -107,6 +109,7 @@ pub struct UpdateStoreSettingsInput {
     pub show_cookie_notice: Option<bool>,
     pub customer_messages_enabled: Option<bool>,
     pub whatsapp_number: Option<String>,
+    pub customer_login_mode: Option<String>,
     pub tracking_scripts: Option<Vec<TrackingScript>>,
     pub brand_color: Option<String>,
     pub logo_url: Option<String>,
@@ -134,6 +137,7 @@ impl From<store_settings::Model> for StoreSettingsDto {
             show_cookie_notice: m.show_cookie_notice,
             customer_messages_enabled: m.customer_messages_enabled,
             whatsapp_number: m.whatsapp_number,
+            customer_login_mode: m.customer_login_mode,
             tracking_scripts: serde_json::from_value(m.tracking_scripts).unwrap_or_default(),
             brand_color: m.brand_color,
             logo_url: m.logo_url,
@@ -170,6 +174,7 @@ async fn ensure_row(ctx: &AppContext) -> Result<store_settings::Model> {
         show_cookie_notice: Set(true),
         customer_messages_enabled: Set(true),
         whatsapp_number: Set(None),
+        customer_login_mode: Set("password".to_string()),
         tracking_scripts: Set(json!([])),
         brand_color: Set(None),
         logo_url: Set(None),
@@ -206,6 +211,7 @@ fn settings_snapshot(dto: &StoreSettingsDto) -> Value {
         "show_cookie_notice": dto.show_cookie_notice,
         "customer_messages_enabled": dto.customer_messages_enabled,
         "whatsapp_number": dto.whatsapp_number,
+        "customer_login_mode": dto.customer_login_mode,
         "tracking_scripts": dto.tracking_scripts,
         "brand_color": dto.brand_color,
         "logo_url": dto.logo_url,
@@ -359,6 +365,22 @@ pub async fn update_settings(
 
     if let Some(show) = input.show_cookie_notice {
         active.show_cookie_notice = Set(show);
+    }
+
+    if let Some(mode) = input.customer_login_mode {
+        let mode = mode.trim().to_ascii_lowercase();
+        if !matches!(mode.as_str(), "password" | "both" | "code") {
+            return Err(Error::BadRequest(
+                "customer_login_mode must be one of: password, both, code".to_string(),
+            ));
+        }
+        // Without e-mail delivery nobody would receive a code.
+        if mode != "password" && !crate::services::mail::is_configured(ctx).await? {
+            return Err(Error::BadRequest(
+                "set up e-mail delivery before turning on sign-in by code".to_string(),
+            ));
+        }
+        active.customer_login_mode = Set(mode);
     }
 
     if let Some(number) = input.whatsapp_number {

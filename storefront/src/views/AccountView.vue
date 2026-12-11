@@ -9,6 +9,7 @@ import {
   logoutCustomer,
   saveCustomerAuth,
   statusMeta,
+  storeSettings,
   type AuthResponse,
   type OrderDetail,
   type Paginated,
@@ -83,6 +84,55 @@ async function submit() {
   } finally {
     loading.value = false
   }
+}
+
+// Entrada com código enviado por e-mail (configuração da loja).
+const loginMode = computed(() => storeSettings.value?.customer_login_mode ?? 'password')
+const wantsCode = ref(true)
+const useCode = computed(
+  () => loginMode.value === 'code' || (loginMode.value === 'both' && wantsCode.value),
+)
+const challengeId = ref('')
+const code = ref('')
+
+async function sendCode() {
+  loading.value = true
+  try {
+    const res = await api<{ challenge_id: string }>('/api/v1/storefront/auth/code/request', {
+      method: 'POST',
+      body: JSON.stringify({ email: form.email }),
+    })
+    challengeId.value = res.challenge_id
+    code.value = ''
+    notify('Enviamos um código para o seu e-mail', 'success')
+  } catch (err) {
+    notifyError(err, 'Não foi possível enviar o código', 'Confira o e-mail e tente de novo.')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function verifyCode() {
+  loading.value = true
+  try {
+    const res = await api<AuthResponse>('/api/v1/storefront/auth/code/verify', {
+      method: 'POST',
+      body: JSON.stringify({ challenge_id: challengeId.value, code: code.value }),
+    })
+    await saveCustomerAuth(res)
+    challengeId.value = ''
+    code.value = ''
+    notify('Bem-vindo!', 'success')
+  } catch (err) {
+    notifyError(err, 'Código inválido', 'Confira o código ou peça outro.')
+  } finally {
+    loading.value = false
+  }
+}
+
+function backToEmail() {
+  challengeId.value = ''
+  code.value = ''
 }
 
 function logout() {
@@ -187,6 +237,83 @@ watch(() => customer.value?.id, loadOrders, { immediate: true })
     </template>
 
     <section
+      v-else-if="useCode"
+      class="max-w-md mx-auto bg-white rounded-3xl border border-stone-200 p-7 sm:p-8 space-y-6"
+    >
+      <div>
+        <p class="text-xs font-mono uppercase tracking-widest text-stone-400">Área do cliente</p>
+        <h1 class="text-2xl font-bold tracking-tight text-stone-900 mt-1">Entrar com código</h1>
+        <p class="text-sm text-stone-500 mt-2">
+          {{
+            challengeId
+              ? `Digite o código de 6 dígitos que enviamos para ${form.email}.`
+              : 'Enviamos um código para o seu e-mail. Se ainda não tem conta, ela é criada no primeiro acesso.'
+          }}
+        </p>
+      </div>
+
+      <form v-if="!challengeId" class="space-y-4" @submit.prevent="sendCode">
+        <div>
+          <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5">E-mail</label>
+          <input
+            v-model="form.email"
+            type="email"
+            required
+            autocomplete="email"
+            placeholder="voce@exemplo.com"
+            class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900"
+          />
+        </div>
+        <button
+          type="submit"
+          :disabled="loading"
+          class="w-full rounded-xl bg-stone-900 hover:bg-stone-800 disabled:opacity-40 text-white font-semibold py-3 text-sm cursor-pointer transition-colors"
+        >
+          {{ loading ? 'Aguarde...' : 'Enviar código' }}
+        </button>
+      </form>
+
+      <form v-else class="space-y-4" @submit.prevent="verifyCode">
+        <div>
+          <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Código</label>
+          <input
+            v-model="code"
+            required
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            maxlength="6"
+            pattern="[0-9]{6}"
+            placeholder="000000"
+            class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-center font-mono text-lg tracking-[0.4em] focus:outline-none focus:ring-2 focus:ring-stone-900"
+          />
+        </div>
+        <button
+          type="submit"
+          :disabled="loading"
+          class="w-full rounded-xl bg-stone-900 hover:bg-stone-800 disabled:opacity-40 text-white font-semibold py-3 text-sm cursor-pointer transition-colors"
+        >
+          {{ loading ? 'Aguarde...' : 'Entrar' }}
+        </button>
+        <button
+          type="button"
+          class="block w-full text-center text-sm text-stone-600 underline cursor-pointer"
+          @click="backToEmail"
+        >
+          Usar outro e-mail ou pedir novo código
+        </button>
+      </form>
+
+      <button
+        v-if="loginMode === 'both'"
+        type="button"
+        class="block w-full text-center text-sm text-stone-600 underline cursor-pointer"
+        @click="wantsCode = false"
+      >
+        Entrar com senha
+      </button>
+    </section>
+
+    <section
       v-else
       class="max-w-md mx-auto bg-white rounded-3xl border border-stone-200 p-7 sm:p-8 space-y-6"
     >
@@ -258,6 +385,14 @@ watch(() => customer.value?.id, loadOrders, { immediate: true })
         <router-link v-if="mode === 'login'" to="/account/forgot-password" class="block text-center text-sm text-stone-600 underline">
           Esqueci minha senha
         </router-link>
+        <button
+          v-if="loginMode === 'both'"
+          type="button"
+          class="block w-full text-center text-sm text-stone-600 underline cursor-pointer"
+          @click="wantsCode = true"
+        >
+          Entrar com código por e-mail
+        </button>
       </form>
     </section>
   </div>

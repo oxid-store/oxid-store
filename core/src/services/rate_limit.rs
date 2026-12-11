@@ -46,6 +46,10 @@ pub const RESET: Limit = Limit::new("reset", 5, 60);
 pub const RESET_EMAIL: Limit = Limit::new("reset-email", 3, 15 * 60);
 /// Sign-in codes issued to one admin.
 pub const LOGIN_CODE: Limit = Limit::new("login-code", 5, 15 * 60);
+/// Sign-in codes asked for or tried from one address (customers).
+pub const CUSTOMER_CODE: Limit = Limit::new("customer-code", 20, 15 * 60);
+/// Sign-in codes sent to one e-mail (customers).
+pub const CUSTOMER_CODE_EMAIL: Limit = Limit::new("customer-code-email", 3, 15 * 60);
 
 /// Above this size, expired counters are dropped before adding a new one.
 const MAX_ENTRIES: usize = 10_000;
@@ -196,6 +200,10 @@ pub async fn coupon(request: Request, next: Next) -> Response {
 
 pub async fn download(request: Request, next: Next) -> Response {
     limited(DOWNLOAD, request, next).await
+}
+
+pub async fn customer_code(request: Request, next: Next) -> Response {
+    limited(CUSTOMER_CODE, request, next).await
 }
 
 pub async fn reset(request: Request, next: Next) -> Response {

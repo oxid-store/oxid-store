@@ -2,6 +2,12 @@
 
 Notable changes to OxidStore. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased
+
+### Added
+
+- Coupons can apply only to chosen products, products with a tag, or categories, in the Admin and the MCP tools.
+
 ## 0.0.9-beta · 2026-12-11
 
 ### Fixed

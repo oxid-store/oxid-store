@@ -62,6 +62,8 @@ fn storefront_auth() -> Routes {
         .prefix("/api/v1/storefront/auth")
         .add("/register", post(handlers::register).layer(from_fn(rate_limit::register)))
         .add("/login", post(handlers::login).layer(from_fn(rate_limit::login)))
+        .add("/code/request", post(handlers::request_code).layer(from_fn(rate_limit::customer_code)))
+        .add("/code/verify", post(handlers::verify_code).layer(from_fn(rate_limit::customer_code)))
         .add("/me", get(handlers::me))
         .add(
             "/password/forgot",

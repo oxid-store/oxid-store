@@ -288,6 +288,7 @@ pub struct ProductDetail {
     pub status: String,
     pub product_type: String,
     pub subscription_only: bool,
+    pub price_on_request: bool,
     pub license_mode: String,
     pub metadata: Value,
     pub collection_ids: Vec<Uuid>,
@@ -314,6 +315,7 @@ pub struct StorefrontProductDetail {
     pub status: String,
     pub product_type: String,
     pub subscription_only: bool,
+    pub price_on_request: bool,
     pub license_mode: String,
     pub metadata: Value,
     pub collection_ids: Vec<Uuid>,
@@ -340,12 +342,25 @@ impl From<ProductDetail> for StorefrontProductDetail {
             status: p.status,
             product_type: p.product_type,
             subscription_only: p.subscription_only,
+            price_on_request: p.price_on_request,
             license_mode: p.license_mode,
             metadata: p.metadata,
             collection_ids: p.collection_ids,
             collections: p.collections,
             tags: p.tags,
-            variants: p.variants.into_iter().map(Into::into).collect(),
+            variants: p
+                .variants
+                .into_iter()
+                .map(|v| {
+                    let mut dto = StorefrontVariantDto::from(v);
+                    // The price of a product sold on request never leaves the server.
+                    if p.price_on_request {
+                        dto.price_cents = 0;
+                        dto.compare_at_price_cents = None;
+                    }
+                    dto
+                })
+                .collect(),
             images: p.images,
             created_at: p.created_at,
             updated_at: p.updated_at,
@@ -409,6 +424,8 @@ pub struct CreateProductInput {
     pub product_type: Option<String>,
     /// Digital products only: sold through subscription plans, not as a single purchase.
     pub subscription_only: Option<bool>,
+    /// Hides the price and sends the customer to WhatsApp; the product cannot be bought online.
+    pub price_on_request: Option<bool>,
     /// Digital products only: `none` (default), `generated`, or `list`.
     pub license_mode: Option<String>,
     pub metadata: Option<Value>,
@@ -435,6 +452,8 @@ pub struct UpdateProductInput {
     pub product_type: Option<String>,
     /// Digital products only: sold through subscription plans, not as a single purchase.
     pub subscription_only: Option<bool>,
+    /// Hides the price and sends the customer to WhatsApp; the product cannot be bought online.
+    pub price_on_request: Option<bool>,
     /// Digital products only: `none` (default), `generated`, or `list`.
     pub license_mode: Option<String>,
     pub metadata: Option<Value>,
@@ -666,6 +685,7 @@ async fn hydrate_products<C: ConnectionTrait>(
                 status: p.status,
                 product_type: p.product_type,
                 subscription_only: p.subscription_only,
+                price_on_request: p.price_on_request,
                 license_mode: p.license_mode,
                 metadata: p.metadata,
                 created_at: p.created_at,
@@ -1022,6 +1042,7 @@ pub async fn create_product(
         status: Set(status),
         product_type: Set(product_type),
         subscription_only: Set(subscription_only),
+        price_on_request: Set(input.price_on_request.unwrap_or(false)),
         license_mode: Set(license_mode),
         metadata: Set(input.metadata.unwrap_or_else(|| serde_json::json!({}))),
         created_at: Set(now),
@@ -1217,6 +1238,9 @@ pub async fn update_product(
         active.product_type = Set(product_type);
     }
 
+    if let Some(on) = input.price_on_request {
+        active.price_on_request = Set(on);
+    }
     if let Some(on) = input.subscription_only {
         let product_type = active.product_type.clone().unwrap();
         // Saving a physical product with the box off is not an error.
@@ -2027,6 +2051,7 @@ mod tests {
             status: "active".to_string(),
             product_type: "physical".to_string(),
             subscription_only: false,
+            price_on_request: false,
             license_mode: "none".to_string(),
             metadata: json!({}),
             collection_ids: vec![],

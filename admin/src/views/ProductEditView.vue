@@ -69,6 +69,7 @@ const form = reactive({
   status: 'draft' as 'draft' | 'active' | 'archived',
   product_type: 'physical' as 'physical' | 'digital',
   subscription_only: false,
+  price_on_request: false,
   license_mode: 'none' as LicenseMode,
   description: '',
   seo_title: '',
@@ -200,6 +201,7 @@ function resetGeneral() {
   form.status = p.status
   form.product_type = p.product_type
   form.subscription_only = p.subscription_only
+  form.price_on_request = p.price_on_request
   form.license_mode = p.license_mode || 'none'
   form.description = p.description || ''
   form.seo_title = p.seo_title || ''
@@ -364,6 +366,7 @@ async function saveProduct(): Promise<boolean> {
         status: form.status,
         product_type: form.product_type,
         subscription_only: form.product_type === 'digital' && form.subscription_only,
+        price_on_request: form.price_on_request,
         license_mode: form.product_type === 'digital' ? form.license_mode : 'none',
         description: form.description,
         seo_title: form.seo_title,
@@ -738,6 +741,14 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
           <div class="field-wrap">
             <label class="label" for="pe-desc">{{ t('pe.fDesc') }}</label>
             <textarea id="pe-desc" v-model="form.description" rows="4" class="field field--area"></textarea>
+          </div>
+
+          <div class="field-wrap">
+            <label class="ob-row" style="gap: 8px; font-size: 14px">
+              <input v-model="form.price_on_request" type="checkbox" />
+              {{ t('pe.priceOnRequest') }}
+            </label>
+            <p class="muted" style="margin: 0; font-size: 13px">{{ t('pe.priceOnRequestHint') }}</p>
           </div>
 
           <div class="ob-grid-2 ob-divider">

@@ -53,6 +53,8 @@ const storeForm = reactive({
   shipping_origin_zip: '',
   allow_ai_crawlers: true,
   customer_messages_enabled: true,
+  whatsapp_number: '',
+  customer_login_mode: 'password',
   alert_digest_enabled: true,
   brand_color: '',
   logo_url: '',
@@ -108,6 +110,8 @@ async function loadStoreSettings() {
     storeForm.shipping_origin_zip = s.shipping_origin_zip || ''
     storeForm.allow_ai_crawlers = s.allow_ai_crawlers
     storeForm.customer_messages_enabled = s.customer_messages_enabled
+    storeForm.whatsapp_number = s.whatsapp_number ?? ''
+    storeForm.customer_login_mode = s.customer_login_mode
     storeForm.alert_digest_enabled = s.alert_digest_enabled
     storeForm.brand_color = s.brand_color || ''
     storeForm.logo_url = s.logo_url || ''
@@ -136,6 +140,8 @@ async function saveStoreSettings() {
         shipping_origin_zip: storeForm.shipping_origin_zip,
         allow_ai_crawlers: storeForm.allow_ai_crawlers,
         customer_messages_enabled: storeForm.customer_messages_enabled,
+        whatsapp_number: storeForm.whatsapp_number,
+        customer_login_mode: storeForm.customer_login_mode,
         alert_digest_enabled: storeForm.alert_digest_enabled,
         brand_color: storeForm.brand_color,
         logo_url: storeForm.logo_url,
@@ -343,6 +349,22 @@ onMounted(async () => {
             <p class="mono" style="margin: 0; font-size: 12px; display: flex; flex-wrap: wrap; gap: 12px">
               <a v-for="file in ['/robots.txt', '/sitemap.xml', '/llms.txt']" :key="file" :href="file" target="_blank" rel="noopener">{{ file }}</a>
             </p>
+          </div>
+
+          <div class="field-wrap">
+            <label class="label" for="set-login-mode">{{ t('set.loginMode') }}</label>
+            <select id="set-login-mode" v-model="storeForm.customer_login_mode" class="field">
+              <option value="password">{{ t('set.loginModePassword') }}</option>
+              <option value="both">{{ t('set.loginModeBoth') }}</option>
+              <option value="code">{{ t('set.loginModeCode') }}</option>
+            </select>
+            <p class="muted" style="margin: 0; font-size: 13px">{{ t('set.loginModeHint') }}</p>
+          </div>
+
+          <div class="field-wrap">
+            <label class="label" for="set-whatsapp">{{ t('set.whatsapp') }}</label>
+            <input id="set-whatsapp" v-model="storeForm.whatsapp_number" class="field" inputmode="tel" placeholder="5511999999999" />
+            <p class="muted" style="margin: 0; font-size: 13px">{{ t('set.whatsappHint') }}</p>
           </div>
 
           <div class="field-wrap">

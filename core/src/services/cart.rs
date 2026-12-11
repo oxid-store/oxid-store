@@ -291,6 +291,12 @@ pub async fn add_item(
         ));
     }
 
+    if product.price_on_request {
+        return Err(Error::BadRequest(
+            "product price is on request".to_string(),
+        ));
+    }
+
     if product.subscription_only {
         return Err(Error::BadRequest(
             "product is sold by subscription only".to_string(),

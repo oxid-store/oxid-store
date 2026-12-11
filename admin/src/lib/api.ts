@@ -200,6 +200,7 @@ export interface ProductDetail {
   status: 'draft' | 'active' | 'archived'
   product_type: 'physical' | 'digital'
   subscription_only: boolean
+  price_on_request: boolean
   license_mode: LicenseMode
   metadata: Record<string, unknown>
   collection_ids: string[]
@@ -482,6 +483,8 @@ export interface StoreSettings {
   merchant_feed_enabled: boolean
   show_cookie_notice: boolean
   customer_messages_enabled: boolean
+  whatsapp_number: string | null
+  customer_login_mode: string
   alert_digest_enabled: boolean
   tracking_scripts: TrackingScript[]
   brand_color: string | null

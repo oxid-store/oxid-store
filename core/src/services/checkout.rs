@@ -790,6 +790,14 @@ pub async fn checkout_from_cart(
             )));
         }
 
+        // It may have been in the cart before the owner hid its price.
+        if product.price_on_request {
+            return Err(Error::BadRequest(format!(
+                "the price of '{}' is on request",
+                product.title
+            )));
+        }
+
         // It may have been in the cart before the owner switched it to subscription only.
         if product.subscription_only {
             return Err(Error::BadRequest(format!(

@@ -15,6 +15,7 @@ import {
   resolveMediaUrl,
   swatchColor,
   type ProductDetail,
+  priceRequestLink,
 } from '../lib/api'
 import { recent, rememberViewed } from '../lib/saved'
 import { notify, openCartDrawer } from '../lib/ui'
@@ -258,7 +259,7 @@ async function handleAddToCart() {
         </div>
 
         <!-- Price & Stock -->
-        <div v-if="selectedVariant && !product.subscription_only" class="flex flex-wrap items-baseline justify-between gap-3 pt-5 border-t border-stone-100">
+        <div v-if="selectedVariant && !product.subscription_only && !product.price_on_request" class="flex flex-wrap items-baseline justify-between gap-3 pt-5 border-t border-stone-100">
           <div class="flex items-baseline gap-2.5">
             <span class="text-3xl font-mono font-bold text-stone-900 tabular-nums">
               {{ formatCents(selectedVariant.price_cents) }}
@@ -324,7 +325,20 @@ async function handleAddToCart() {
         </div>
 
         <!-- Quantity + CTA -->
-        <div v-if="!product.subscription_only" class="flex items-stretch gap-3 pt-1">
+        <div v-if="product.price_on_request" class="space-y-3 pt-1">
+          <p class="text-2xl font-semibold text-stone-900">Preço sob consulta</p>
+          <a
+            v-if="priceRequestLink(product)"
+            :href="priceRequestLink(product)!"
+            target="_blank"
+            rel="noopener"
+            class="block text-center rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold py-3 px-5 text-sm transition-colors"
+          >
+            Consultar no WhatsApp
+          </a>
+        </div>
+
+        <div v-else-if="!product.subscription_only" class="flex items-stretch gap-3 pt-1">
           <div class="inline-flex items-center border border-stone-300 rounded-xl bg-stone-50 overflow-hidden">
             <button
               type="button"

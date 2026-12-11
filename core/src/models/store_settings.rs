@@ -21,6 +21,8 @@ pub struct Model {
     pub merchant_feed_enabled: bool,
     pub show_cookie_notice: bool,
     pub customer_messages_enabled: bool,
+    pub whatsapp_number: Option<String>,
+    pub customer_login_mode: String,
     pub tracking_scripts: Json,
     pub brand_color: Option<String>,
     pub logo_url: Option<String>,

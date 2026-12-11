@@ -219,6 +219,16 @@ pub const TEMPLATES: &[Template] = &[
         ],
     },
     Template {
+        key: "customer_sign_in_code",
+        vars: &["code"],
+        subject: ["Seu código de acesso", "Su código de acceso", "Your sign-in code"],
+        body: [
+            "Seu código para entrar na loja é {code}.\nEle vale por 10 minutos. Se você não pediu, ignore esta mensagem.",
+            "Su código para entrar en la tienda es {code}.\nVale por 10 minutos. Si no lo pidió, ignore este mensaje.",
+            "Your code to sign in to the store is {code}.\nIt is valid for 10 minutes. If you did not ask for it, ignore this message.",
+        ],
+    },
+    Template {
         key: "test",
         vars: &[],
         subject: ["E-mail de teste", "Correo de prueba", "Test e-mail"],
@@ -338,6 +348,10 @@ pub fn with_extra(email: Email, block: String) -> Email {
 
 pub fn sign_in_code(language: Language, store: &str, to: &str, code: &str) -> Email {
     build(language, "sign_in_code", store, to, vec![("code", code.to_string())])
+}
+
+pub fn customer_sign_in_code(language: Language, store: &str, to: &str, code: &str) -> Email {
+    build(language, "customer_sign_in_code", store, to, vec![("code", code.to_string())])
 }
 
 pub fn password_reset(language: Language, store: &str, to: &str, link: &str) -> Email {

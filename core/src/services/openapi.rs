@@ -36,6 +36,8 @@ const ENDPOINTS: &[(&str, &str, Auth, Body, &str)] = &[
     ("GET", "/api/v1/storefront/settings", Auth::Public, Body::None, "Public store settings"),
     ("POST", "/api/v1/storefront/auth/register", Auth::Public, Body::Json(schema::<crate::services::auth::RegisterInput>), "Create a customer account"),
     ("POST", "/api/v1/storefront/auth/login", Auth::Public, Body::Json(schema::<crate::services::auth::LoginInput>), "Customer sign-in"),
+    ("POST", "/api/v1/storefront/auth/code/request", Auth::Public, Body::Json(schema::<crate::services::customer_login::RequestCodeInput>), "E-mail a sign-in code to a customer (when sign-in by code is on)"),
+    ("POST", "/api/v1/storefront/auth/code/verify", Auth::Public, Body::Json(schema::<crate::services::customer_login::VerifyCodeInput>), "Customer sign-in with the e-mailed code; creates the account for a new address"),
     ("GET", "/api/v1/storefront/auth/me", Auth::Customer, Body::None, "Signed-in customer"),
     ("POST", "/api/v1/storefront/auth/password/forgot", Auth::Public, Body::Json(schema::<crate::services::password_reset::ForgotPasswordInput>), "Send a password reset e-mail"),
     ("POST", "/api/v1/storefront/auth/password/reset", Auth::Public, Body::Json(schema::<crate::services::password_reset::ResetPasswordInput>), "Set a new password with a reset token"),

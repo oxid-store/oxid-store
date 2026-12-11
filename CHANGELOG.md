@@ -12,6 +12,11 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
   every amount; the fee is part of the order total and appears as "Installment fee" on the order and
   in the e-mails. Payment plugins receive `order.installments` (see the plugins guide).
 
+### Changed
+
+- The share image (og:image) of the home and of every page without an image of its own is now the
+  store logo. Products and collections keep their own image. SVG logos are skipped.
+
 ## 0.0.9-beta · 2026-12-11
 
 ### Fixed

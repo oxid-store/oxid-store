@@ -63,6 +63,10 @@ pub struct PageMeta {
     pub canonical: String,
     pub og_type: &'static str,
     pub image: Option<String>,
+    /// A imagem é o logo da loja (usada como reserva): o cartão fica `summary`.
+    pub image_is_logo: bool,
+    /// Largura e altura de `image`, só quando conhecidas.
+    pub image_size: Option<(u32, u32)>,
     pub noindex: bool,
     pub not_found: bool,
     pub json_ld: Vec<Value>,
@@ -102,6 +106,32 @@ fn absolute(base: &str, url: &str) -> String {
         url.to_string()
     } else {
         format!("{base}/{}", url.trim_start_matches('/'))
+    }
+}
+
+/// Logo da loja como imagem de compartilhamento. SVG fica de fora: WhatsApp e afins não o mostram.
+fn logo_image(base: &str, store: &StoreSettingsDto) -> Option<String> {
+    let logo = store.logo_url.as_deref().map(str::trim).filter(|l| !l.is_empty())?;
+    let path = logo.split(['?', '#']).next().unwrap_or(logo);
+    if path.to_ascii_lowercase().ends_with(".svg") {
+        return None;
+    }
+    Some(absolute(base, logo))
+}
+
+/// Imagem própria da página; sem ela, o logo. O booleano diz se foi o logo.
+fn image_or_logo(
+    own: Option<String>,
+    base: &str,
+    store: &StoreSettingsDto,
+) -> (Option<String>, bool) {
+    match own {
+        Some(i) => (Some(i), false),
+        None => {
+            let logo = logo_image(base, store);
+            let is_logo = logo.is_some();
+            (logo, is_logo)
+        }
     }
 }
 
@@ -198,6 +228,10 @@ fn head_tags(meta: &PageMeta) -> String {
     }
     if let Some(i) = &meta.image {
         property("og:image", i);
+        if let Some((w, h)) = meta.image_size {
+            property("og:image:width", &w.to_string());
+            property("og:image:height", &h.to_string());
+        }
     }
     if let Some(d) = &meta.description {
         tags.push_str(&format!(
@@ -207,7 +241,7 @@ fn head_tags(meta: &PageMeta) -> String {
     }
     tags.push_str(&format!(
         "<meta name=\"twitter:card\" content=\"{}\">\n",
-        if meta.image.is_some() {
+        if meta.image.is_some() && !meta.image_is_logo {
             "summary_large_image"
         } else {
             "summary"
@@ -279,7 +313,8 @@ fn product_page(base: &str, store: &StoreSettingsDto, p: StorefrontProductDetail
         .or_else(|| p.description.clone())
         .map(|d| summary(&d, 160))
         .filter(|d| !d.is_empty());
-    let image = product_image(base, &p);
+    let own_image = product_image(base, &p);
+    let (image, image_is_logo) = image_or_logo(own_image.clone(), base, store);
 
     // No single-purchase price to announce when it is only sold by subscription.
     let for_sale: &[_] = if p.subscription_only || p.price_on_request { &[] } else { &p.variants };
@@ -342,7 +377,7 @@ fn product_page(base: &str, store: &StoreSettingsDto, p: StorefrontProductDetail
     if let Some(brand) = &brand {
         body.push_str(&format!("<p>{}</p>", escape(brand)));
     }
-    if let Some(src) = &image {
+    if let Some(src) = &own_image {
         body.push_str(&format!(
             "<img src=\"{}\" alt=\"{}\" width=\"480\">",
             escape(src),
@@ -373,6 +408,7 @@ fn product_page(base: &str, store: &StoreSettingsDto, p: StorefrontProductDetail
         canonical: url,
         og_type: "product",
         image,
+        image_is_logo,
         json_ld: std::iter::once(data).chain(breadcrumbs).collect(),
         body: Some(body),
         ..Default::default()
@@ -440,6 +476,8 @@ fn plain_page(base: &str, store: &StoreSettingsDto, path: &str) -> PageMeta {
         site_name: store.store_name.clone(),
         canonical: format!("{base}/{path}"),
         og_type: "website",
+        image: logo_image(base, store),
+        image_is_logo: true,
         ..Default::default()
     }
 }
@@ -485,10 +523,16 @@ pub async fn page(ctx: &AppContext, path: &str, theme: &[ThemePage]) -> Result<P
             }
             body.push_str(&product_links(&base, &store.default_currency, &items));
             let url = format!("{base}/c/{}", col.slug);
+            let (image, image_is_logo) = image_or_logo(
+                items.first().and_then(|p| product_image(&base, p)),
+                &base,
+                &store,
+            );
             Ok(PageMeta {
                 title: Some(format!("{} · {}", col.name, store.store_name)),
                 description: col.description.as_deref().map(|d| summary(d, 160)),
-                image: items.first().and_then(|p| product_image(&base, p)),
+                image,
+                image_is_logo,
                 json_ld: vec![json!({
                     "@context": "https://schema.org",
                     "@type": "CollectionPage",
@@ -535,7 +579,6 @@ pub async fn page(ctx: &AppContext, path: &str, theme: &[ThemePage]) -> Result<P
             Ok(PageMeta {
                 title: Some(store.store_name.clone()),
                 description: store.store_description.as_deref().map(|d| summary(d, 160)),
-                image: items.first().and_then(|p| product_image(&base, p)),
                 json_ld: vec![organization],
                 body: Some(body),
                 ..plain_page(&base, &store, "")
@@ -861,6 +904,87 @@ mod tests {
         assert!(html.contains("content=\"a > b\""));
         assert!(html.contains("content=\"noindex\""));
         assert!(!html.contains("rel=\"canonical\""));
+    }
+
+    fn store(logo: Option<&str>) -> StoreSettingsDto {
+        StoreSettingsDto {
+            store_name: "Shop".into(),
+            store_description: None,
+            support_email: None,
+            default_locale: "en".into(),
+            default_currency: "USD".into(),
+            accepted_currencies: vec![],
+            country_code: "US".into(),
+            timezone: "UTC".into(),
+            weight_unit: "kg".into(),
+            dimension_unit: "cm".into(),
+            shipping_origin_zip: None,
+            allow_ai_crawlers: false,
+            merchant_feed_enabled: false,
+            show_cookie_notice: false,
+            customer_messages_enabled: false,
+            whatsapp_number: None,
+            customer_login_mode: "password".into(),
+            tracking_scripts: vec![],
+            brand_color: None,
+            logo_url: logo.map(Into::into),
+            alert_digest_enabled: false,
+            updated_at: chrono::Utc::now().fixed_offset(),
+        }
+    }
+
+    fn head(meta: &PageMeta) -> String {
+        head_tags(meta)
+    }
+
+    #[test]
+    fn home_shares_the_logo_as_a_small_card() {
+        let meta = plain_page("https://shop.test", &store(Some("/uploads/logo.png?v=2")), "");
+        let tags = head(&meta);
+        assert!(tags.contains("og:image\" content=\"https://shop.test/uploads/logo.png?v=2\""));
+        assert!(tags.contains("twitter:card\" content=\"summary\""));
+        assert!(!tags.contains("og:image:width"));
+    }
+
+    #[test]
+    fn home_without_a_logo_has_no_image() {
+        let tags = head(&plain_page("https://shop.test", &store(None), ""));
+        assert!(!tags.contains("og:image"));
+        let tags = head(&plain_page("https://shop.test", &store(Some("  ")), ""));
+        assert!(!tags.contains("og:image"));
+    }
+
+    #[test]
+    fn svg_logo_is_not_used() {
+        for logo in ["/logo.svg", "https://cdn.test/Logo.SVG?v=1"] {
+            let tags = head(&plain_page("https://shop.test", &store(Some(logo)), ""));
+            assert!(!tags.contains("og:image"), "{logo}");
+        }
+    }
+
+    #[test]
+    fn own_image_beats_the_logo() {
+        let st = store(Some("/logo.png"));
+        let (image, is_logo) = image_or_logo(Some("https://shop.test/tee.jpg".into()), "https://shop.test", &st);
+        let tags = head(&PageMeta {
+            image,
+            image_is_logo: is_logo,
+            ..meta()
+        });
+        assert!(tags.contains("og:image\" content=\"https://shop.test/tee.jpg\""));
+        assert!(!tags.contains("logo.png"));
+        assert!(tags.contains("summary_large_image"));
+    }
+
+    #[test]
+    fn writes_image_size_only_when_known() {
+        let tags = head(&PageMeta {
+            image: Some("https://shop.test/a.jpg".into()),
+            image_size: Some((1200, 630)),
+            ..meta()
+        });
+        assert!(tags.contains("og:image:width\" content=\"1200\""));
+        assert!(tags.contains("og:image:height\" content=\"630\""));
     }
 
     #[test]

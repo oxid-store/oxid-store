@@ -355,6 +355,26 @@ server once. The plugin can offer both ways and the owner chooses.
 - [ ] Taxes.
 - [ ] Official server-rendered storefront template.
 
+## Ideas · no priority
+
+Written down so they are not lost. None of them has a date.
+
+- [ ] Product reviews: only buyers can review, the owner moderates in the Admin and through MCP,
+  and the stars reach the product page and the search engine data.
+- [ ] Draft preview for pages other than products (categories, institutional pages).
+- [ ] Test storefront at its own address: serve a second storefront build (for example a new
+  home) from the core under a signed link, kept out of search engines.
+- [ ] Tags shown and filterable in the storefront.
+- [ ] Limits against abuse on the public routes that have none yet (create cart, checkout, payment,
+  shipping rates, ZIP lookup, order messages, subscribe), with the values set by environment
+  variables; a tighter limit on payment against card testing.
+- [ ] Optional proof of work (no cookie, no outside service) for sign-up, e-mail codes and
+  checkout, switched on in the Admin; Cloudflare Turnstile as an alternative.
+- [ ] Shop ready for shopping agents. Level 1: a public MCP for the shopper (search, product,
+  bag, shipping, coupon), read only. Level 2: the agent creates the order and hands back the
+  payment link for the person to pay. Level 3: delegated payment with limits and approval, once
+  the open protocols are studied. Agents get their own key and limits instead of the visitor gate.
+
 ## Last · Richer order e-mails
 
 The order e-mails are short: the owner found the purchase e-mail dry. To be done when the owner sets

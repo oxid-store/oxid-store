@@ -65,6 +65,21 @@ pub struct PluginShippingQuote {
     pub plugin_slug: String,
     pub plugin_name: String,
     pub rates: Vec<ShippingRate>,
+    /// Set when the plugin failed: a short generic text for the shopper, never the plugin's error.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+/// What the shopper sees when a shipping plugin fails. The real error stays in the server log.
+pub const SHIPPING_UNAVAILABLE_MESSAGE: &str =
+    "Shipping is unavailable right now. Try again or contact the store.";
+
+/// 503 with a generic body, for a shipping plugin that failed.
+pub fn shipping_unavailable() -> Error {
+    Error::CustomError(
+        axum::http::StatusCode::SERVICE_UNAVAILABLE,
+        loco_rs::controller::ErrorDetail::new("shipping_unavailable", SHIPPING_UNAVAILABLE_MESSAGE),
+    )
 }
 
 pub fn plugins_base_path(ctx: &AppContext) -> PathBuf {
@@ -880,34 +895,52 @@ async fn run_shipping_plugins(
 ) -> Result<Vec<PluginShippingQuote>> {
     let mut quotes = Vec::new();
     for model in active_shipping {
-        let manifest: PluginManifest = serde_json::from_value(model.manifest.clone())
-            .map_err(|e| Error::string(&format!("invalid plugin manifest: {e}")))?;
-        let config = crypto::decrypt_config(&model.config_encrypted)?;
-        let wasm_path = plugins_base_path(ctx).join(&model.slug).join("plugin.wasm");
-
-        let provider = ExtismShippingProvider {
-            slug: model.slug.clone(),
-            wasm_path,
-            allowed_hosts: manifest.permissions,
+        let result = quote_one_shipping_plugin(ctx, &model, origin_zip, dest_zip, &items).await;
+        let (rates, message) = match result {
+            Ok(rates) => (rates, None),
+            Err(e) => {
+                // Only the plugin slug and the error go to the log: no config, no zip, no items.
+                tracing::warn!(plugin = %model.slug, error = %e, "shipping plugin failed");
+                (Vec::new(), Some(SHIPPING_UNAVAILABLE_MESSAGE.to_string()))
+            }
         };
-
-        let rates = provider
-            .calculate_rates(
-                origin_zip.to_string(),
-                dest_zip.to_string(),
-                items.clone(),
-                config,
-            )
-            .await?;
-
         quotes.push(PluginShippingQuote {
             plugin_slug: model.slug,
             plugin_name: model.name,
             rates,
+            message,
         });
     }
 
     Ok(quotes)
+}
+
+async fn quote_one_shipping_plugin(
+    ctx: &AppContext,
+    model: &plugins_model::Model,
+    origin_zip: &str,
+    dest_zip: &str,
+    items: &[ShippingItem],
+) -> Result<Vec<ShippingRate>> {
+    let manifest: PluginManifest = serde_json::from_value(model.manifest.clone())
+        .map_err(|e| Error::string(&format!("invalid plugin manifest: {e}")))?;
+    let config = crypto::decrypt_config(&model.config_encrypted)?;
+    let wasm_path = plugins_base_path(ctx).join(&model.slug).join("plugin.wasm");
+
+    let provider = ExtismShippingProvider {
+        slug: model.slug.clone(),
+        wasm_path,
+        allowed_hosts: manifest.permissions,
+    };
+
+    provider
+        .calculate_rates(
+            origin_zip.to_string(),
+            dest_zip.to_string(),
+            items.to_vec(),
+            config,
+        )
+        .await
 }
 
 /// Indica se existe ao menos um plugin de frete ativo.

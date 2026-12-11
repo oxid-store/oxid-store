@@ -148,6 +148,8 @@ export interface ShippingQuote {
   plugin_slug: string
   plugin_name: string
   rates: ShippingRate[]
+  /** Set when the carrier failed: a generic text to show the shopper. */
+  message?: string
 }
 
 export interface AddressLookup {

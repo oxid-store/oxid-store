@@ -27,7 +27,7 @@ const adding = ref(false)
 const primary = computed(() => cheapestVariant(props.product))
 const mainImg = computed(() => coverImage(props.product))
 const hoverImg = computed(() => secondaryImage(props.product))
-const soldOut = computed(() => isSoldOut(props.product))
+const soldOut = computed(() => !props.product.price_on_request && isSoldOut(props.product))
 const stock = computed(() => totalStock(props.product))
 const salePct = computed(() => discountPercent(primary.value))
 const hasMultipleOptions = computed(() => props.product.variants.length > 1)
@@ -123,7 +123,7 @@ async function handleQuickAction(e: Event) {
 
       <!-- Quick action bar -->
       <div
-        v-if="!soldOut && primary && !product.subscription_only"
+        v-if="!soldOut && primary && !product.subscription_only && !product.price_on_request"
         class="absolute inset-x-3 bottom-3 opacity-0 translate-y-1.5 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 hidden sm:block"
       >
         <button
@@ -172,10 +172,10 @@ async function handleQuickAction(e: Event) {
       <div class="flex items-baseline justify-between gap-2 pt-3 border-t border-stone-100">
         <div class="flex items-baseline gap-2">
           <span class="font-mono font-semibold text-stone-900 tabular-nums">
-            {{ product.subscription_only ? 'Por assinatura' : primary ? formatCents(primary.price_cents) : 'Sob consulta' }}
+            {{ product.price_on_request ? 'Sob consulta' : product.subscription_only ? 'Por assinatura' : primary ? formatCents(primary.price_cents) : 'Sob consulta' }}
           </span>
           <span
-            v-if="!product.subscription_only && primary && onSale(primary) && primary.compare_at_price_cents"
+            v-if="!product.subscription_only && !product.price_on_request && primary && onSale(primary) && primary.compare_at_price_cents"
             class="text-xs font-mono text-stone-400 line-through tabular-nums"
           >
             {{ formatCents(primary.compare_at_price_cents) }}
@@ -183,7 +183,7 @@ async function handleQuickAction(e: Event) {
         </div>
 
         <span
-          v-if="!product.subscription_only"
+          v-if="!product.subscription_only && !product.price_on_request"
           class="text-[11px] font-mono"
           :class="stock > 0 ? 'text-emerald-700' : 'text-stone-400'"
         >

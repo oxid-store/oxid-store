@@ -46,6 +46,7 @@ export interface ProductImage {
 
 export interface ProductDetail {
   subscription_only?: boolean
+  price_on_request?: boolean
   id: string
   title: string
   slug: string
@@ -236,6 +237,7 @@ export interface StoreSettings {
   shipping_origin_zip?: string | null
   show_cookie_notice?: boolean
   customer_messages_enabled?: boolean
+  whatsapp_number?: string | null
   tracking_scripts?: import('./privacy').TrackingScript[]
 }
 
@@ -654,6 +656,14 @@ export function cheapestVariant(product: ProductDetail): VariantDto | null {
   const inStock = product.variants.filter((v) => v.available_stock > 0)
   const pool = inStock.length ? inStock : product.variants
   return [...pool].sort((a, b) => a.price_cents - b.price_cents)[0] ?? null
+}
+
+/** WhatsApp chat asking for the price of a product; null when the store has no number. */
+export function priceRequestLink(product: { title: string; slug: string }): string | null {
+  const number = storeSettings.value?.whatsapp_number
+  if (!number) return null
+  const text = `Olá! Quero saber o preço de ${product.title}: ${window.location.origin}/p/${product.slug}`
+  return `https://wa.me/${number}?text=${encodeURIComponent(text)}`
 }
 
 export function totalStock(product: ProductDetail): number {

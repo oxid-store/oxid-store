@@ -4,6 +4,11 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 
 ## Unreleased
 
+### Added
+
+- Price on request: a product can hide its price and offer a WhatsApp link. It cannot be bought
+  online. Set the number in the store settings.
+
 ## 0.0.6-beta · 2026-12-11
 
 ### Changed

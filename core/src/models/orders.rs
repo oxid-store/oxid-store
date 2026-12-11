@@ -15,7 +15,12 @@ pub struct Model {
     pub shipping_cents: i64,
     pub discount_cents: i64,
     pub discount_code: Option<String>,
+    /// Includes `installment_fee_cents`: what the customer is charged.
     pub total_cents: i64,
+    /// Card installments chosen at payment time (1 = in full).
+    pub installments: i32,
+    /// Interest charged to the customer for the installments, already part of `total_cents`.
+    pub installment_fee_cents: i64,
     #[sea_orm(column_type = "JsonBinary")]
     pub shipping_address: Json,
     pub payment_plugin_id: Option<String>,

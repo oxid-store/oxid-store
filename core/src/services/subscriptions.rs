@@ -251,6 +251,8 @@ async fn create_cycle_order<C: sea_orm::ConnectionTrait>(
         discount_cents: Set(0),
         discount_code: Set(None),
         total_cents: Set(sub.price_cents),
+        installments: Set(1),
+        installment_fee_cents: Set(0),
         shipping_address: Set(json!({})),
         payment_plugin_id: Set(sub.payment_plugin_id.clone()),
         customer_name: Set(last.as_ref().and_then(|o| o.customer_name.clone())),

@@ -180,6 +180,7 @@ impl EventSubscriber for OrderEmailSubscriber {
                     order.subtotal_cents,
                     order.shipping_cents,
                     order.discount_cents,
+                    order.installment_fee_cents,
                     order.total_cents,
                 ),
             ),

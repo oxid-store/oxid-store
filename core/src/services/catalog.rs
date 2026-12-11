@@ -2142,6 +2142,8 @@ mod tests {
             discount_cents: 0,
             discount_code: None,
             total_cents: 9990,
+            installments: 1,
+            installment_fee_cents: 0,
             shipping_address: json!({}),
             payment_plugin_id: Some("pix-mock".to_string()),
             payment_external_id: Some("pix_tx_1".to_string()),

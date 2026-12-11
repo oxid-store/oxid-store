@@ -8,6 +8,9 @@ import {
   customer,
   ensureCart,
   formatCents,
+  installmentLabel,
+  quoteInstallments,
+  type InstallmentOption,
   listAddresses,
   lookupZip,
   quoteShipping,
@@ -105,7 +108,34 @@ const selectedShippingRate = computed(() =>
 
 const selectedShippingCents = computed(() => selectedShippingRate.value?.price_cents ?? 0)
 
-const grandTotal = computed(() => cartTotalCents(cart.value) + selectedShippingCents.value)
+const baseTotal = computed(() => cartTotalCents(cart.value) + selectedShippingCents.value)
+
+// Card installments: the server lists the options; only the chosen number is sent back.
+const installmentOptions = ref<InstallmentOption[]>([])
+const selectedInstallments = ref(1)
+const chosenInstallment = computed(
+  () => installmentOptions.value.find((o) => o.installments === selectedInstallments.value) ?? null,
+)
+const grandTotal = computed(() => chosenInstallment.value?.total_cents ?? baseTotal.value)
+watch(
+  [() => selectedMethod.value, baseTotal],
+  async ([method, total]) => {
+    if (method !== 'credit_card' || total <= 0) {
+      installmentOptions.value = []
+      selectedInstallments.value = 1
+      return
+    }
+    try {
+      installmentOptions.value = await quoteInstallments(total)
+    } catch {
+      installmentOptions.value = []
+    }
+    if (!installmentOptions.value.some((o) => o.installments === selectedInstallments.value)) {
+      selectedInstallments.value = 1
+    }
+  },
+  { immediate: true },
+)
 
 watch(
   () => address.zip.replace(/\D/g, ''),
@@ -221,6 +251,7 @@ async function submitCheckout() {
         customer_name: currentPayment.value?.requires_document ? payerName.value || address.recipient_name : undefined,
         customer_document: currentPayment.value?.requires_document ? payerDocument.value : undefined,
         card: showCardForm.value ? card.value : undefined,
+        installments: selectedMethod.value === 'credit_card' && selectedInstallments.value > 1 ? selectedInstallments.value : undefined,
         customer_email: address.email || null,
         shipping_service_code: selectedShippingCode.value || undefined,
         shipping_plugin_slug: selectedShippingRate.value?.plugin_slug || undefined,
@@ -339,6 +370,10 @@ async function copyPix() {
         <div v-if="createdOrder.shipping_cents > 0" class="flex justify-between text-stone-600">
           <span>Frete</span>
           <span class="font-mono tabular-nums">{{ formatCents(createdOrder.shipping_cents) }}</span>
+        </div>
+        <div v-if="(createdOrder.installment_fee_cents ?? 0) > 0" class="flex justify-between text-stone-600">
+          <span>Juros do parcelamento ({{ createdOrder.installments }}x)</span>
+          <span class="font-mono tabular-nums">{{ formatCents(createdOrder.installment_fee_cents ?? 0) }}</span>
         </div>
         <div class="flex justify-between items-baseline pt-2 border-t border-stone-100">
           <span class="font-semibold text-stone-900">Total do pedido</span>
@@ -592,6 +627,13 @@ async function copyPix() {
           </div>
 
           <CardForm v-if="showCardForm" v-model="card" :has-delivery="!allDigital" />
+
+          <div v-if="selectedMethod === 'credit_card' && installmentOptions.length > 1">
+            <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5" for="installments">Parcelas</label>
+            <select id="installments" v-model.number="selectedInstallments" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900">
+              <option v-for="o in installmentOptions" :key="o.installments" :value="o.installments">{{ installmentLabel(o) }}</option>
+            </select>
+          </div>
 
           <div v-if="currentPayment?.requires_document" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>

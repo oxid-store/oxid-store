@@ -14,7 +14,7 @@ use crate::{
             self, CheckoutInput, ListOrdersFilter, OrderDetail, PaginatedStorefrontOrders,
             StorefrontOrderDetail,
         },
-        downloads,
+        downloads, installments,
         order_messages::{self, NewMessageInput},
         rate_limit::{self, Peer},
     },
@@ -151,6 +151,32 @@ pub(crate) async fn lookup_address(
 pub(crate) async fn list_payment_methods(State(ctx): State<AppContext>) -> Result<Response> {
     let methods = plugin_manager::list_active_payment_methods(&ctx).await?;
     format::json(methods)
+}
+
+/// Query of `GET /storefront/installments`.
+#[derive(serde::Deserialize, schemars::JsonSchema)]
+pub struct InstallmentQuoteQuery {
+    /// The amount to pay, in cents. Only for showing the options: the checkout works them out again
+    /// from the real order.
+    pub total_cents: i64,
+}
+
+/// Card installment options for an amount (the order total before any fee).
+pub(crate) async fn quote_installments(
+    State(ctx): State<AppContext>,
+    Query(q): Query<InstallmentQuoteQuery>,
+) -> Result<Response> {
+    format::json(installments::quote(&ctx, q.total_cents).await?)
+}
+
+/// Card installment options for the customer's own order that is still awaiting payment.
+pub(crate) async fn order_installments(
+    auth: AuthUser,
+    State(ctx): State<AppContext>,
+    Path(id): Path<Uuid>,
+) -> Result<Response> {
+    let order = own_order(&ctx, &auth, id).await?;
+    format::json(installments::quote(&ctx, order.total_cents - order.installment_fee_cents).await?)
 }
 
 #[derive(serde::Deserialize)]

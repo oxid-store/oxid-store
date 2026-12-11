@@ -266,6 +266,8 @@ export interface OrderDetail {
   shipping_cents: number
   discount_cents: number
   total_cents: number
+  installments?: number
+  installment_fee_cents?: number
   shipping_address: Record<string, unknown>
   payment_plugin_id: string | null
   payment_external_id: string | null
@@ -314,6 +316,8 @@ export interface PluginManifest {
   agents_md?: string
   permissions: string[]
   config_schema: PluginConfigField[]
+  payment_methods?: string[]
+  supports_installments?: boolean
 }
 
 export interface PluginDetail extends PluginView {
@@ -487,10 +491,19 @@ export interface StoreSettings {
   whatsapp_number: string | null
   customer_login_mode: string
   alert_digest_enabled: boolean
+  installment_rules: InstallmentRule[]
+  min_installment_cents: number
+  min_installments_order_cents: number
   tracking_scripts: TrackingScript[]
   brand_color: string | null
   logo_url: string | null
   updated_at: string
+}
+
+export interface InstallmentRule {
+  from: number
+  to: number
+  fee_percent: number
 }
 
 export interface EmailTemplate {

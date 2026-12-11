@@ -121,6 +121,7 @@ export interface PaymentMethod {
   requires_document?: boolean
   /** The checkout shows a card form when the customer picks `credit_card`. */
   card_form?: boolean
+  supports_installments?: boolean
 }
 
 /** Card typed in the checkout. Sent to the server once and never kept. */
@@ -205,6 +206,9 @@ export interface OrderDetail {
   shipping_cents: number
   discount_cents: number
   total_cents: number
+  /** Card installments chosen (1 = in full) and the fee they added, already inside `total_cents`. */
+  installments?: number
+  installment_fee_cents?: number
   payment_plugin_id: string | null
   payment_external_id: string | null
   payment_payload: Record<string, unknown>
@@ -729,4 +733,29 @@ export function cartTotalCents(c: CartView | null): number {
   if (!c) return 0
   if (typeof c.total_cents === 'number') return c.total_cents
   return Math.max(0, c.subtotal_cents - (c.discount_cents ?? 0))
+}
+
+/** One way to pay by card, worked out by the server. */
+export interface InstallmentOption {
+  installments: number
+  fee_percent: number
+  fee_cents: number
+  /** Order total plus the fee: what is charged. */
+  total_cents: number
+  installment_cents: number
+  last_installment_cents: number
+  interest_free: boolean
+}
+
+/** The installment options for an amount. Only for showing: the server works them out again at checkout. */
+export function quoteInstallments(totalCents: number): Promise<InstallmentOption[]> {
+  return api<InstallmentOption[]>(`/api/v1/storefront/installments?total_cents=${Math.round(totalCents)}`)
+}
+
+/** The label of an option: "1x de R$ 100,00", "3x de R$ 33,33 sem juros" or "6x de R$ 18,00 (total R$ 108,00)". */
+export function installmentLabel(option: InstallmentOption): string {
+  const each = formatCents(option.installment_cents)
+  if (option.installments === 1) return `1x de ${each}`
+  if (option.interest_free) return `${option.installments}x de ${each} sem juros`
+  return `${option.installments}x de ${each} (total ${formatCents(option.total_cents)})`
 }

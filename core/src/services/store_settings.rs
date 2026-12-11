@@ -8,7 +8,10 @@ use serde_json::{json, Value};
 
 use crate::{
     models::store_settings,
-    services::audit::{self, AuditActor},
+    services::{
+        audit::{self, AuditActor},
+        installments::{self, InstallmentRule},
+    },
 };
 
 const DEFAULT_ID: &str = "default";
@@ -88,6 +91,12 @@ pub struct StoreSettingsDto {
     pub logo_url: Option<String>,
     /// Send a daily e-mail summary to active admins when there are critical alerts.
     pub alert_digest_enabled: bool,
+    /// Card installments: ranges with the fee charged to the customer. Empty: only one payment.
+    pub installment_rules: Vec<InstallmentRule>,
+    /// Smallest installment, in cents.
+    pub min_installment_cents: i32,
+    /// Smallest order total that can be paid in installments, in cents (0: no minimum).
+    pub min_installments_order_cents: i32,
     pub updated_at: chrono::DateTime<chrono::FixedOffset>,
 }
 
@@ -114,6 +123,9 @@ pub struct UpdateStoreSettingsInput {
     pub brand_color: Option<String>,
     pub logo_url: Option<String>,
     pub alert_digest_enabled: Option<bool>,
+    pub installment_rules: Option<Vec<InstallmentRule>>,
+    pub min_installment_cents: Option<i32>,
+    pub min_installments_order_cents: Option<i32>,
 }
 
 impl From<store_settings::Model> for StoreSettingsDto {
@@ -142,6 +154,9 @@ impl From<store_settings::Model> for StoreSettingsDto {
             brand_color: m.brand_color,
             logo_url: m.logo_url,
             alert_digest_enabled: m.alert_digest_enabled,
+            installment_rules: serde_json::from_value(m.installment_rules).unwrap_or_default(),
+            min_installment_cents: m.min_installment_cents,
+            min_installments_order_cents: m.min_installments_order_cents,
             updated_at: m.updated_at,
         }
     }
@@ -180,6 +195,9 @@ async fn ensure_row(ctx: &AppContext) -> Result<store_settings::Model> {
         logo_url: Set(None),
         alert_digest_enabled: Set(true),
         alert_digest_sent_on: Set(None),
+        installment_rules: Set(json!([])),
+        min_installment_cents: Set(500),
+        min_installments_order_cents: Set(0),
         updated_at: Set(now),
     }
     .insert(&ctx.db)
@@ -216,6 +234,9 @@ fn settings_snapshot(dto: &StoreSettingsDto) -> Value {
         "brand_color": dto.brand_color,
         "logo_url": dto.logo_url,
         "alert_digest_enabled": dto.alert_digest_enabled,
+        "installment_rules": dto.installment_rules,
+        "min_installment_cents": dto.min_installment_cents,
+        "min_installments_order_cents": dto.min_installments_order_cents,
     })
 }
 
@@ -400,6 +421,22 @@ pub async fn update_settings(
 
     if let Some(enabled) = input.alert_digest_enabled {
         active.alert_digest_enabled = Set(enabled);
+    }
+
+    if input.installment_rules.is_some()
+        || input.min_installment_cents.is_some()
+        || input.min_installments_order_cents.is_some()
+    {
+        let min_installment = input.min_installment_cents.unwrap_or(active.min_installment_cents.clone().unwrap());
+        let min_order = input
+            .min_installments_order_cents
+            .unwrap_or(active.min_installments_order_cents.clone().unwrap());
+        installments::validate_minimums(i64::from(min_installment), i64::from(min_order))?;
+        active.min_installment_cents = Set(min_installment);
+        active.min_installments_order_cents = Set(min_order);
+        if let Some(rules) = input.installment_rules {
+            active.installment_rules = Set(json!(installments::validate_rules(&rules)?));
+        }
     }
 
     if let Some(scripts) = input.tracking_scripts {

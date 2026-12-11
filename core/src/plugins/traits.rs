@@ -51,12 +51,24 @@ impl std::fmt::Debug for CardToken {
     }
 }
 
+fn one_installment() -> u8 {
+    1
+}
+
 /// Contexto owned do pedido passado aos plugins de pagamento.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct OrderPaymentContext {
     pub order_id: Uuid,
     pub order_number: String,
+    /// What to charge, installment fee included.
     pub total_cents: i64,
+    /// Card installments chosen (1 = in full). Older plugins ignore it. The fee was worked out by the
+    /// core and is already inside `total_cents`: the plugin charges `total_cents` split in this many.
+    #[serde(default = "one_installment")]
+    pub installments: u8,
+    /// The part of `total_cents` that is the installment fee, for the plugin's records.
+    #[serde(default)]
+    pub installment_fee_cents: i64,
     pub currency: String,
     pub customer_email: Option<String>,
     /// Who pays. `customer_document` is a valid CPF or CNPJ, digits only; both are `None` unless the

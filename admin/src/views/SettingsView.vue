@@ -3,7 +3,9 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import {
   apiRequest,
   applyStoreFormat,
+  type InstallmentRule,
   type MediaAsset,
+  type PluginView,
   type PublicUser,
   type StoreSettings,
   type UpdateCheckResult,
@@ -60,6 +62,84 @@ const storeForm = reactive({
   logo_url: '',
 })
 const savingStore = ref(false)
+
+// Card installments. The money fields are in reais; the server takes cents.
+const installmentRules = ref<InstallmentRule[]>([])
+const minInstallment = ref('5.00')
+const minInstallmentsOrder = ref('0')
+const savingInstallments = ref(false)
+// Installments need an active payment plugin that takes cards and declares `supports_installments`.
+// Until the list loads (or if it fails) nothing is warned about.
+const installmentsSupported = ref(true)
+const installmentsConfigured = computed(() => installmentRules.value.length > 0)
+
+async function loadInstallmentSupport() {
+  try {
+    const plugins = await apiRequest<PluginView[]>('/api/v1/admin/plugins')
+    installmentsSupported.value = plugins.some(
+      (p) =>
+        p.is_active &&
+        p.plugin_type === 'payment' &&
+        p.manifest.supports_installments === true &&
+        (p.manifest.payment_methods ?? []).includes('credit_card'),
+    )
+  } catch {
+    // keeps the notice hidden; apiRequest already reports the error
+  }
+}
+const installments = useFeedback()
+
+function addInstallmentRule() {
+  const last = installmentRules.value[installmentRules.value.length - 1]
+  const from = last ? Math.min(last.to + 1, 21) : 2
+  installmentRules.value.push({ from, to: Math.min(from + 4, 21), fee_percent: 0 })
+}
+
+function removeInstallmentRule(index: number) {
+  installmentRules.value.splice(index, 1)
+}
+
+function toCents(value: string): number {
+  const n = Number(String(value).replace(',', '.'))
+  return Number.isFinite(n) ? Math.round(n * 100) : NaN
+}
+
+function reaisText(cents: number): string {
+  return (cents / 100).toFixed(2)
+}
+
+async function saveInstallments() {
+  const minCents = toCents(minInstallment.value)
+  const minOrderCents = toCents(minInstallmentsOrder.value)
+  if (Number.isNaN(minCents) || Number.isNaN(minOrderCents)) {
+    installments.showError(t('set.inst.badNumber'))
+    return
+  }
+  savingInstallments.value = true
+  installments.clear()
+  try {
+    const saved = await apiRequest<StoreSettings>('/api/v1/admin/settings', {
+      method: 'PUT',
+      body: JSON.stringify({
+        installment_rules: installmentRules.value.map((r) => ({
+          from: Number(r.from),
+          to: Number(r.to),
+          fee_percent: Number(r.fee_percent),
+        })),
+        min_installment_cents: minCents,
+        min_installments_order_cents: minOrderCents,
+      }),
+    })
+    installmentRules.value = saved.installment_rules.map((r) => ({ ...r }))
+    minInstallment.value = reaisText(saved.min_installment_cents)
+    minInstallmentsOrder.value = reaisText(saved.min_installments_order_cents)
+    installments.showSuccess(t('set.inst.saved'))
+  } catch (err) {
+    installments.showError(err instanceof Error ? err : t('set.inst.saveFail'))
+  } finally {
+    savingInstallments.value = false
+  }
+}
 const logoPicker = ref(false)
 
 function pickLogo(asset: MediaAsset) {
@@ -115,6 +195,9 @@ async function loadStoreSettings() {
     storeForm.alert_digest_enabled = s.alert_digest_enabled
     storeForm.brand_color = s.brand_color || ''
     storeForm.logo_url = s.logo_url || ''
+    installmentRules.value = (s.installment_rules ?? []).map((r) => ({ ...r }))
+    minInstallment.value = reaisText(s.min_installment_cents ?? 500)
+    minInstallmentsOrder.value = reaisText(s.min_installments_order_cents ?? 0)
   } catch (err) {
     store.showError(err instanceof Error ? err : t('set.storeLoadFail'))
   }
@@ -201,7 +284,7 @@ onMounted(async () => {
   } catch {
     // tratado pelo apiRequest
   }
-  await Promise.all([loadStoreSettings(), checkUpdate()])
+  await Promise.all([loadStoreSettings(), checkUpdate(), loadInstallmentSupport()])
 })
 </script>
 
@@ -389,6 +472,56 @@ onMounted(async () => {
             </span>
             <button type="submit" class="btn btn--primary" :disabled="savingStore">
               {{ savingStore ? t('ax.saving') : t('set.saveStore') }}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card col-12" style="display: grid; gap: 14px">
+        <div class="card__head" style="margin-bottom: 0">
+          <span>{{ t('set.inst.card') }}</span>
+        </div>
+        <p class="muted" style="margin: 0; font-size: 13px">{{ t('set.inst.hint') }}</p>
+        <p v-if="installmentsConfigured && !installmentsSupported" class="muted" role="alert" style="margin: 0; font-size: 13px; color: var(--color-primary)">
+          {{ t('set.inst.unsupported') }}
+        </p>
+        <FeedbackBar :error="installments.error.value" :feedback="installments.feedback.value" />
+        <form style="display: grid; gap: 14px" @submit.prevent="saveInstallments">
+          <p v-if="installmentRules.length === 0" class="muted" style="margin: 0">{{ t('set.inst.empty') }}</p>
+          <table v-else class="table">
+            <thead>
+              <tr>
+                <th>{{ t('set.inst.from') }}</th>
+                <th>{{ t('set.inst.to') }}</th>
+                <th>{{ t('set.inst.fee') }}</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(rule, index) in installmentRules" :key="index">
+                <td><input v-model.number="rule.from" type="number" min="2" max="21" step="1" class="field" style="width: 90px" :aria-label="t('set.inst.from')" /></td>
+                <td><input v-model.number="rule.to" type="number" min="2" max="21" step="1" class="field" style="width: 90px" :aria-label="t('set.inst.to')" /></td>
+                <td><input v-model.number="rule.fee_percent" type="number" min="0" max="100" step="0.01" class="field" style="width: 110px" :aria-label="t('set.inst.fee')" /></td>
+                <td><button type="button" class="btn" @click="removeInstallmentRule(index)">{{ t('set.inst.remove') }}</button></td>
+              </tr>
+            </tbody>
+          </table>
+          <div><button type="button" class="btn" :disabled="installmentRules.length >= 20" @click="addInstallmentRule">{{ t('set.inst.add') }}</button></div>
+          <div class="ob-grid-auto">
+            <div class="field-wrap">
+              <label class="label" for="set-inst-min">{{ t('set.inst.min') }}</label>
+              <input id="set-inst-min" v-model="minInstallment" class="field" inputmode="decimal" />
+              <p class="muted" style="margin: 0; font-size: 13px">{{ t('set.inst.minHint') }}</p>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="set-inst-order">{{ t('set.inst.minOrder') }}</label>
+              <input id="set-inst-order" v-model="minInstallmentsOrder" class="field" inputmode="decimal" />
+              <p class="muted" style="margin: 0; font-size: 13px">{{ t('set.inst.minOrderHint') }}</p>
+            </div>
+          </div>
+          <div class="ob-row" style="justify-content: flex-end">
+            <button type="submit" class="btn btn--primary" :disabled="savingInstallments">
+              {{ savingInstallments ? t('ax.saving') : t('set.inst.save') }}
             </button>
           </div>
         </form>

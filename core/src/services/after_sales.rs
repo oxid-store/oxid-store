@@ -986,6 +986,9 @@ pub async fn create_refund(
         "payment_external_id": payment_external_id,
         "order_number": order.order_number,
         "amount_cents": refund.amount_cents,
+        // For a gateway that refunds a card plan, not each installment.
+        "installments": order.installments,
+        "order_total_cents": order.total_cents,
         "currency": currency,
     });
     match plugins::refunds::refund(ctx, &slug, request).await {

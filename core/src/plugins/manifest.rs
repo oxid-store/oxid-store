@@ -252,6 +252,11 @@ pub struct PluginManifest {
     /// store and the gateway's own page. Needs `credit_card` in `payment_methods`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card_form: Option<CardForm>,
+    /// Only `payment`: the plugin splits a card charge into the `installments` the core sends in the
+    /// order. Without it the core never offers installments through this plugin. Needs
+    /// `credit_card` in `payment_methods`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub supports_installments: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub integration: Option<IntegrationSpec>,
     /// Capacidades extras (armazenamento próprio). Só plugins `integration` podem usar.
@@ -277,6 +282,14 @@ pub struct ExtractedPluginPackage {
 pub const SECRET_MASK: &str = "••••••••";
 
 impl PluginManifest {
+    /// Whether this plugin can split a card charge: it declared `supports_installments` and takes
+    /// cards. The core offers installments only through such a plugin.
+    pub fn offers_installments(&self) -> bool {
+        self.plugin_type == "payment"
+            && self.supports_installments
+            && self.payment_methods.iter().any(|m| m == "credit_card")
+    }
+
     /// Whether the checkout must show the card form, given the plugin's saved settings. A setting
     /// that was never saved counts as its default.
     pub fn card_form_enabled(&self, config: &Value) -> bool {
@@ -481,6 +494,19 @@ pub fn required_exports(plugin_type: &str) -> &'static [&'static str] {
     }
 }
 
+/// `supports_installments` only makes sense for a payment plugin that takes cards.
+fn check_supports_installments(manifest: &PluginManifest) -> Result<()> {
+    if manifest.supports_installments
+        && (manifest.plugin_type != "payment"
+            || !manifest.payment_methods.iter().any(|m| m == "credit_card"))
+    {
+        return Err(Error::BadRequest(
+            "supports_installments is only for payment plugins that offer credit_card".to_string(),
+        ));
+    }
+    Ok(())
+}
+
 fn validate_slug(slug: &str) -> Result<()> {
     let valid = !slug.is_empty()
         && slug.len() <= 64
@@ -575,6 +601,7 @@ pub fn parse_plugin_zip(bytes: Vec<u8>) -> Result<ExtractedPluginPackage> {
             "payment_methods and requires_document are only for payment plugins".to_string(),
         ));
     }
+    check_supports_installments(&manifest)?;
     if let Some(form) = &manifest.card_form {
         if manifest.plugin_type != "payment" || !manifest.payment_methods.iter().any(|m| m == "credit_card") {
             return Err(Error::BadRequest(
@@ -687,6 +714,36 @@ mod tests {
         assert!(manifest.card_form_enabled(&json!({ "card_checkout": "own_form" })));
         // A plugin without `card_form` never shows one.
         assert!(!self::tests::manifest().card_form_enabled(&json!({})));
+    }
+
+    fn with_installments(plugin_type: &str, methods: serde_json::Value) -> PluginManifest {
+        serde_json::from_value(json!({
+            "slug": "x", "name": "X", "version": "1", "type": plugin_type,
+            "payment_methods": methods, "supports_installments": true
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn supports_installments_needs_a_payment_plugin_with_cards() {
+        assert!(check_supports_installments(&with_installments("payment", json!(["pix", "credit_card"]))).is_ok());
+        assert!(check_supports_installments(&with_installments("payment", json!(["pix"]))).is_err());
+        assert!(check_supports_installments(&with_installments("payment", json!([]))).is_err());
+        assert!(check_supports_installments(&with_installments("shipping", json!([]))).is_err());
+        // Without the flag nothing is checked, and it stays out of the saved manifest.
+        let plain = manifest();
+        assert!(!plain.supports_installments);
+        assert!(check_supports_installments(&plain).is_ok());
+        assert!(serde_json::to_value(&plain).unwrap().get("supports_installments").is_none());
+    }
+
+    #[test]
+    fn unknown_manifest_fields_are_ignored() {
+        let m: PluginManifest = serde_json::from_value(json!({
+            "slug": "x", "name": "X", "version": "1", "type": "payment", "field_from_the_future": 1
+        }))
+        .unwrap();
+        assert!(!m.supports_installments);
     }
 
     fn integration_with(capabilities: serde_json::Value) -> PluginManifest {

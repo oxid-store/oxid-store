@@ -316,6 +316,8 @@ export interface PluginManifest {
   agents_md?: string
   permissions: string[]
   config_schema: PluginConfigField[]
+  payment_methods?: string[]
+  supports_installments?: boolean
 }
 
 export interface PluginDetail extends PluginView {

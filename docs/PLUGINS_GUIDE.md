@@ -97,9 +97,17 @@ Two optional fields in the manifest tell the checkout what to ask the customer:
   amount. A `credit_card` payment arrives with `order.installments` (1 = in full; missing in older
   cores, treat as 1) and `order.installment_fee_cents`. `order.total_cents` is the amount to charge:
   it **already includes the fee**, so charge it as is, split in `order.installments`. Never add or
-  recompute a fee. Older plugins ignore the fields and charge `total_cents` in one payment. For other
-  payment methods `installments` is always 1. The order total stored by the store includes the fee,
-  so refunds, reports and the dashboard match what was charged.
+  recompute a fee. For other payment methods `installments` is always 1. The order total stored by
+  the store includes the fee, so refunds, reports and the dashboard match what was charged.
+- `"supports_installments": true`: the plugin splits a card charge into `order.installments`. **The
+  core offers installments only when an active payment plugin that has `credit_card` declares this.**
+  Without it the storefront shows 1x only, the Admin warns the owner, and the core refuses
+  `installments` above 1 on checkout and on `POST /orders/{id}/pay` (400), so a customer never pays a
+  fee for a split the plugin would ignore. Declare it only if the plugin really charges the card in
+  `order.installments` parts for `order.total_cents`, and keep reading `order.installments` as 1 when
+  it is missing. It needs `credit_card` in `payment_methods` and only fits `payment` plugins (the
+  package is refused otherwise). Cores that do not know the field ignore it and never send
+  installments, so the plugin keeps working there.
 
 Optional export:
 

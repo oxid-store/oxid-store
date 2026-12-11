@@ -121,6 +121,7 @@ export interface PaymentMethod {
   requires_document?: boolean
   /** The checkout shows a card form when the customer picks `credit_card`. */
   card_form?: boolean
+  supports_installments?: boolean
 }
 
 /** Card typed in the checkout. Sent to the server once and never kept. */

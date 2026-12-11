@@ -259,14 +259,17 @@ fn payment_failure_notice(err: &Error) -> String {
 }
 
 /// The installments of a payment: only a card payment has them. Returns the option chosen (1x when
-/// there is none) from the order total before any fee.
+/// there is none) from the order total before any fee. `supported`: the plugin that will charge the
+/// order declares `supports_installments`; without it more than 1x is refused, so no fee is stored.
 fn installment_choice(
     policy: &installments::InstallmentPolicy,
     method: Option<&str>,
     requested: Option<u8>,
     base_total_cents: i64,
+    supported: bool,
 ) -> Result<installments::InstallmentOption> {
     let wanted = if method == Some("credit_card") { requested.unwrap_or(1) } else { 1 };
+    installments::ensure_supported(wanted, supported)?;
     installments::choose(policy, base_total_cents, wanted)
 }
 
@@ -957,6 +960,7 @@ pub async fn checkout_from_cart(
         payer.method.as_deref(),
         input.installments,
         base_total_cents,
+        requirements.supports_installments,
     )?;
     let total_cents = installment.total_cents;
     let order_number = generate_order_number();
@@ -1237,6 +1241,7 @@ pub async fn resume_payment(
         order.payment_method.as_deref(),
         Some(input.installments.unwrap_or_else(|| u8::try_from(order.installments).unwrap_or(1))),
         base_total_cents,
+        requirements.supports_installments,
     )?;
     let order = if i64::from(installment.installments) != i64::from(order.installments)
         || installment.fee_cents != order.installment_fee_cents
@@ -2457,19 +2462,33 @@ mod tests {
 
     #[test]
     fn the_server_refuses_a_number_of_installments_that_is_not_an_option() {
-        assert!(installment_choice(&tiered(), Some("credit_card"), Some(7), 100_000).is_err());
-        assert!(installment_choice(&tiered(), Some("credit_card"), Some(0), 100_000).is_err());
-        let ok = installment_choice(&tiered(), Some("credit_card"), Some(4), 100_000).unwrap();
+        assert!(installment_choice(&tiered(), Some("credit_card"), Some(7), 100_000, true).is_err());
+        assert!(installment_choice(&tiered(), Some("credit_card"), Some(0), 100_000, true).is_err());
+        let ok = installment_choice(&tiered(), Some("credit_card"), Some(4), 100_000, true).unwrap();
         assert_eq!((ok.fee_cents, ok.total_cents), (5_000, 105_000));
         // no number means in full
-        let full = installment_choice(&tiered(), Some("credit_card"), None, 100_000).unwrap();
+        let full = installment_choice(&tiered(), Some("credit_card"), None, 100_000, true).unwrap();
         assert_eq!((full.installments, full.fee_cents, full.total_cents), (1, 0, 100_000));
+    }
+
+    #[test]
+    fn a_plugin_that_cannot_split_refuses_installments_and_stores_no_fee() {
+        // no plugin, plugin off or plugin without the flag all arrive here as `supported = false`
+        let err = installment_choice(&tiered(), Some("credit_card"), Some(4), 100_000, false);
+        assert!(matches!(err, Err(Error::BadRequest(_))));
+        // 1x, with or without the number, is always fine and carries no fee
+        for requested in [None, Some(1)] {
+            let o = installment_choice(&tiered(), Some("credit_card"), requested, 100_000, false).unwrap();
+            assert_eq!((o.installments, o.fee_cents, o.total_cents), (1, 0, 100_000));
+        }
+        // pix never asks for installments, so the number is ignored rather than refused
+        assert!(installment_choice(&tiered(), Some("pix"), Some(4), 100_000, false).is_ok());
     }
 
     #[test]
     fn installments_are_ignored_for_pix_and_boleto() {
         for method in [Some("pix"), Some("boleto"), None] {
-            let o = installment_choice(&tiered(), method, Some(6), 100_000).unwrap();
+            let o = installment_choice(&tiered(), method, Some(6), 100_000, true).unwrap();
             assert_eq!((o.installments, o.fee_cents, o.total_cents), (1, 0, 100_000));
         }
     }

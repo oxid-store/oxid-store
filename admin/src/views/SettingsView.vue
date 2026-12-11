@@ -5,6 +5,7 @@ import {
   applyStoreFormat,
   type InstallmentRule,
   type MediaAsset,
+  type PluginView,
   type PublicUser,
   type StoreSettings,
   type UpdateCheckResult,
@@ -67,6 +68,25 @@ const installmentRules = ref<InstallmentRule[]>([])
 const minInstallment = ref('5.00')
 const minInstallmentsOrder = ref('0')
 const savingInstallments = ref(false)
+// Installments need an active payment plugin that takes cards and declares `supports_installments`.
+// Until the list loads (or if it fails) nothing is warned about.
+const installmentsSupported = ref(true)
+const installmentsConfigured = computed(() => installmentRules.value.length > 0)
+
+async function loadInstallmentSupport() {
+  try {
+    const plugins = await apiRequest<PluginView[]>('/api/v1/admin/plugins')
+    installmentsSupported.value = plugins.some(
+      (p) =>
+        p.is_active &&
+        p.plugin_type === 'payment' &&
+        p.manifest.supports_installments === true &&
+        (p.manifest.payment_methods ?? []).includes('credit_card'),
+    )
+  } catch {
+    // keeps the notice hidden; apiRequest already reports the error
+  }
+}
 const installments = useFeedback()
 
 function addInstallmentRule() {
@@ -264,7 +284,7 @@ onMounted(async () => {
   } catch {
     // tratado pelo apiRequest
   }
-  await Promise.all([loadStoreSettings(), checkUpdate()])
+  await Promise.all([loadStoreSettings(), checkUpdate(), loadInstallmentSupport()])
 })
 </script>
 
@@ -462,6 +482,9 @@ onMounted(async () => {
           <span>{{ t('set.inst.card') }}</span>
         </div>
         <p class="muted" style="margin: 0; font-size: 13px">{{ t('set.inst.hint') }}</p>
+        <p v-if="installmentsConfigured && !installmentsSupported" class="muted" role="alert" style="margin: 0; font-size: 13px; color: var(--color-primary)">
+          {{ t('set.inst.unsupported') }}
+        </p>
         <FeedbackBar :error="installments.error.value" :feedback="installments.feedback.value" />
         <form style="display: grid; gap: 14px" @submit.prevent="saveInstallments">
           <p v-if="installmentRules.length === 0" class="muted" style="margin: 0">{{ t('set.inst.empty') }}</p>

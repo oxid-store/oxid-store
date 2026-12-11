@@ -163,7 +163,29 @@ pub async fn quote(ctx: &AppContext, total_cents: i64) -> Result<Vec<Installment
     if !(1..=MAX_QUOTE_CENTS).contains(&total_cents) {
         return Err(Error::BadRequest("total_cents is not valid".to_string()));
     }
-    Ok(options(&load_policy(ctx).await?, total_cents))
+    let supported = crate::plugins::manager::installments_supported(ctx).await?;
+    Ok(options_for(&load_policy(ctx).await?, total_cents, supported))
+}
+
+/// The options when the payment plugin that takes cards may or may not split the charge. Without
+/// that support only the full payment (1x) exists, whatever the owner filled in the rules.
+pub fn options_for(policy: &InstallmentPolicy, base_total_cents: i64, supported: bool) -> Vec<InstallmentOption> {
+    if supported {
+        options(policy, base_total_cents)
+    } else {
+        options(&InstallmentPolicy::default(), base_total_cents)
+    }
+}
+
+/// Refuses more than one installment when the plugin that will charge the order cannot split it.
+pub fn ensure_supported(installments: u8, supported: bool) -> Result<()> {
+    if installments > 1 && !supported {
+        return Err(Error::BadRequest(
+            "the payment plugin of this order does not support card installments; pay in one payment (1x)"
+                .to_string(),
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -240,6 +262,23 @@ mod tests {
         assert!(choose(&p, 120_000, 255).is_err());
         // 2x of 6.00 is 3.00 each: below the minimum
         assert!(choose(&p, 600, 2).is_err());
+    }
+
+    #[test]
+    fn without_a_plugin_that_splits_cards_only_one_payment_is_offered() {
+        // The four states a store can be in all reduce to `supported` (see `any_offers_installments`).
+        assert_eq!(options_for(&policy(), 120_000, true).len(), 12);
+        let single = options_for(&policy(), 120_000, false);
+        assert_eq!(single.len(), 1);
+        assert_eq!((single[0].installments, single[0].fee_cents, single[0].total_cents), (1, 0, 120_000));
+    }
+
+    #[test]
+    fn installments_are_refused_when_the_plugin_cannot_split() {
+        assert!(ensure_supported(1, false).is_ok());
+        assert!(ensure_supported(1, true).is_ok());
+        assert!(ensure_supported(6, true).is_ok());
+        assert!(ensure_supported(6, false).is_err());
     }
 
     #[test]

@@ -6,12 +6,11 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 
 ### Added
 
+- Product tags: free labels that cross categories (a franchise, a theme). Set them in the product
+  form or with the MCP tools, and filter the product list by tag.
 - Sign-in by code for customers: in the store settings, customers can sign in with a code sent by
   e-mail, besides or instead of a password. A new address gets an account on its first sign-in. The
   Admin keeps its password.
-
-### Added
-
 - Price on request: a product can hide its price and offer a WhatsApp link. It cannot be bought
   online. Set the number in the store settings.
 

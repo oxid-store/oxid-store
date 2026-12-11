@@ -75,7 +75,11 @@ const form = reactive({
   seo_title: '',
   seo_description: '',
   collection_ids: [] as string[],
+  tags: [] as string[],
 })
+const tagDraft = ref('')
+const newCollection = ref('')
+const creatingCollection = ref(false)
 const formSnapshot = ref('')
 
 const variantEdits = reactive<Record<string, VariantForm>>({})
@@ -203,6 +207,8 @@ function resetGeneral() {
   form.seo_title = p.seo_title || ''
   form.seo_description = p.seo_description || ''
   form.collection_ids = [...p.collection_ids]
+  form.tags = (p.tags ?? []).map((tag) => tag.name)
+  tagDraft.value = ''
   formSnapshot.value = JSON.stringify(form)
 }
 
@@ -298,6 +304,37 @@ async function createManufacturerInline() {
   }
 }
 
+// Accepts one tag or a pasted comma separated list.
+function addTags() {
+  for (const raw of tagDraft.value.split(',')) {
+    const name = raw.trim().slice(0, 60)
+    const known = form.tags.some((tag) => tag.toLowerCase() === name.toLowerCase())
+    if (name && !known && form.tags.length < 20) form.tags.push(name)
+  }
+  tagDraft.value = ''
+}
+
+async function createCollection() {
+  const name = newCollection.value.trim()
+  if (!name || creatingCollection.value) return
+  creatingCollection.value = true
+  clear()
+  try {
+    const created = await apiRequest<CollectionModel>('/api/v1/admin/collections', {
+      method: 'POST',
+      body: JSON.stringify({ name, position: allCollections.value.length }),
+    })
+    allCollections.value = [...allCollections.value, created]
+    form.collection_ids.push(created.id)
+    newCollection.value = ''
+    showSuccess(t('pe.collectionAdded'))
+  } catch (err) {
+    showError(err)
+  } finally {
+    creatingCollection.value = false
+  }
+}
+
 function toggleCollection(id: string) {
   const idx = form.collection_ids.indexOf(id)
   if (idx >= 0) form.collection_ids.splice(idx, 1)
@@ -335,6 +372,7 @@ async function saveProduct(): Promise<boolean> {
         seo_title: form.seo_title,
         seo_description: form.seo_description,
         collection_ids: form.collection_ids,
+        tags: form.tags,
       }),
     })
     product.value = updated
@@ -746,6 +784,44 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
               <span>{{ col.name }}</span>
               <span class="mono" aria-hidden="true">{{ form.collection_ids.includes(col.id) ? '✓' : '+' }}</span>
             </button>
+          </div>
+          <div class="ob-row" style="gap: 8px">
+            <input
+              v-model="newCollection"
+              class="field field--sm"
+              style="flex: 1; min-width: 0"
+              :placeholder="t('pe.newCollection')"
+              :aria-label="t('pe.newCollection')"
+              @keydown.enter.prevent="createCollection"
+            />
+            <button type="button" class="btn btn--sm" :disabled="!newCollection.trim() || creatingCollection" @click="createCollection">
+              {{ t('pe.add') }}
+            </button>
+          </div>
+
+          <div class="field-wrap" style="border-top: 1px solid var(--color-hairline); padding-top: 14px">
+            <label class="label" for="pe-tags">{{ t('pe.fTags') }}</label>
+            <ul v-if="form.tags.length" style="display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0">
+              <li v-for="(tag, i) in form.tags" :key="tag">
+                <button type="button" class="btn btn--sm" :aria-label="t('pe.removeTag', { name: tag })" @click="form.tags.splice(i, 1)">
+                  <span>{{ tag }}</span>
+                  <span class="mono" aria-hidden="true">×</span>
+                </button>
+              </li>
+            </ul>
+            <div class="ob-row" style="gap: 8px">
+              <input
+                id="pe-tags"
+                v-model="tagDraft"
+                class="field field--sm"
+                style="flex: 1; min-width: 0"
+                :placeholder="t('pe.tagsHint')"
+                @keydown.enter.prevent="addTags"
+                @keydown="$event.key === ',' && ($event.preventDefault(), addTags())"
+                @blur="addTags"
+              />
+              <button type="button" class="btn btn--sm" :disabled="!tagDraft.trim()" @click="addTags">{{ t('pe.add') }}</button>
+            </div>
           </div>
         </section>
 

@@ -483,6 +483,7 @@ export interface StoreSettings {
   show_cookie_notice: boolean
   customer_messages_enabled: boolean
   whatsapp_number: string | null
+  customer_login_mode: string
   alert_digest_enabled: boolean
   tracking_scripts: TrackingScript[]
   brand_color: string | null

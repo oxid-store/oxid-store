@@ -74,6 +74,22 @@ pub fn issue_admin_token(ctx: &AppContext, user: &users::Model) -> Result<(Strin
     sign_token(ctx, user, true)
 }
 
+/// A password nobody knows, for accounts that sign in with a code.
+pub fn random_password() -> String {
+    super::admin_login::random_token()
+}
+
+/// The storefront session of a customer.
+pub fn customer_session(ctx: &AppContext, user: users::Model) -> Result<AuthResponse> {
+    let (token, expires_in) = issue_token(ctx, &user)?;
+    Ok(AuthResponse {
+        token,
+        token_type: "Bearer".to_string(),
+        expires_in,
+        user: user.into(),
+    })
+}
+
 pub fn validate_password(password: &str) -> Result<()> {
     if password.len() < 8 {
         return Err(Error::BadRequest(
@@ -169,6 +185,11 @@ pub async fn create_user_with_role(
 
 /// Registro público de cliente (`role = "customer"`).
 pub async fn register_customer(ctx: &AppContext, input: RegisterInput) -> Result<AuthResponse> {
+    if !super::customer_login::passwords_allowed(ctx).await? {
+        return Err(Error::BadRequest(
+            "sign in with the code sent to your e-mail".to_string(),
+        ));
+    }
     let document = account::normalize_document(input.document.as_deref())?;
     let phone = account::normalize_phone(input.phone.as_deref())?;
     let user = create_user_inner(
@@ -218,6 +239,11 @@ pub async fn verify_credentials(ctx: &AppContext, input: &LoginInput) -> Result<
 
 /// Storefront sign-in. Its token is refused by the Admin API.
 pub async fn login(ctx: &AppContext, input: LoginInput) -> Result<AuthResponse> {
+    if !super::customer_login::passwords_allowed(ctx).await? {
+        return Err(Error::BadRequest(
+            "sign in with the code sent to your e-mail".to_string(),
+        ));
+    }
     let user = verify_credentials(ctx, &input).await?;
     let (token, expires_in) = issue_token(ctx, &user)?;
 

@@ -6,6 +6,7 @@ use crate::{
     services::{
         audit,
         auth::{self, AuthUser, LoginInput, RegisterInput},
+        customer_login::{self, RequestCodeInput, VerifyCodeInput},
         password_reset::{self, ForgotPasswordInput, ResetPasswordInput},
     },
 };
@@ -23,6 +24,24 @@ pub(crate) async fn login(
     Json(input): Json<LoginInput>,
 ) -> Result<Response> {
     let response = auth::login(&ctx, input).await?;
+    format::json(response)
+}
+
+pub(crate) async fn request_code(
+    State(ctx): State<AppContext>,
+    headers: HeaderMap,
+    Json(input): Json<RequestCodeInput>,
+) -> Result<Response> {
+    let answer = customer_login::request(&ctx, input, audit::extract_ip(&headers)).await?;
+    format::json(answer)
+}
+
+pub(crate) async fn verify_code(
+    State(ctx): State<AppContext>,
+    headers: HeaderMap,
+    Json(input): Json<VerifyCodeInput>,
+) -> Result<Response> {
+    let response = customer_login::verify(&ctx, input, audit::extract_ip(&headers)).await?;
     format::json(response)
 }
 

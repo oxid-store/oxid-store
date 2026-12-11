@@ -238,6 +238,7 @@ export interface StoreSettings {
   show_cookie_notice?: boolean
   customer_messages_enabled?: boolean
   whatsapp_number?: string | null
+  customer_login_mode?: string
   tracking_scripts?: import('./privacy').TrackingScript[]
 }
 

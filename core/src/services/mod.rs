@@ -8,6 +8,7 @@ pub mod api_tokens;
 pub mod audit;
 pub mod auth;
 pub mod cart;
+pub mod customer_login;
 pub mod catalog;
 pub mod catalog_health;
 pub mod catalog_import;

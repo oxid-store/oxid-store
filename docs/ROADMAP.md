@@ -337,6 +337,8 @@ server once. The plugin can offer both ways and the owner chooses.
 - [ ] Run more than one core instance behind a load balancer: plugin files in shared storage, the
   job queue and cache in Valkey, and background workers that do not run twice.
 - [ ] Load test checkout and stock reservation, and publish the numbers.
+- [ ] Test with several OxidStore instances on the same server, and a way for instances on the same
+  network to find out that the others exist.
 
 ## Phase 17 · Dashboard
 

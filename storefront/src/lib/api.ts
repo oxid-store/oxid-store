@@ -343,8 +343,9 @@ export function listProducts(params: {
   return api<Paginated<ProductDetail>>(`/api/v1/storefront/products?${qs}`)
 }
 
-export function getProduct(slug: string): Promise<ProductDetail> {
-  return api<ProductDetail>(`/api/v1/storefront/products/${encodeURIComponent(slug)}`)
+export function getProduct(slug: string, preview?: string): Promise<ProductDetail> {
+  const qs = preview ? `?preview=${encodeURIComponent(preview)}` : ''
+  return api<ProductDetail>(`/api/v1/storefront/products/${encodeURIComponent(slug)}${qs}`)
 }
 
 let collectionsPromise: Promise<CollectionDto[]> | null = null

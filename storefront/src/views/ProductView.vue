@@ -71,6 +71,10 @@ function selectVariant(variantId: string) {
   }
 }
 
+const previewToken = computed(() =>
+  typeof route.query.preview === 'string' ? route.query.preview : '',
+)
+
 async function loadProduct(slug: string) {
   loading.value = true
   error.value = ''
@@ -78,9 +82,9 @@ async function loadProduct(slug: string) {
   related.value = []
   quantity.value = 1
   try {
-    const p = await getProduct(slug)
+    const p = await getProduct(slug, previewToken.value || undefined)
+    if (!previewToken.value) rememberViewed(p.slug)
     product.value = p
-    rememberViewed(p.slug)
     const firstInStock = p.variants.find((v) => v.available_stock > 0) ?? p.variants[0]
     selectedVariantId.value = firstInStock?.id ?? ''
     selectedImageUrl.value = resolveMediaUrl(firstInStock?.image_url || p.images[0]?.url || '')
@@ -127,6 +131,13 @@ async function handleAddToCart() {
 
 <template>
   <div class="space-y-14">
+    <p
+      v-if="previewToken && product"
+      class="rounded border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+      role="status"
+    >
+      Pré-visualização: só quem tem este link vê esta página. Ela fica ativa por 1 hora e não vale para compra.
+    </p>
     <!-- Breadcrumb -->
     <nav class="flex flex-wrap items-center gap-2 text-xs font-mono text-stone-400">
       <router-link to="/" class="hover:text-stone-900 transition-colors">Início</router-link>
@@ -361,7 +372,7 @@ async function handleAddToCart() {
 
           <button
             type="button"
-            :disabled="adding || !selectedVariant || selectedVariant.available_stock <= 0"
+            :disabled="!!previewToken || adding || !selectedVariant || selectedVariant.available_stock <= 0"
             class="flex-1 rounded-xl bg-stone-900 hover:bg-stone-800 disabled:opacity-40 text-white font-semibold py-3 px-5 text-sm transition-colors cursor-pointer"
             @click="handleAddToCart"
           >

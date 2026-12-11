@@ -564,6 +564,22 @@ async function deleteImage(imageId: string) {
   }
 }
 
+async function openPreview() {
+  if (!product.value) return
+  // Open first so the browser does not block the pop-up after the request.
+  const win = window.open('', '_blank')
+  try {
+    const res = await apiRequest<{ path: string }>(
+      `/api/v1/admin/products/${product.value.id}/preview-link`,
+      { method: 'POST' },
+    )
+    if (win) win.location.href = res.path
+  } catch (err) {
+    win?.close()
+    error.value = err instanceof Error ? err.message : String(err)
+  }
+}
+
 async function deleteProduct() {
   if (!product.value) return
   clear()
@@ -611,6 +627,9 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
         <span class="status" :class="{ 'status--on': product.status === 'active' }">
           {{ statusLabel(product.status) }}
         </span>
+        <button type="button" class="btn btn--sm" @click="openPreview">
+          {{ t('pe.preview') }}
+        </button>
         <button type="button" class="btn btn--ghost btn--sm" @click="deleteProduct">
           {{ t('common.delete') }}
         </button>

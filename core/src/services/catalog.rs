@@ -915,6 +915,51 @@ pub async fn list_storefront_products(
     Ok(list_products(ctx, true, filter).await?.into())
 }
 
+const PREVIEW_TTL_SECS: i64 = 3600;
+
+fn preview_signature(product_id: Uuid, exp: i64) -> Result<String> {
+    Ok(crate::services::webhooks::compute_hmac_sha256_hex(
+        &crate::plugins::crypto::signing_key()?,
+        format!("product-preview.{product_id}.{exp}").as_bytes(),
+    ))
+}
+
+fn same_text(a: &str, b: &str) -> bool {
+    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// Store path that shows the product as the shop would, even as a draft.
+/// The link lasts one hour and works for that product only.
+pub async fn preview_path(ctx: &AppContext, id: Uuid) -> Result<String> {
+    let product = get_product_by_id(ctx, id).await?;
+    let exp = Utc::now().timestamp() + PREVIEW_TTL_SECS;
+    Ok(format!(
+        "/p/{}?preview={exp}.{}",
+        product.slug,
+        preview_signature(product.id, exp)?
+    ))
+}
+
+/// The product by slug for a preview link, whatever its status.
+pub async fn get_preview_product_by_slug(
+    ctx: &AppContext,
+    slug: &str,
+    token: &str,
+) -> Result<StorefrontProductDetail> {
+    let product = products::Entity::find()
+        .filter(products::Column::Slug.eq(slug))
+        .one(&ctx.db)
+        .await?
+        .ok_or_else(|| Error::NotFound)?;
+    let (exp, sig) = token.split_once('.').ok_or_else(|| Error::NotFound)?;
+    let exp: i64 = exp.parse().map_err(|_| Error::NotFound)?;
+    if exp < Utc::now().timestamp() || !same_text(sig, &preview_signature(product.id, exp)?) {
+        return Err(Error::NotFound);
+    }
+    let mut hydrated = hydrate_products(&ctx.db, vec![product]).await?;
+    Ok(hydrated.pop().ok_or_else(|| Error::NotFound)?.into())
+}
+
 pub async fn get_storefront_product_by_slug(
     ctx: &AppContext,
     slug: &str,

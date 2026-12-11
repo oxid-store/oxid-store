@@ -40,6 +40,15 @@ pub(crate) async fn get_one(
     format::json(product)
 }
 
+pub(crate) async fn preview_link(
+    _admin: AuthAdmin,
+    State(ctx): State<AppContext>,
+    Path(id): Path<Uuid>,
+) -> Result<Response> {
+    let path = catalog::preview_path(&ctx, id).await?;
+    format::json(serde_json::json!({ "path": path, "expires_in": 3600 }))
+}
+
 pub(crate) async fn update(
     admin: AuthAdmin,
     State(ctx): State<AppContext>,

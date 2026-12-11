@@ -14,10 +14,25 @@ pub(crate) async fn list(
     format::json(result)
 }
 
+#[derive(serde::Deserialize)]
+pub(crate) struct PreviewQuery {
+    preview: Option<String>,
+}
+
 pub(crate) async fn get_by_slug(
     State(ctx): State<AppContext>,
     Path(slug): Path<String>,
+    Query(query): Query<PreviewQuery>,
 ) -> Result<Response> {
+    if let Some(token) = query.preview {
+        let product = catalog::get_preview_product_by_slug(&ctx, &slug, &token).await?;
+        let mut response = format::json(product)?;
+        response.headers_mut().insert(
+            axum::http::header::CACHE_CONTROL,
+            axum::http::HeaderValue::from_static("no-store"),
+        );
+        return Ok(response);
+    }
     let product = catalog::get_storefront_product_by_slug(&ctx, &slug).await?;
     format::json(product)
 }

@@ -2,6 +2,19 @@
 
 Notable changes to OxidStore. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased
+
+### Added
+
+- Preview a product as the store shows it, even as a draft: the button "View in store" on the
+  product page of the Admin opens a one-hour link for that product only. The page shows a notice,
+  cannot be bought and stays out of search, sitemap and feeds.
+
+### Changed
+
+- Sign-in by code for customers is on by default (password or code). It shows in the store once
+  e-mail delivery is set up; until then customers use the password.
+
 ## 0.0.7-beta · 2026-12-11
 
 ### Added
@@ -9,8 +22,7 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 - Product tags: free labels that cross categories (a franchise, a theme). Set them in the product
   form or with the MCP tools, and filter the product list by tag.
 - Sign-in by code for customers: in the store settings, customers can sign in with a code sent by
-  e-mail, besides or instead of a password. It is on by default (password or code) and shows in the
-  store once e-mail delivery is set up. A new address gets an account on its first sign-in. The
+  e-mail, besides or instead of a password. A new address gets an account on its first sign-in. The
   Admin keeps its password.
 - Price on request: a product can hide its price and offer a WhatsApp link. It cannot be bought
   online. Set the number in the store settings.

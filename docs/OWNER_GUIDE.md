@@ -31,6 +31,12 @@ Connect an AI under **AI / MCP** and ask it to import your file. It shows a prev
 and new products arrive as drafts. **Imports** lists every run and can undo it. See
 [Importing Spreadsheets](./AI_MCP_GUIDE.md#importing-spreadsheets).
 
+### Coupon links
+
+Add `?cupom=CODE` to any store address, for example `https://your-store.com/?cupom=WELCOME10`. The
+coupon is applied when the customer adds a product. With a minimum order, it waits until the cart
+reaches it.
+
 ## Orders
 
 1. A new order waits for payment. Payment plugins confirm it; otherwise change the status yourself.

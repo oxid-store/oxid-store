@@ -1,6 +1,8 @@
 import { ref } from 'vue'
+import { notify } from './ui'
 
 const CART_ID_KEY = 'oxidstore_cart_id'
+const PENDING_COUPON_KEY = 'oxidstore_pending_coupon'
 const CUSTOMER_TOKEN_KEY = 'oxidstore_customer_token'
 
 export interface CollectionDto {
@@ -401,7 +403,7 @@ async function loadOrCreateCart(): Promise<CartView> {
     try {
       const existing = await api<CartView>(`/api/v1/storefront/carts/${savedId}`)
       cart.value = existing
-      return existing
+      return applyPendingCoupon(existing)
     } catch (err) {
       if (!(err instanceof ApiError) || err.status !== 404) throw err
       localStorage.removeItem(CART_ID_KEY)
@@ -426,7 +428,7 @@ export async function addToCart(variantId: string, quantity = 1): Promise<CartVi
     body: JSON.stringify({ variant_id: variantId, quantity }),
   })
   cart.value = updated
-  return updated
+  return applyPendingCoupon(updated)
 }
 
 export async function updateCartItemQty(itemId: string, quantity: number): Promise<CartView> {
@@ -436,7 +438,7 @@ export async function updateCartItemQty(itemId: string, quantity: number): Promi
     body: JSON.stringify({ quantity }),
   })
   cart.value = updated
-  return updated
+  return applyPendingCoupon(updated)
 }
 
 export async function removeCartItem(itemId: string): Promise<CartView> {
@@ -446,6 +448,38 @@ export async function removeCartItem(itemId: string): Promise<CartView> {
   })
   cart.value = updated
   return updated
+}
+
+/** Keeps the coupon of a shared link (`?cupom=CODE`) until the cart can use it. */
+function captureCouponFromUrl() {
+  const params = new URLSearchParams(window.location.search)
+  const code = (params.get('cupom') ?? params.get('coupon'))?.trim().toUpperCase()
+  if (!code) return
+  localStorage.setItem(PENDING_COUPON_KEY, code)
+  notify(`Cupom ${code} será aplicado no carrinho`, 'success')
+}
+
+/** Never fails: a coupon problem must not break the cart action that triggered it. */
+async function applyPendingCoupon(current: CartView): Promise<CartView> {
+  const code = localStorage.getItem(PENDING_COUPON_KEY)
+  if (!code || current.items.length === 0) return current
+  try {
+    const updated = await api<CartView>(`/api/v1/storefront/carts/${current.id}/coupon`, {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    })
+    localStorage.removeItem(PENDING_COUPON_KEY)
+    cart.value = updated
+    notify(`Cupom ${code} aplicado`, 'success')
+    return updated
+  } catch (err) {
+    // Below the minimum order it stays pending; an invalid or expired code is dropped.
+    if (err instanceof ApiError && err.status === 400 && !err.message.includes('minimum order')) {
+      localStorage.removeItem(PENDING_COUPON_KEY)
+      notify(`O cupom ${code} não é válido`)
+    }
+    return current
+  }
 }
 
 export async function applyCoupon(code: string): Promise<CartView> {
@@ -459,6 +493,7 @@ export async function applyCoupon(code: string): Promise<CartView> {
 }
 
 export async function removeCoupon(): Promise<CartView> {
+  localStorage.removeItem(PENDING_COUPON_KEY)
   const c = await ensureCart()
   const updated = await api<CartView>(`/api/v1/storefront/carts/${c.id}/coupon`, {
     method: 'DELETE',
@@ -604,6 +639,7 @@ export function simulatePixPayment(externalId: string) {
 }
 
 export async function initStorefront() {
+  captureCouponFromUrl()
   await Promise.all([loadSettings(), loadCollections(), loadManufacturers(), refreshCustomer()])
   const savedCartId = localStorage.getItem(CART_ID_KEY)
   if (savedCartId) {

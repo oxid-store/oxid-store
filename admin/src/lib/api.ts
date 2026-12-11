@@ -117,6 +117,7 @@ export interface DiscountModel {
   ends_at: string | null
   is_active: boolean
   created_at: string
+  scope: { kind: 'product' | 'tag' | 'collection'; target: string; label: string }[]
 }
 
 export interface VariantDto {

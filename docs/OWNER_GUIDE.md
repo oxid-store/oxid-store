@@ -31,6 +31,15 @@ Connect an AI under **AI / MCP** and ask it to import your file. It shows a prev
 and new products arrive as drafts. **Imports** lists every run and can undo it. See
 [Importing Spreadsheets](./AI_MCP_GUIDE.md#importing-spreadsheets).
 
+### Coupons for part of the store
+
+In **Coupons**, choose **Applies to**: the whole store, specific products, products with a tag, or
+categories. For example, 20% off everything tagged `retro`, or R$ 10 off the Super Nintendo
+category. Only the matching items in the bag are discounted, and the minimum order counts only those
+items. If nothing in the bag matches, the customer sees that the coupon does not apply. Products with
+price on request or sold only by subscription are never discounted. Coupons you already have keep
+applying to the whole store.
+
 ### Coupon links
 
 Add `?cupom=CODE` to any store address, for example `https://your-store.com/?cupom=WELCOME10`. The

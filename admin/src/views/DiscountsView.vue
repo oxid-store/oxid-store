@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
-import { apiRequest, formatCents, type DiscountModel } from '../lib/api'
+import { apiRequest, formatCents, type CollectionModel, type DiscountModel, type Paginated, type ProductDetail } from '../lib/api'
 import { formatDateTime, t } from '../lib/i18n'
 import type { SortOrder } from '../lib/orderStatus'
 import { useFeedback } from '../composables/useFeedback'
@@ -25,6 +25,73 @@ const editingId = ref<string | null>(null)
 const moneyInvalid = ref(false)
 const formEl = ref<HTMLElement | null>(null)
 
+type ScopeKind = 'all' | 'product' | 'tag' | 'collection'
+type ScopeItem = { kind: 'product' | 'tag' | 'collection'; target: string; label: string }
+
+const scopeKind = ref<ScopeKind>('all')
+const scopeItems = ref<ScopeItem[]>([])
+const productQuery = ref('')
+const productResults = ref<ProductDetail[]>([])
+const tagDraft = ref('')
+const collections = ref<CollectionModel[]>([])
+const collectionPick = ref('')
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+
+function addScope(item: ScopeItem) {
+  if (!scopeItems.value.some((s) => s.kind === item.kind && s.target === item.target)) scopeItems.value.push(item)
+}
+
+function onScopeKind() {
+  scopeItems.value = scopeItems.value.filter((s) => s.kind === scopeKind.value)
+  productQuery.value = ''
+  productResults.value = []
+}
+
+function searchProducts() {
+  clearTimeout(searchTimer)
+  const q = productQuery.value.trim()
+  if (!q) {
+    productResults.value = []
+    return
+  }
+  searchTimer = setTimeout(async () => {
+    try {
+      const res = await apiRequest<Paginated<ProductDetail>>(
+        `/api/v1/admin/products?per_page=8&search=${encodeURIComponent(q)}`,
+      )
+      productResults.value = res.items
+    } catch (err) {
+      showError(err)
+    }
+  }, 250)
+}
+
+function pickProduct(p: ProductDetail) {
+  addScope({ kind: 'product', target: p.id, label: p.title })
+  productQuery.value = ''
+  productResults.value = []
+}
+
+// Accepts one tag or a pasted comma separated list. The server turns the name into its slug.
+function addTags() {
+  for (const raw of tagDraft.value.split(',')) {
+    const name = raw.trim()
+    if (name) addScope({ kind: 'tag', target: name, label: name })
+  }
+  tagDraft.value = ''
+}
+
+function pickCollection() {
+  const c = collections.value.find((x) => x.id === collectionPick.value)
+  if (c) addScope({ kind: 'collection', target: c.id, label: c.name })
+  collectionPick.value = ''
+}
+
+function scopeSummary(d: DiscountModel): string {
+  if (!d.scope?.length) return t('discounts.scopeAll')
+  return d.scope.map((s) => `${t(`discounts.kind${s.kind[0].toUpperCase()}${s.kind.slice(1)}`)}: ${s.label}`).join(', ')
+}
+
 const form = reactive({
   code: '',
   name: '',
@@ -48,6 +115,11 @@ function resetForm() {
   form.maxUses = ''
   form.startsAt = ''
   form.endsAt = ''
+  scopeKind.value = 'all'
+  scopeItems.value = []
+  productQuery.value = ''
+  productResults.value = []
+  tagDraft.value = ''
 }
 
 function toLocalInput(iso: string | null): string {
@@ -131,6 +203,8 @@ function startEdit(d: DiscountModel) {
   form.maxUses = d.max_uses ?? ''
   form.startsAt = toLocalInput(d.starts_at)
   form.endsAt = toLocalInput(d.ends_at)
+  scopeKind.value = d.scope?.length ? d.scope[0].kind : 'all'
+  scopeItems.value = (d.scope ?? []).filter((s) => s.kind === scopeKind.value).map((s) => ({ ...s }))
   nextTick(() => {
     formEl.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     document.getElementById('disc-code')?.focus()
@@ -154,7 +228,13 @@ async function submitDiscount() {
     return
   }
 
+  if (scopeKind.value !== 'all' && scopeItems.value.length === 0) {
+    showError(t('discounts.scopeEmpty'))
+    return
+  }
+
   const payload = {
+    scope: scopeKind.value === 'all' ? [] : scopeItems.value.map((s) => ({ kind: s.kind, target: s.target })),
     code: form.code,
     name: form.name,
     discount_type: form.discount_type,
@@ -212,7 +292,14 @@ async function removeDiscount(d: DiscountModel) {
   }
 }
 
-onMounted(loadDiscounts)
+onMounted(async () => {
+  loadDiscounts()
+  try {
+    collections.value = await apiRequest<CollectionModel[]>('/api/v1/admin/collections')
+  } catch (err) {
+    showError(err)
+  }
+})
 </script>
 
 <template>
@@ -297,6 +384,52 @@ onMounted(loadDiscounts)
           </div>
         </div>
 
+        <div class="field-wrap">
+          <label class="label" for="disc-scope">{{ t('discounts.fieldScope') }}</label>
+          <select id="disc-scope" v-model="scopeKind" class="field" @change="onScopeKind">
+            <option value="all">{{ t('discounts.scopeAll') }}</option>
+            <option value="product">{{ t('discounts.scopeProducts') }}</option>
+            <option value="tag">{{ t('discounts.scopeTags') }}</option>
+            <option value="collection">{{ t('discounts.scopeCollections') }}</option>
+          </select>
+          <template v-if="scopeKind !== 'all'">
+            <ul v-if="scopeItems.length" class="disc-chips">
+              <li v-for="(item, i) in scopeItems" :key="item.kind + item.target">
+                <span class="tag">{{ item.label }}</span>
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm"
+                  :aria-label="t('discounts.removeScope', { name: item.label })"
+                  @click="scopeItems.splice(i, 1)"
+                >
+                  ×
+                </button>
+              </li>
+            </ul>
+            <div v-if="scopeKind === 'product'" class="disc-picker">
+              <input v-model="productQuery" class="field" :placeholder="t('discounts.searchProduct')" @input="searchProducts" />
+              <ul v-if="productResults.length" class="disc-results">
+                <li v-for="p in productResults" :key="p.id">
+                  <button type="button" class="btn btn--ghost btn--sm" @click="pickProduct(p)">{{ p.title }}</button>
+                </li>
+              </ul>
+            </div>
+            <input
+              v-else-if="scopeKind === 'tag'"
+              v-model="tagDraft"
+              class="field"
+              :placeholder="t('discounts.tagPlaceholder')"
+              @keydown.enter.prevent="addTags"
+              @blur="addTags"
+            />
+            <select v-else v-model="collectionPick" class="field" @change="pickCollection">
+              <option value="">{{ t('discounts.pickCollection') }}</option>
+              <option v-for="c in collections" :key="c.id" :value="c.id">{{ c.name }}</option>
+            </select>
+            <p class="muted disc-small">{{ t('discounts.scopeHint') }}</p>
+          </template>
+        </div>
+
         <div class="disc-submit">
           <button type="submit" class="btn btn--primary" :disabled="saving || moneyInvalid">
             {{ editingId ? t('discounts.saveBtn') : t('discounts.createBtn') }}
@@ -320,6 +453,7 @@ onMounted(loadDiscounts)
                 <SortTh :label="t('discounts.colCode')" column="code" :sort="sort" :order="order" @sort="toggleSort" />
                 <th>{{ t('discounts.colCampaign') }}</th>
                 <th>{{ t('discounts.colDiscount') }}</th>
+                <th>{{ t('discounts.colScope') }}</th>
                 <th>{{ t('discounts.colMin') }}</th>
                 <SortTh :label="t('discounts.colUses')" column="uses_count" :sort="sort" :order="order" @sort="toggleSort" />
                 <th>{{ t('discounts.colValidity') }}</th>
@@ -332,6 +466,7 @@ onMounted(loadDiscounts)
                 <td class="mono" style="color: var(--color-white)">{{ d.code }}</td>
                 <td>{{ d.name }}</td>
                 <td class="mono">{{ formatDiscountValue(d) }}</td>
+                <td class="disc-small-wrap">{{ scopeSummary(d) }}</td>
                 <td class="mono muted">{{ formatCents(d.min_order_cents) }}</td>
                 <td class="mono muted">{{ d.uses_count }} / {{ d.max_uses ?? '∞' }}</td>
                 <td class="mono muted disc-small">
@@ -380,5 +515,10 @@ onMounted(loadDiscounts)
 .disc-scroll { overflow-x: auto; }
 .disc-small { font-size: 12px; white-space: nowrap; }
 .disc-status { display: flex; align-items: center; gap: 10px; }
+.disc-chips { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 8px 0; }
+.disc-chips li { display: flex; align-items: center; gap: 4px; }
+.disc-picker { display: grid; gap: 6px; }
+.disc-results { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.disc-small-wrap { font-size: 12px; max-width: 260px; }
 .disc-actions { display: flex; justify-content: flex-end; gap: 8px; }
 </style>

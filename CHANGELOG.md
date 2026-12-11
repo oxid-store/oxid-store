@@ -4,6 +4,10 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 
 ## Unreleased
 
+### Added
+
+- Coupons can apply only to chosen products, products with a tag, or categories, in the Admin and the MCP tools.
+
 ### Changed
 
 - The share image (og:image) of the home and of every page without an image of its own is now the

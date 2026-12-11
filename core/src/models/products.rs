@@ -22,6 +22,8 @@ pub struct Model {
     pub product_type: String,
     /// A digital product that is only sold through its plans, never as a single purchase.
     pub subscription_only: bool,
+    /// No public price: the customer asks for it (WhatsApp). Cannot be bought online.
+    pub price_on_request: bool,
     /// `none` (default), `generated`, or `list`. Only digital products may enable license keys.
     pub license_mode: String,
     #[sea_orm(column_type = "JsonBinary")]

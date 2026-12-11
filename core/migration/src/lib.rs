@@ -44,6 +44,7 @@ mod m20250201_000200_merchant_feed;
 mod m20250202_000210_saved_card;
 mod m20250203_000220_alert_dismissals;
 mod m20250204_000230_subscription_only;
+mod m20250208_000270_price_on_request;
 mod m20250205_000240_license_keys;
 mod m20250206_000250_alert_digest;
 
@@ -99,6 +100,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20250204_000230_subscription_only::Migration),
             Box::new(m20250205_000240_license_keys::Migration),
             Box::new(m20250206_000250_alert_digest::Migration),
+            Box::new(m20250208_000270_price_on_request::Migration),
         ]
     }
 }

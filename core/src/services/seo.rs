@@ -282,7 +282,7 @@ fn product_page(base: &str, store: &StoreSettingsDto, p: StorefrontProductDetail
     let image = product_image(base, &p);
 
     // No single-purchase price to announce when it is only sold by subscription.
-    let for_sale: &[_] = if p.subscription_only { &[] } else { &p.variants };
+    let for_sale: &[_] = if p.subscription_only || p.price_on_request { &[] } else { &p.variants };
     let offers: Vec<Value> = for_sale
         .iter()
         .map(|v| {
@@ -313,7 +313,7 @@ fn product_page(base: &str, store: &StoreSettingsDto, p: StorefrontProductDetail
         "image": p.images.iter().map(|i| absolute(base, &i.url)).collect::<Vec<_>>(),
         "offers": offers,
     });
-    if p.subscription_only {
+    if p.subscription_only || p.price_on_request {
         data.as_object_mut().map(|d| d.remove("offers"));
     }
     if let Some(d) = &p.description {
@@ -385,7 +385,7 @@ fn product_links(base: &str, currency: &str, items: &[StorefrontProductDetail]) 
         let price = p
             .variants
             .iter()
-            .filter(|_| !p.subscription_only)
+            .filter(|_| !p.subscription_only && !p.price_on_request)
             .map(|v| v.price_cents)
             .min();
         html.push_str(&format!(
@@ -710,7 +710,7 @@ pub async fn llms(ctx: &AppContext) -> Result<Option<String>> {
             let price = p
             .variants
             .iter()
-            .filter(|_| !p.subscription_only)
+            .filter(|_| !p.subscription_only && !p.price_on_request)
             .map(|v| v.price_cents)
             .min();
             out.push_str(&format!(
@@ -746,7 +746,7 @@ fn feed_body(base: &str, store: &StoreSettingsDto, items: &[StorefrontProductDet
         xml_text(store.store_description.as_deref().unwrap_or(&store.store_name)),
     );
     // The feed is for single purchases.
-    for p in items.iter().filter(|p| !p.subscription_only) {
+    for p in items.iter().filter(|p| !p.subscription_only && !p.price_on_request) {
         for v in &p.variants {
             let mut field = String::new();
             let mut add = |name: &str, value: &str| {

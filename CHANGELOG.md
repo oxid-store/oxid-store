@@ -6,6 +6,7 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 
 ### Added
 
+- Coupons can apply only to chosen products, products with a tag, or categories, in the Admin and the MCP tools.
 - Card installments: in Settings, "Card installments" takes ranges of installments with the fee
   charged to the customer, a minimum installment value and a minimum order value. With no rule,
   cards charge in one payment, as before. The checkout shows the options and the server works out

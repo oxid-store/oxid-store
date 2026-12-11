@@ -203,7 +203,9 @@ pub async fn get_cart(ctx: &AppContext, cart_id: Uuid) -> Result<CartView> {
     let mut discount_cents = 0i64;
     if let Some(code) = &cart.discount_code {
         if let Ok(Some(discount)) = discounts::find_by_code(ctx, code).await {
-            if let Ok(val) = discounts::evaluate_discount(&discount, subtotal_cents, 0) {
+            let lines: Vec<(Uuid, i64)> =
+                items.iter().map(|i| (i.product_id, i.line_total_cents)).collect();
+            if let Ok(val) = discounts::evaluate_for_cart(&ctx.db, &discount, &lines, 0).await {
                 discount_cents = val;
             }
         }
@@ -233,7 +235,9 @@ pub async fn apply_coupon(ctx: &AppContext, cart_id: Uuid, raw_code: &str) -> Re
         .await?
         .ok_or_else(|| Error::BadRequest(format!("coupon '{code}' not found")))?;
 
-    discounts::evaluate_discount(&discount, view.subtotal_cents, 0)?;
+    let lines: Vec<(Uuid, i64)> =
+        view.items.iter().map(|i| (i.product_id, i.line_total_cents)).collect();
+    discounts::evaluate_for_cart(&ctx.db, &discount, &lines, 0).await?;
 
     let cart = carts::Entity::find_by_id(cart_id)
         .one(&ctx.db)

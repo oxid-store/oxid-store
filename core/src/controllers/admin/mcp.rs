@@ -584,13 +584,13 @@ pub(crate) fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "list_discounts",
             "discounts",
-            "Lists all discount coupons and their usage counts.",
+            "Lists all discount coupons, their usage counts and what each is limited to (scope; empty means the whole store).",
             json!({ "type": "object", "properties": {} }),
         ),
         tool_def(
             "create_discount",
             "discounts",
-            "Creates a discount coupon (percentage 1..100, fixed_amount in integer cents, or free_shipping).",
+            "Creates a discount coupon (percentage 1..100, fixed_amount in integer cents, or free_shipping), for the whole store or limited by scope to products, tags or collections.",
             json!({
                 "type": "object",
                 "required": ["code", "name", "discount_type", "value"],
@@ -600,7 +600,19 @@ pub(crate) fn all_tools() -> Vec<(String, Value)> {
                     "discount_type": { "type": "string", "enum": ["percentage", "fixed_amount", "free_shipping"] },
                     "value": { "type": "integer" },
                     "min_order_cents": { "type": "integer", "default": 0 },
-                    "max_uses": { "type": "integer" }
+                    "max_uses": { "type": "integer" },
+                    "scope": {
+                        "type": "array",
+                        "description": "Limits the coupon to products, tags or collections (a line is discounted if it matches any entry). Empty or omitted: the whole store. 'target' is a product id, a collection id, or a tag name. Percentage and fixed amount apply to the matching items only, and the minimum order counts the matching items only.",
+                        "items": {
+                            "type": "object",
+                            "required": ["kind", "target"],
+                            "properties": {
+                                "kind": { "type": "string", "enum": ["product", "tag", "collection"] },
+                                "target": { "type": "string" }
+                            }
+                        }
+                    }
                 }
             }),
         ),
@@ -778,7 +790,7 @@ pub(crate) fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "update_discount",
             "discounts",
-            "Replaces a coupon's settings. Send every field (code, name, discount_type, value, ...): omitted optional limits are cleared. 'value' for fixed_amount is in cents.",
+            "Replaces a coupon's settings. Send every field (code, name, discount_type, value, ...): omitted optional limits are cleared, and an omitted scope makes it apply to the whole store. 'value' for fixed_amount is in cents.",
             obj(&["id", "code", "name", "discount_type", "value"], json!({
                 "id": uuid_prop(),
                 "code": { "type": "string" },
@@ -789,7 +801,19 @@ pub(crate) fn all_tools() -> Vec<(String, Value)> {
                 "max_uses": { "type": "integer" },
                 "starts_at": { "type": "string", "format": "date-time" },
                 "ends_at": { "type": "string", "format": "date-time" },
-                "is_active": { "type": "boolean" }
+                "is_active": { "type": "boolean" },
+                "scope": {
+                    "type": "array",
+                    "description": "Limits the coupon to products, tags or collections (a line is discounted if it matches any entry). Empty or omitted: the whole store. 'target' is a product id, a collection id, or a tag name. Percentage and fixed amount apply to the matching items only, and the minimum order counts the matching items only.",
+                    "items": {
+                        "type": "object",
+                        "required": ["kind", "target"],
+                        "properties": {
+                            "kind": { "type": "string", "enum": ["product", "tag", "collection"] },
+                            "target": { "type": "string" }
+                        }
+                    }
+                }
             })),
         ),
         tool_def(

@@ -47,6 +47,7 @@ mod m20250204_000230_subscription_only;
 mod m20250208_000270_price_on_request;
 mod m20250209_000280_customer_login_code;
 mod m20250210_000290_customer_login_default_both;
+mod m20250211_000300_coupon_scope;
 mod m20250212_000310_card_installments;
 mod m20250205_000240_license_keys;
 mod m20250206_000250_alert_digest;
@@ -108,6 +109,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20250208_000270_price_on_request::Migration),
             Box::new(m20250209_000280_customer_login_code::Migration),
             Box::new(m20250210_000290_customer_login_default_both::Migration),
+            Box::new(m20250211_000300_coupon_scope::Migration),
             Box::new(m20250212_000310_card_installments::Migration),
         ]
     }

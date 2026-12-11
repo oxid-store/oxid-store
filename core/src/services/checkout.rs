@@ -797,6 +797,7 @@ pub async fn checkout_from_cart(
     let now = Utc::now().fixed_offset();
     let order_id = Uuid::new_v4();
     let mut subtotal_cents: i64 = 0;
+    let mut discount_lines: Vec<(Uuid, i64)> = Vec::with_capacity(raw_items.len());
     let mut snapshots: Vec<(Uuid, String, String, i32, i64, Option<i64>)> =
         Vec::with_capacity(raw_items.len());
     let mut stock_events: Vec<Value> = Vec::with_capacity(raw_items.len());
@@ -904,6 +905,7 @@ pub async fn checkout_from_cart(
         .await?;
 
         subtotal_cents += unit_price_cents * i64::from(item.quantity);
+        discount_lines.push((product_id, unit_price_cents * i64::from(item.quantity)));
         snapshots.push((
             item.variant_id,
             sku_snapshot,
@@ -934,7 +936,8 @@ pub async fn checkout_from_cart(
             .await?
             .ok_or_else(|| Error::BadRequest(format!("coupon '{code}' not found")))?;
 
-        let computed = discounts::evaluate_discount(&discount, subtotal_cents, shipping_cents)?;
+        let computed =
+            discounts::evaluate_for_cart(&txn, &discount, &discount_lines, shipping_cents).await?;
         let new_uses = discount.uses_count + 1;
         let canonical_code = discount.code.clone();
 

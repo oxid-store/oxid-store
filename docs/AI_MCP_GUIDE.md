@@ -71,6 +71,32 @@ Secret plugin settings are returned as `••••••••`. `toggle_plugi
 
 > **Money Rule for AI Agents:** All `*_cents` arguments (`price_cents`, `compare_at_price_cents`, `cost_cents`, `min_order_cents`, `value` for `fixed_amount` coupons) are always integer cents (`i64`). Example: `$49.90` = `4990`.
 
+### Card installments
+
+`update_store_settings` and `get_store_settings` carry the card installment rules:
+
+- `installment_rules`: list of `{ "from", "to", "fee_percent" }`. Ranges go from 1 to 21 and cannot
+  overlap; 1x cannot have a fee. `fee_percent` is added to the order total (0 is interest-free).
+  Empty (default): cards charge in one payment.
+- `min_installment_cents`: smallest installment value in cents (default 500, at least 100).
+- `min_installments_order_cents`: smallest order total in cents that can be paid in installments (0: no minimum).
+
+Example only; the percentages are placeholders, not real fees. Check your gateway's rates first.
+
+```json
+{
+  "installment_rules": [
+    { "from": 2, "to": 3, "fee_percent": 0 },
+    { "from": 4, "to": 12, "fee_percent": 5 }
+  ],
+  "min_installment_cents": 1000,
+  "min_installments_order_cents": 5000
+}
+```
+
+Installments are offered only when an active payment plugin that takes cards declares
+`supports_installments`.
+
 ---
 
 ## Importing Spreadsheets

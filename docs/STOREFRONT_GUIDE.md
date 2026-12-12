@@ -235,6 +235,60 @@ A theme must:
 
 ---
 
+## Card Installments
+
+The owner sets installment rules in the Admin. A theme shows the options and sends the number the
+customer picked. The server works out every amount.
+
+### Endpoints
+
+| Method and path | Use |
+| :--- | :--- |
+| `GET /api/v1/storefront/installments?total_cents=` | Public. Options for an amount in cents (order total with shipping, before any fee). |
+| `GET /api/v1/storefront/orders/{id}/installments` | Customer token. Options for an order that still awaits payment (use it before `POST /orders/{id}/pay`). |
+| `GET /api/v1/storefront/payment-methods` | Each method carries `supports_installments`. |
+| `POST /api/v1/storefront/checkout` and `POST /api/v1/storefront/orders/{id}/pay` | Accept `installments` (a number). |
+
+The amount sent to `GET /installments` only serves to show options. At checkout the server
+recalculates from the real order.
+
+Response: an array, always starting with 1x.
+
+```json
+[
+  { "installments": 1, "fee_percent": 0.0, "fee_cents": 0, "total_cents": 12000,
+    "installment_cents": 12000, "last_installment_cents": 12000, "interest_free": true },
+  { "installments": 12, "fee_percent": 10.0, "fee_cents": 1200, "total_cents": 13200,
+    "installment_cents": 1100, "last_installment_cents": 1100, "interest_free": false }
+]
+```
+
+`installment_cents` is each installment but the last; `last_installment_cents` takes the rounding
+difference. `total_cents` is the order total plus `fee_cents`. All amounts are integer cents.
+
+### Rules for a theme
+
+- Show the picker only when the chosen method is a card (`credit_card`), that method has
+  `supports_installments: true` and the list has more than one option.
+- Send only the number: `"installments": 6`. Never send amounts or fees.
+- Show each option with the installment value (`6x of $20.00`) and, when `interest_free` is
+  false, the total (`total_cents`).
+- The server refuses a number that is not in the list (400). Reload the options when the cart,
+  the shipping or the coupon changes, and reset the choice to 1x when it is no longer offered.
+- 1x never has a fee. Other payment methods always charge in one payment.
+- The order JSON has `installments` and `installment_fee_cents`. The fee is already inside
+  `total_cents`. When `installment_fee_cents > 0`, show an "Installment fee" line in the order
+  summary (checkout and order page).
+
+### No options, or no plugin support
+
+When the list has only 1x, or the method has no `supports_installments`, hide the picker and charge
+in one payment (omit `installments` or send `1`). The core also refuses `installments` above 1 when
+the plugin that charges does not declare support (400), and returns only 1x from the endpoint in
+that case.
+
+---
+
 ## Orders After the Sale (Tracking and Returns)
 
 All routes need the customer token and only reach the customer's own orders.

@@ -12,7 +12,7 @@ import { favorites } from '../lib/saved'
     <ProductShelf v-if="favorites.length" :slugs="favorites" />
     <div v-else class="rounded-2xl bg-white border border-stone-200 p-12 text-center space-y-3">
       <p class="text-stone-600">Toque no coração de um produto para guardá-lo aqui.</p>
-      <router-link to="/catalog" class="inline-block rounded-xl bg-stone-900 text-white px-5 py-2.5 text-sm font-semibold">Ver o catálogo</router-link>
+      <router-link to="/catalog" class="inline-block rounded-xl bg-red-700 text-on-primary px-5 py-2.5 text-sm font-semibold">Ver o catálogo</router-link>
     </div>
   </div>
 </template>

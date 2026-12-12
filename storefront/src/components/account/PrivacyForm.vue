@@ -49,12 +49,12 @@ async function remove() {
         Excluir a conta apaga seus dados pessoais e não pode ser desfeito. Pedidos são mantidos sem identificação por obrigação fiscal.
       </p>
       <label class="block">
-        <span class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Senha</span>
+        <span class="field-label">Senha</span>
         <input v-model="password" type="password" required autocomplete="current-password" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm" />
       </label>
       <label class="flex gap-2 text-sm text-stone-700"><input v-model="confirmed" type="checkbox" required /> Quero excluir minha conta</label>
-      <p v-if="error" role="alert" class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">{{ error }}</p>
-      <button type="submit" :disabled="busy || !confirmed" class="rounded-xl bg-red-700 hover:bg-red-800 disabled:opacity-40 text-white font-semibold px-5 py-2.5 text-sm cursor-pointer">
+      <p v-if="error" role="alert" class="text-sm text-red-400 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">{{ error }}</p>
+      <button type="submit" :disabled="busy || !confirmed" class="rounded-xl bg-red-700 hover:bg-red-800 disabled:opacity-40 text-on-primary font-semibold px-5 py-2.5 text-sm cursor-pointer">
         {{ busy ? 'Excluindo...' : 'Excluir conta' }}
       </button>
     </form>

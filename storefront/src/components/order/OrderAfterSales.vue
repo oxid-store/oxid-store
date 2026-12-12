@@ -143,12 +143,12 @@ onMounted(load)
         </label>
         <textarea v-model="reason" required rows="3" maxlength="1000" aria-label="Motivo" placeholder="Por que você quer devolver?" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5" />
         <div class="flex gap-3">
-          <button type="submit" :disabled="busy" class="rounded-xl bg-stone-900 disabled:opacity-40 text-white px-5 py-2.5 font-semibold cursor-pointer">{{ busy ? 'Enviando...' : 'Enviar pedido' }}</button>
+          <button type="submit" :disabled="busy" class="rounded-xl bg-red-700 disabled:opacity-40 text-on-primary px-5 py-2.5 font-semibold cursor-pointer">{{ busy ? 'Enviando...' : 'Enviar pedido' }}</button>
           <button type="button" class="underline text-stone-500 cursor-pointer" @click="asking = false">Voltar</button>
         </div>
       </form>
     </template>
 
-    <p v-if="error" class="text-red-700" role="alert">{{ error }}</p>
+    <p v-if="error" class="text-red-400" role="alert">{{ error }}</p>
   </section>
 </template>

@@ -21,7 +21,7 @@ onMounted(loadThemePages)
             <path d="M 370.65 161.35 A 148 148 0 0 1 161.35 370.65" fill="none" stroke="#DC2626" stroke-width="62" />
           </svg>
           <span class="text-lg font-bold tracking-tight text-stone-900">
-            {{ storeName }}<span class="text-red-700">.</span>
+            {{ storeName }}<span class="text-red-400">.</span>
           </span>
         </router-link>
 
@@ -86,7 +86,7 @@ onMounted(loadThemePages)
           <a
             v-if="storeSettings?.support_email"
             :href="`mailto:${storeSettings.support_email}`"
-            class="font-mono text-xs text-stone-700 hover:text-red-700 underline underline-offset-4"
+            class="font-mono text-xs text-stone-700 hover:text-red-400 underline underline-offset-4"
           >
             {{ storeSettings.support_email }}
           </a>

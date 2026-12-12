@@ -66,7 +66,7 @@ async function subscribe(plan: Plan) {
         v-if="customer"
         type="button"
         :disabled="busy === p.id"
-        class="rounded-xl bg-stone-900 disabled:opacity-40 text-white px-5 py-2.5 text-sm font-semibold cursor-pointer"
+        class="rounded-xl bg-red-700 disabled:opacity-40 text-on-primary px-5 py-2.5 text-sm font-semibold cursor-pointer"
         @click="subscribe(p)"
       >
         {{ busy === p.id ? 'Assinando...' : 'Assinar' }}
@@ -75,6 +75,6 @@ async function subscribe(plan: Plan) {
         Entre para assinar
       </router-link>
     </div>
-    <p v-if="error" class="text-sm text-red-700">{{ error }}</p>
+    <p v-if="error" class="text-sm text-red-400">{{ error }}</p>
   </section>
 </template>

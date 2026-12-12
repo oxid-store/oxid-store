@@ -77,7 +77,7 @@ onBeforeUnmount(() => {
       </svg>
     </button>
 
-    <div v-if="open" id="mega-menu" class="absolute inset-x-0 top-full bg-white border-b border-stone-200 shadow-[0_24px_40px_-24px_rgba(28,25,23,0.25)] font-normal">
+    <div v-if="open" id="mega-menu" class="absolute inset-x-0 top-full bg-white border-b border-stone-200 font-normal">
       <div class="max-w-6xl mx-auto px-4 sm:px-6 py-8 grid grid-cols-12 gap-8">
         <div class="col-span-6">
           <h2 class="text-sm font-semibold text-stone-900 mb-3">Coleções</h2>
@@ -90,7 +90,7 @@ onBeforeUnmount(() => {
               </router-link>
             </li>
           </ul>
-          <router-link to="/catalog" class="inline-block mt-4 text-sm font-semibold text-red-700 hover:underline">Ver o catálogo completo</router-link>
+          <router-link to="/catalog" class="inline-block mt-4 text-sm font-semibold text-red-400 hover:underline">Ver o catálogo completo</router-link>
         </div>
 
         <div class="col-span-2">
@@ -112,7 +112,7 @@ onBeforeUnmount(() => {
                 <span class="block aspect-square rounded-xl bg-stone-100 overflow-hidden">
                   <img v-if="coverImage(item)" :src="coverImage(item)" alt="" class="w-full h-full object-cover" />
                 </span>
-                <span class="block mt-2 text-xs text-stone-900 line-clamp-1 group-hover:text-red-700">{{ item.title }}</span>
+                <span class="block mt-2 text-xs text-stone-900 line-clamp-1 group-hover:text-red-400">{{ item.title }}</span>
                 <span v-if="cheapestVariant(item) && !item.subscription_only && !item.price_on_request" class="block text-xs font-mono text-stone-500">{{ formatCents(cheapestVariant(item)!.price_cents) }}</span>
               </router-link>
             </li>

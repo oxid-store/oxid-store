@@ -109,7 +109,7 @@ function withClose(action: () => void) {
               <path d="M 370.65 161.35 A 148 148 0 0 1 161.35 370.65" fill="none" stroke="#DC2626" stroke-width="62" />
             </svg>
             <span class="text-lg font-bold tracking-tight text-stone-900 truncate">
-              {{ storeName }}<span class="text-red-700">.</span>
+              {{ storeName }}<span class="text-red-400">.</span>
             </span>
           </router-link>
           <button
@@ -199,7 +199,7 @@ function withClose(action: () => void) {
                     <router-link
                       :to="`/c/${col.slug}`"
                       class="block py-2.5 pl-5 pr-3 text-sm rounded-r-xl transition-colors"
-                      :class="isActive(`/c/${col.slug}`) ? 'text-red-700 font-semibold' : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100/70'"
+                      :class="isActive(`/c/${col.slug}`) ? 'text-red-400 font-semibold' : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100/70'"
                     >
                       {{ col.name }}
                     </router-link>
@@ -217,7 +217,7 @@ function withClose(action: () => void) {
                 <path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z" />
               </svg>
               <span class="flex-1">Favoritos</span>
-              <span v-if="favorites.length" class="min-w-6 h-6 px-1.5 rounded-full bg-red-600 text-white text-xs font-mono flex items-center justify-center">
+              <span v-if="favorites.length" class="min-w-6 h-6 px-1.5 rounded-full bg-red-600 text-on-primary text-xs font-mono flex items-center justify-center">
                 {{ favorites.length }}
               </span>
             </router-link>

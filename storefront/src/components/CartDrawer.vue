@@ -2,23 +2,22 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  applyCoupon,
   cart,
   cartTotalCents,
   ensureCart,
   formatCents,
   removeCartItem,
-  removeCoupon,
   resolveMediaUrl,
   updateCartItemQty,
 } from '../lib/api'
+import { useFocusTrap } from '../lib/focus'
+import CouponBox from './CouponBox.vue'
 import { cartDrawerOpen, closeCartDrawer, notify, notifyError } from '../lib/ui'
 
 const router = useRouter()
-const couponInput = ref('')
-const couponBusy = ref(false)
-const couponError = ref('')
 const busyItemId = ref<string | null>(null)
+const panel = ref<HTMLElement | null>(null)
+useFocusTrap(cartDrawerOpen, panel)
 
 const total = computed(() => cartTotalCents(cart.value))
 
@@ -60,34 +59,6 @@ async function removeItem(itemId: string) {
   }
 }
 
-async function handleApplyCoupon() {
-  if (!couponInput.value.trim()) return
-  couponBusy.value = true
-  couponError.value = ''
-  try {
-    await applyCoupon(couponInput.value)
-    notify(`Cupom ${couponInput.value.trim().toUpperCase()} aplicado`, 'success')
-    couponInput.value = ''
-  } catch (err) {
-    couponError.value = err instanceof Error ? err.message : 'Cupom inválido'
-  } finally {
-    couponBusy.value = false
-  }
-}
-
-async function handleRemoveCoupon() {
-  couponBusy.value = true
-  couponError.value = ''
-  try {
-    await removeCoupon()
-    notify('Cupom removido')
-  } catch (err) {
-    couponError.value = err instanceof Error ? err.message : 'Erro ao remover cupom'
-  } finally {
-    couponBusy.value = false
-  }
-}
-
 function goTo(path: string) {
   closeCartDrawer()
   router.push(path)
@@ -99,7 +70,7 @@ function goTo(path: string) {
     <Transition name="fade">
       <div
         v-if="cartDrawerOpen"
-        class="fixed inset-0 z-40 bg-stone-950/45 backdrop-blur-[2px]"
+        class="fixed inset-0 z-40 bg-stone-950/70"
         @click="closeCartDrawer"
       />
     </Transition>
@@ -107,22 +78,24 @@ function goTo(path: string) {
     <Transition name="drawer">
       <aside
         v-if="cartDrawerOpen"
-        class="fixed inset-y-0 right-0 z-50 w-full max-w-md bg-white border-l border-stone-200 shadow-2xl flex flex-col"
+        ref="panel"
+        class="fixed inset-y-0 right-0 z-50 w-full max-w-md bg-white border-l border-stone-300 flex flex-col"
         role="dialog"
         aria-modal="true"
-        aria-label="Carrinho de compras"
+        aria-labelledby="cart-drawer-title"
       >
         <!-- Header -->
         <div class="px-6 py-5 border-b border-stone-200 flex items-center justify-between">
           <div class="flex items-center gap-2.5">
-            <h2 class="text-base font-bold text-stone-900 tracking-tight">Seu Carrinho</h2>
+            <h2 id="cart-drawer-title" class="text-base text-stone-900">Seu carrinho</h2>
             <span class="text-xs font-mono bg-stone-100 text-stone-600 px-2 py-0.5 rounded-full">
               {{ cart?.items_count ?? 0 }}
             </span>
           </div>
           <button
             type="button"
-            class="w-8 h-8 rounded-lg flex items-center justify-center text-stone-500 hover:text-stone-900 hover:bg-stone-100 cursor-pointer transition-colors"
+            data-autofocus
+            class="w-11 h-11 rounded flex items-center justify-center text-stone-500 hover:text-stone-900 hover:bg-stone-100 cursor-pointer transition-colors"
             aria-label="Fechar carrinho"
             @click="closeCartDrawer"
           >
@@ -153,7 +126,7 @@ function goTo(path: string) {
             </div>
             <button
               type="button"
-              class="rounded-xl bg-stone-900 hover:bg-stone-800 text-white px-5 py-2.5 text-sm font-semibold cursor-pointer transition-colors"
+              class="rounded-xl bg-red-700 hover:brightness-110 text-on-primary px-5 py-2.5 text-sm font-semibold cursor-pointer transition-colors"
               @click="goTo('/catalog')"
             >
               Explorar catálogo
@@ -199,7 +172,7 @@ function goTo(path: string) {
                   <div class="min-w-0">
                     <button
                       type="button"
-                      class="text-left font-semibold text-sm text-stone-900 hover:text-red-700 transition-colors cursor-pointer line-clamp-1"
+                      class="text-left font-semibold text-sm text-stone-900 hover:text-red-400 transition-colors cursor-pointer line-clamp-1"
                       @click="goTo(`/p/${item.product_slug}`)"
                     >
                       {{ item.product_title }}
@@ -210,7 +183,8 @@ function goTo(path: string) {
                   </div>
                   <button
                     type="button"
-                    class="text-xs text-stone-400 hover:text-red-700 cursor-pointer shrink-0 transition-colors"
+                    class="text-xs text-stone-500 hover:text-red-400 underline cursor-pointer shrink-0 transition-colors py-2"
+                    :aria-label="`Remover ${item.product_title}`"
                     @click="removeItem(item.id)"
                   >
                     Remover
@@ -218,19 +192,21 @@ function goTo(path: string) {
                 </div>
 
                 <div class="flex items-center justify-between gap-3">
-                  <div class="inline-flex items-center border border-stone-200 rounded-lg bg-stone-50 overflow-hidden">
+                  <div class="inline-flex items-center border border-stone-300 rounded bg-stone-100 overflow-hidden" role="group" :aria-label="`Quantidade de ${item.product_title}`">
                     <button
                       type="button"
-                      class="w-7 h-7 flex items-center justify-center text-sm hover:bg-stone-200/70 cursor-pointer transition-colors"
+                      class="w-10 h-10 flex items-center justify-center text-sm hover:bg-stone-200 cursor-pointer transition-colors"
+                      :aria-label="item.quantity <= 1 ? 'Remover item' : 'Diminuir quantidade'"
                       @click="setQty(item.id, item.quantity - 1)"
                     >
                       −
                     </button>
-                    <span class="px-3 text-xs font-mono font-medium">{{ item.quantity }}</span>
+                    <output class="px-3 text-sm font-mono font-medium" aria-live="polite">{{ item.quantity }}</output>
                     <button
                       type="button"
                       :disabled="item.quantity >= item.available_stock"
-                      class="w-7 h-7 flex items-center justify-center text-sm hover:bg-stone-200/70 disabled:opacity-35 cursor-pointer transition-colors"
+                      class="w-10 h-10 flex items-center justify-center text-sm hover:bg-stone-200 disabled:opacity-35 cursor-pointer transition-colors"
+                      aria-label="Aumentar quantidade"
                       @click="setQty(item.id, item.quantity + 1)"
                     >
                       +
@@ -256,45 +232,7 @@ function goTo(path: string) {
           v-if="cart && cart.items.length > 0"
           class="border-t border-stone-200 bg-stone-50/70 px-6 py-5 space-y-4"
         >
-          <!-- Coupon -->
-          <div>
-            <div
-              v-if="cart.discount_code"
-              class="flex items-center justify-between rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2 text-xs"
-            >
-              <div class="flex items-center gap-2 text-emerald-800">
-                <span class="font-mono font-semibold">{{ cart.discount_code }}</span>
-                <span>aplicado</span>
-              </div>
-              <button
-                type="button"
-                :disabled="couponBusy"
-                class="text-emerald-800 hover:underline font-medium cursor-pointer"
-                @click="handleRemoveCoupon"
-              >
-                Remover
-              </button>
-            </div>
-            <form v-else class="flex gap-2" @submit.prevent="handleApplyCoupon">
-              <input
-                v-model="couponInput"
-                type="text"
-                placeholder="Cupom de desconto"
-                class="flex-1 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-mono uppercase placeholder:normal-case placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-stone-900"
-              />
-              <button
-                type="submit"
-                :disabled="couponBusy || !couponInput.trim()"
-                class="rounded-xl border border-stone-300 bg-white hover:border-stone-900 disabled:opacity-40 px-3.5 py-2 text-xs font-semibold text-stone-900 cursor-pointer transition-colors"
-              >
-                Aplicar
-              </button>
-            </form>
-            <p v-if="cart.discount_code && cart.discount_first_order_only" class="text-xs text-stone-600 mt-1.5">
-              Cupom válido apenas na primeira compra. Conferimos ao finalizar o pedido.
-            </p>
-            <p v-if="couponError" class="text-xs text-red-700 mt-1.5">{{ couponError }}</p>
-          </div>
+          <CouponBox id-prefix="drawer-coupon" />
 
           <!-- Totals -->
           <div class="space-y-1.5 text-sm">
@@ -321,7 +259,7 @@ function goTo(path: string) {
           <div class="space-y-2">
             <button
               type="button"
-              class="w-full rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-semibold py-3 text-sm cursor-pointer transition-colors"
+              class="w-full rounded-xl bg-red-700 hover:brightness-110 text-on-primary font-semibold py-3 text-sm cursor-pointer transition-colors"
               @click="goTo('/checkout')"
             >
               Finalizar Pedido →

@@ -84,6 +84,7 @@ shows in the store until you approve it. The menu shows how many are waiting.
 - When a customer edits a review it goes back to **Pending**.
 - Deleting or anonymizing a customer also deletes their reviews and photos.
 - Turning the setting off hides all reviews and stops new ones. Your approved reviews stay saved.
+- The bundled storefront shows the stars on product cards and pages, the review list with photos and your reply, and the write form for customers who bought the product. Nothing of this shows while the setting is off.
 - Customer text and photos are untrusted. Look at the photos before approving.
 
 ### Returns and Refunds
@@ -104,7 +105,7 @@ In the Admin, open **Social login** to let customers sign in with their Google a
 "OAuth client ID" (type Web application) in the Google Cloud Console, paste the Client ID and
 Client Secret here, copy the redirect URI shown on the page into the Google console, and turn it on.
 The secret is saved encrypted and is never shown again. Until it is on and complete, no Google
-button appears and customers keep signing in as before. The theme must also show the button; see
+button appears and customers keep signing in as before. The bundled storefront shows the button on its own; a custom theme must show it too, see
 the storefront guide. If the Google e-mail belongs to a customer who already has an account, the
 two are joined, but only when Google confirms that e-mail.
 

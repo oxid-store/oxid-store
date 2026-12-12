@@ -153,14 +153,14 @@ async function cancel() {
             <p class="text-sm text-stone-700">Abra o app do seu banco, escolha pagar com Pix e leia o código ao lado, ou copie o código abaixo.</p>
             <pre class="bg-stone-100 border border-stone-200 rounded-xl p-3 text-xs font-mono whitespace-pre-wrap break-all max-h-24 overflow-auto">{{ pixCode }}</pre>
             <div class="flex flex-wrap gap-3">
-              <button type="button" class="rounded-xl bg-stone-900 hover:bg-stone-800 text-white px-5 py-2.5 text-sm font-semibold cursor-pointer" @click="copy">
+              <button type="button" class="rounded-xl bg-red-700 hover:brightness-110 text-on-primary px-5 py-2.5 text-sm font-semibold cursor-pointer" @click="copy">
                 Copiar código Pix
               </button>
               <button
                 v-if="order.payment_plugin_id === 'pix-mock' && order.payment_external_id"
                 type="button"
                 :disabled="busy"
-                class="rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white px-5 py-2.5 text-sm font-semibold cursor-pointer"
+                class="rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-on-primary px-5 py-2.5 text-sm font-semibold cursor-pointer"
                 @click="run(() => simulatePixPayment(order.payment_external_id!), 'Pagamento confirmado!')"
               >
                 Simular pagamento (demo)
@@ -172,7 +172,7 @@ async function cancel() {
         <div v-else-if="boletoUrl || digitableLine" class="space-y-3">
           <p class="text-sm text-stone-700">Pague o boleto no app do banco com o número abaixo, ou abra o boleto para imprimir.</p>
           <pre v-if="digitableLine" class="bg-stone-100 border border-stone-200 rounded-xl p-3 text-xs font-mono whitespace-pre-wrap break-all">{{ digitableLine }}</pre>
-          <a v-if="boletoUrl" :href="boletoUrl" target="_blank" rel="noopener noreferrer" class="inline-block rounded-xl bg-stone-900 hover:bg-stone-800 text-white px-5 py-2.5 text-sm font-semibold">
+          <a v-if="boletoUrl" :href="boletoUrl" target="_blank" rel="noopener noreferrer" class="inline-block rounded-xl bg-red-700 hover:brightness-110 text-on-primary px-5 py-2.5 text-sm font-semibold">
             Abrir o boleto
           </a>
         </div>
@@ -181,13 +181,13 @@ async function cancel() {
           <p class="text-sm text-stone-700">
             {{ notice ? 'Não foi possível mostrar o código aqui, mas você pode pagar na página segura de pagamento.' : 'Você conclui o pagamento na página segura do provedor e volta para cá.' }}
           </p>
-          <a :href="paymentUrl" target="_blank" rel="noopener noreferrer" class="inline-block rounded-xl bg-stone-900 hover:bg-stone-800 text-white px-5 py-2.5 text-sm font-semibold">
+          <a :href="paymentUrl" target="_blank" rel="noopener noreferrer" class="inline-block rounded-xl bg-red-700 hover:brightness-110 text-on-primary px-5 py-2.5 text-sm font-semibold">
             Ir para o pagamento
           </a>
         </div>
 
         <form v-else-if="askForCard || (needsPayer && !order.payment_external_id)" class="space-y-4 max-w-md" @submit.prevent="pay">
-          <p v-if="notice" class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">
+          <p v-if="notice" class="text-sm text-red-400 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">
             O pagamento não passou: {{ notice }} Confira os dados ou use outro cartão.
           </p>
           <template v-if="needsPayer">
@@ -209,7 +209,7 @@ async function cancel() {
               Cobrar as próximas renovações neste cartão. Você pode cancelar a assinatura na sua conta quando quiser.
             </label>
           </template>
-          <button type="submit" :disabled="busy || (askForCard && !card)" class="rounded-xl bg-stone-900 disabled:opacity-40 text-white px-5 py-2.5 text-sm font-semibold cursor-pointer">
+          <button type="submit" :disabled="busy || (askForCard && !card)" class="rounded-xl bg-red-700 disabled:opacity-40 text-on-primary px-5 py-2.5 text-sm font-semibold cursor-pointer">
             {{ busy ? 'Processando...' : `Pagar ${formatCents(order.total_cents)}` }}
           </button>
         </form>
@@ -218,7 +218,7 @@ async function cancel() {
           v-else-if="!order.payment_external_id"
           type="button"
           :disabled="busy"
-          class="rounded-xl bg-stone-900 disabled:opacity-40 text-white px-5 py-2.5 text-sm font-semibold cursor-pointer"
+          class="rounded-xl bg-red-700 disabled:opacity-40 text-on-primary px-5 py-2.5 text-sm font-semibold cursor-pointer"
           @click="run(() => orderAction(order.id, 'pay'), 'Cobrança gerada')"
         >
           Gerar pagamento
@@ -226,11 +226,11 @@ async function cancel() {
         <p v-else class="text-sm text-stone-600">Siga as instruções do meio de pagamento escolhido.</p>
       </template>
 
-      <p v-if="error" class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">{{ error }}</p>
+      <p v-if="error" class="text-sm text-red-400 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">{{ error }}</p>
     </div>
 
     <footer class="border-t border-stone-100 px-6 py-3">
-      <button type="button" :disabled="busy" class="text-xs text-stone-500 hover:text-red-700 hover:underline cursor-pointer" @click="cancel">
+      <button type="button" :disabled="busy" class="text-xs text-stone-500 hover:text-red-400 hover:underline cursor-pointer" @click="cancel">
         Cancelar pedido
       </button>
     </footer>

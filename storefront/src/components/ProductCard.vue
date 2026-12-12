@@ -14,8 +14,9 @@ import {
   totalStock,
   type ProductDetail,
 } from '../lib/api'
-import { notify, notifyError, openCartDrawer } from '../lib/ui'
+import { notifyError, openCartDrawer } from '../lib/ui'
 import FavoriteButton from './FavoriteButton.vue'
+import StarRating from './StarRating.vue'
 
 const props = defineProps<{
   product: ProductDetail
@@ -59,7 +60,6 @@ async function handleQuickAction(e: Event) {
   adding.value = true
   try {
     await addToCart(primary.value.id, 1)
-    notify(`${props.product.title} adicionado ao carrinho`, 'success')
     openCartDrawer()
   } catch (err) {
     notifyError(err, 'Não foi possível adicionar ao carrinho')
@@ -113,7 +113,7 @@ async function handleQuickAction(e: Event) {
         </span>
         <span
           v-else-if="salePct > 0"
-          class="px-2.5 py-1 rounded-full bg-red-700 text-white text-[11px] font-mono font-semibold tracking-wide"
+          class="px-2.5 py-1 rounded-full bg-red-700 text-on-primary text-[11px] font-mono font-semibold tracking-wide"
         >
           -{{ salePct }}%
         </span>
@@ -129,7 +129,7 @@ async function handleQuickAction(e: Event) {
         <button
           type="button"
           :disabled="adding"
-          class="w-full rounded-xl bg-stone-900/95 hover:bg-stone-900 backdrop-blur text-white text-xs font-semibold py-2.5 px-3 shadow-sm cursor-pointer transition-colors"
+          class="w-full rounded-xl bg-red-700/95 hover:bg-stone-900 backdrop-blur text-on-primary text-xs font-semibold py-2.5 px-3 shadow-sm cursor-pointer transition-colors"
           @click="handleQuickAction"
         >
           <span v-if="adding">Adicionando...</span>
@@ -149,9 +149,16 @@ async function handleQuickAction(e: Event) {
           </span>
         </div>
 
-        <h3 class="font-semibold text-stone-900 group-hover:text-red-700 transition-colors leading-snug line-clamp-1">
+        <h3 class="font-semibold text-stone-900 group-hover:text-red-400 transition-colors leading-snug line-clamp-1">
           {{ product.title }}
         </h3>
+
+        <StarRating
+          v-if="product.avg_rating != null && (product.review_count ?? 0) > 0"
+          :value="product.avg_rating"
+          :count="product.review_count"
+          :size="12"
+        />
 
         <p v-if="product.description" class="text-sm text-stone-500 line-clamp-2 leading-relaxed">
           {{ product.description }}

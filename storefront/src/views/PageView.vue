@@ -45,7 +45,7 @@ onBeforeUnmount(() => (document.title = originalTitle))
   <NotFoundView v-else-if="!page" />
 
   <article v-else-if="page.layout === 'story'" class="space-y-16">
-    <header class="relative rounded-3xl overflow-hidden bg-stone-900 text-white min-h-[360px] flex items-end">
+    <header class="relative rounded-3xl overflow-hidden bg-stone-900 text-stone-900 min-h-[360px] flex items-end">
       <img src="/banners/editorial-curation.jpg" alt="" class="absolute inset-0 w-full h-full object-cover opacity-70" />
       <div class="absolute inset-0 bg-gradient-to-t from-stone-950/90 to-transparent" />
       <div class="relative p-8 sm:p-12 max-w-2xl space-y-4">
@@ -57,7 +57,7 @@ onBeforeUnmount(() => (document.title = originalTitle))
       <h2 class="md:col-span-4 text-2xl font-bold tracking-tight text-stone-900">{{ section.title }}</h2>
       <TextBlocks :blocks="section.blocks" class="md:col-span-8 max-w-2xl text-stone-700" />
     </section>
-    <router-link to="/catalog" class="inline-block rounded-xl bg-stone-900 text-white px-6 py-3 text-sm font-semibold">Ver o catálogo</router-link>
+    <router-link to="/catalog" class="inline-block rounded-xl bg-red-700 text-on-primary px-6 py-3 text-sm font-semibold">Ver o catálogo</router-link>
   </article>
 
   <article v-else class="max-w-3xl mx-auto space-y-6 text-stone-700">

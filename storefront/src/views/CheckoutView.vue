@@ -8,7 +8,6 @@ import {
   customer,
   ensureCart,
   formatCents,
-  installmentLabel,
   quoteInstallments,
   type InstallmentOption,
   listAddresses,
@@ -24,6 +23,7 @@ import {
   type ShippingRate,
 } from '../lib/api'
 import CardForm from '../components/CardForm.vue'
+import CouponBox from '../components/CouponBox.vue'
 import { notify } from '../lib/ui'
 
 const router = useRouter()
@@ -65,11 +65,41 @@ const allDigital = computed(
   () => !!cart.value && cart.value.items.length > 0 && cart.value.items.every((i) => i.is_digital),
 )
 const simulating = ref(false)
+const cartReady = ref(false)
 const lookingUpZip = ref(false)
 const zipFound = ref(false)
 const error = ref('')
 const shippingNotice = ref('')
 const copied = ref(false)
+
+// Inline validation: a message appears after the field is left, or after a submit attempt.
+const touched = reactive<Record<string, boolean>>({})
+const attempted = ref(false)
+function touch(name: string) {
+  touched[name] = true
+}
+const fieldErrors = computed<Record<string, string>>(() => {
+  const e: Record<string, string> = {}
+  const mail = address.email.trim()
+  if (!mail) e.email = 'Informe o e-mail para receber o recibo.'
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) e.email = 'Esse e-mail parece incompleto.'
+  if (!address.recipient_name.trim()) e.recipient_name = 'Informe quem recebe o pedido.'
+  if (!allDigital.value) {
+    if (address.zip.replace(/\D/g, '').length !== 8) e.zip = 'O CEP tem 8 números.'
+    if (!address.street.trim()) e.street = 'Informe a rua.'
+    if (!address.number.trim()) e.number = 'Informe o número (ou s/n).'
+    if (!address.city.trim()) e.city = 'Informe a cidade.'
+    if (!address.state.trim()) e.state = 'Informe o estado.'
+  }
+  if (currentPayment.value?.requires_document && payerDocument.value.replace(/\D/g, '').length < 11) {
+    e.document = 'Informe o CPF ou CNPJ de quem paga.'
+  }
+  return e
+})
+const showError = (name: string) => (touched[name] || attempted.value) && fieldErrors.value[name] ? fieldErrors.value[name] : ''
+const deliveryDone = computed(() => !['email', 'recipient_name', 'zip', 'street', 'number', 'city', 'state'].some((k) => fieldErrors.value[k]))
+const stage = computed(() => (createdOrder.value ? 4 : deliveryDone.value ? 3 : 2))
+const STEPS = ['Carrinho', 'Entrega', 'Pagamento', 'Pedido']
 
 const address = reactive({
   email: customer.value?.email || '',
@@ -198,7 +228,7 @@ const pixCopyPaste = computed(() => {
 
 onMounted(async () => {
   try {
-    await ensureCart()
+    await ensureCart().finally(() => (cartReady.value = true))
     paymentMethods.value = await api<PaymentMethod[]>('/api/v1/storefront/payment-methods')
     if (paymentMethods.value.length > 0) {
       selectedPayment.value = paymentMethods.value[0].slug
@@ -244,6 +274,13 @@ async function rememberNewAddress() {
 
 async function submitCheckout() {
   if (!cart.value) return
+  attempted.value = true
+  const firstBad = Object.keys(fieldErrors.value)[0]
+  if (firstBad) {
+    error.value = 'Confira os campos destacados antes de finalizar.'
+    document.getElementById(`co-${firstBad}`)?.focus()
+    return
+  }
   submitting.value = true
   error.value = ''
   try {
@@ -331,22 +368,34 @@ async function copyPix() {
   <div class="space-y-8">
     <div class="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-stone-200">
       <div>
-        <p class="text-xs font-mono uppercase tracking-widest text-stone-400">Finalização</p>
-        <h1 class="text-3xl font-bold tracking-tight text-stone-900 mt-1">Checkout</h1>
+        <p class="label">Finalização 01</p>
+        <h1 class="text-3xl sm:text-4xl text-stone-900 mt-1">Checkout</h1>
       </div>
       <router-link v-if="!createdOrder" to="/cart" class="text-xs font-mono uppercase text-stone-500 hover:text-stone-900">
         ← Voltar ao carrinho
       </router-link>
     </div>
 
-    <div v-if="error" class="rounded-2xl bg-red-50 border border-red-200 text-red-700 px-4 py-3 text-sm">
+    <ol class="grid grid-cols-4 gap-2 text-[11px] sm:text-xs font-mono uppercase tracking-wider" aria-label="Etapas da compra">
+      <li
+        v-for="(step, i) in STEPS"
+        :key="step"
+        class="border-t-2 pt-2"
+        :class="i + 1 < stage ? 'border-stone-900 text-stone-900' : i + 1 === stage ? 'border-red-400 text-stone-900' : 'border-stone-300 text-stone-400'"
+        :aria-current="i + 1 === stage ? 'step' : undefined"
+      >
+        <span class="tabular-nums">0{{ i + 1 }}</span> {{ step }}
+      </li>
+    </ol>
+
+    <div v-if="error" class="rounded border border-red-200 bg-red-50 text-red-400 px-4 py-3 text-sm" role="alert">
       {{ error }}
     </div>
 
     <!-- Pedido criado: tela de confirmação + Pix -->
     <section
       v-if="createdOrder"
-      class="max-w-2xl mx-auto bg-white rounded-3xl border border-stone-200 p-6 sm:p-8 space-y-6"
+      class="max-w-2xl mx-auto panel p-6 sm:p-8 space-y-6"
     >
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -396,7 +445,7 @@ async function copyPix() {
           <span class="text-xs font-mono uppercase tracking-wider text-stone-500">Pix Copia e Cola</span>
           <button
             type="button"
-            class="text-xs font-semibold text-red-700 hover:underline cursor-pointer"
+            class="text-xs font-semibold text-red-400 hover:underline cursor-pointer"
             @click="copyPix"
           >
             {{ copied ? 'Copiado!' : 'Copiar código' }}
@@ -408,7 +457,7 @@ async function copyPix() {
           v-if="createdOrder.payment_plugin_id === 'pix-mock'"
           type="button"
           :disabled="simulating"
-          class="w-full rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold py-3 text-sm cursor-pointer transition-colors"
+          class="w-full rounded-xl bg-emerald-700 hover:bg-emerald-800 text-on-primary font-semibold py-3 text-sm cursor-pointer transition-colors"
           @click="simulatePixPaid"
         >
           {{ simulating ? 'Confirmando...' : 'Simular Pagamento Pix Confirmado (Webhook Mock)' }}
@@ -431,17 +480,24 @@ async function copyPix() {
         </router-link>
         <router-link
           to="/account"
-          class="rounded-xl bg-stone-900 hover:bg-stone-800 text-white px-5 py-2.5 text-sm font-semibold transition-colors"
+          class="rounded-xl bg-red-700 hover:brightness-110 text-on-primary px-5 py-2.5 text-sm font-semibold transition-colors"
         >
           Ver meus pedidos
         </router-link>
       </div>
     </section>
 
+    <div v-else-if="cartReady && (!cart || cart.items.length === 0)" class="panel p-10 sm:p-14 text-center space-y-4">
+      <h2 class="text-xl text-stone-900">Nada para finalizar.</h2>
+      <p class="text-sm text-stone-500">Seu carrinho está vazio. Escolha produtos para começar o pedido.</p>
+      <router-link to="/catalog" class="btn btn--primary">Ver o catálogo</router-link>
+    </div>
+
     <!-- Formulário de Checkout em 2 colunas -->
     <div v-else class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
       <form
-        class="lg:col-span-7 bg-white rounded-3xl border border-stone-200 p-6 sm:p-8 space-y-6"
+        class="lg:col-span-7 panel p-6 sm:p-8 space-y-6"
+        novalidate
         @submit.prevent="submitCheckout"
       >
         <div class="space-y-4">
@@ -474,14 +530,15 @@ async function copyPix() {
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div class="sm:col-span-2">
-              <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5">E-mail para recibo</label>
+              <label class="field-label" for="co-email">E-mail para recibo</label>
               <input
-                v-model="address.email"
+                id="co-email" v-model="address.email" :class="showError('email') ? 'field--error' : ''" :aria-invalid="!!showError('email')" :aria-describedby="showError('email') ? 'co-email-err' : undefined" @blur="touch('email')" 
                 type="email"
                 required
                 placeholder="voce@exemplo.com"
-                class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900"
+                class="field"
               />
+              <p v-if="showError('email')" id="co-email-err" class="field-error" role="alert">{{ showError('email') }}</p>
             </div>
 
             <template v-if="!allDigital">
@@ -492,78 +549,84 @@ async function copyPix() {
                 <span v-else-if="zipFound" class="text-[11px] font-mono text-emerald-700">Endereço preenchido</span>
               </div>
               <input
-                v-model="address.zip"
+                id="co-zip" v-model="address.zip" :class="showError('zip') ? 'field--error' : ''" :aria-invalid="!!showError('zip')" :aria-describedby="showError('zip') ? 'co-zip-err' : undefined" @blur="touch('zip')" 
                 required
                 @input="selectedAddressId = ''"
                 placeholder="01310-100"
-                class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-stone-900"
+                class="field font-mono"
               />
+              <p v-if="showError('zip')" id="co-zip-err" class="field-error" role="alert">{{ showError('zip') }}</p>
             </div>
 
             <div class="sm:col-span-2">
-              <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Rua / Avenida</label>
+              <label class="field-label" for="co-street">Rua / Avenida</label>
               <input
-                v-model="address.street"
+                id="co-street" v-model="address.street" :class="showError('street') ? 'field--error' : ''" :aria-invalid="!!showError('street')" :aria-describedby="showError('street') ? 'co-street-err' : undefined" @blur="touch('street')" 
                 required
                 placeholder="Av. Paulista"
-                class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900"
+                class="field"
               />
+              <p v-if="showError('street')" id="co-street-err" class="field-error" role="alert">{{ showError('street') }}</p>
             </div>
 
             <div>
-              <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Número</label>
+              <label class="field-label" for="co-number">Número</label>
               <input
-                v-model="address.number"
+                id="co-number" v-model="address.number" :class="showError('number') ? 'field--error' : ''" :aria-invalid="!!showError('number')" :aria-describedby="showError('number') ? 'co-number-err' : undefined" @blur="touch('number')" 
                 required
                 placeholder="1000"
-                class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900"
+                class="field"
               />
+              <p v-if="showError('number')" id="co-number-err" class="field-error" role="alert">{{ showError('number') }}</p>
             </div>
 
             <div>
-              <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Complemento</label>
-              <input v-model="address.complement" maxlength="120" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900" />
+              <label class="field-label">Complemento</label>
+              <input v-model="address.complement" maxlength="120" class="field" />
             </div>
 
             <div class="sm:col-span-2">
-              <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Bairro</label>
+              <label class="field-label">Bairro</label>
               <input
                 v-model="address.neighborhood"
                 placeholder="Bela Vista"
-                class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900"
+                class="field"
               />
             </div>
 
             <div>
-              <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Cidade</label>
+              <label class="field-label" for="co-city">Cidade</label>
               <input
-                v-model="address.city"
+                id="co-city" v-model="address.city" :class="showError('city') ? 'field--error' : ''" :aria-invalid="!!showError('city')" :aria-describedby="showError('city') ? 'co-city-err' : undefined" @blur="touch('city')" 
                 required
                 placeholder="São Paulo"
-                class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900"
+                class="field"
               />
+              <p v-if="showError('city')" id="co-city-err" class="field-error" role="alert">{{ showError('city') }}</p>
             </div>
 
             <div>
-              <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Estado</label>
+              <label class="field-label" for="co-state">Estado</label>
               <input
-                v-model="address.state"
+                id="co-state" v-model="address.state" :class="showError('state') ? 'field--error' : ''" :aria-invalid="!!showError('state')" :aria-describedby="showError('state') ? 'co-state-err' : undefined" @blur="touch('state')" 
                 required
                 placeholder="SP"
-                class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900"
+                class="field"
               />
+              <p v-if="showError('state')" id="co-state-err" class="field-error" role="alert">{{ showError('state') }}</p>
             </div>
 
             </template>
 
             <div>
-              <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Destinatário</label>
-              <input v-model="address.recipient_name" required maxlength="150" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900" />
+              <label class="field-label" for="co-recipient_name">Destinatário</label>
+              <input id="co-recipient_name" v-model="address.recipient_name" :class="showError('recipient_name') ? 'field--error' : ''" :aria-invalid="!!showError('recipient_name')" :aria-describedby="showError('recipient_name') ? 'co-recipient_name-err' : undefined" @blur="touch('recipient_name')"  required maxlength="150" class="field" />
+              <p v-if="showError('recipient_name')" id="co-recipient_name-err" class="field-error" role="alert">{{ showError('recipient_name') }}</p>
             </div>
 
             <div>
-              <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Telefone</label>
-              <input v-model="address.phone" type="tel" maxlength="32" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900" />
+              <label class="field-label">Telefone</label>
+              <input v-model="address.phone" type="tel" maxlength="32" class="field" />
             </div>
           </div>
 
@@ -637,21 +700,41 @@ async function copyPix() {
 
           <CardForm v-if="showCardForm" v-model="card" :has-delivery="!allDigital" />
 
-          <div v-if="selectedMethod === 'credit_card' && installmentOptions.length > 1">
-            <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5" for="installments">Parcelas</label>
-            <select id="installments" v-model.number="selectedInstallments" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900">
-              <option v-for="o in installmentOptions" :key="o.installments" :value="o.installments">{{ installmentLabel(o) }}</option>
-            </select>
-          </div>
+          <fieldset v-if="selectedMethod === 'credit_card' && installmentOptions.length > 1" class="space-y-2">
+            <legend class="field-label">Parcelas</legend>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2" role="radiogroup">
+              <label
+                v-for="o in installmentOptions"
+                :key="o.installments"
+                class="flex items-center justify-between gap-3 rounded border p-3 cursor-pointer transition-colors min-h-12"
+                :class="selectedInstallments === o.installments ? 'border-stone-900 bg-stone-100' : 'border-stone-300 hover:border-stone-500'"
+              >
+                <span class="flex items-center gap-3">
+                  <input v-model.number="selectedInstallments" type="radio" name="installments" :value="o.installments" />
+                  <span class="text-sm font-semibold text-stone-900">
+                    {{ o.installments }}x de <span class="font-mono tabular-nums">{{ formatCents(o.installment_cents) }}</span>
+                  </span>
+                </span>
+                <span class="text-xs font-mono text-right" :class="o.interest_free ? 'text-emerald-800' : 'text-stone-500'">
+                  {{ o.installments === 1 ? 'à vista' : o.interest_free ? 'sem juros' : `total ${formatCents(o.total_cents)}` }}
+                </span>
+              </label>
+            </div>
+            <p v-if="chosenInstallment && chosenInstallment.fee_cents > 0" class="field-help" role="status">
+              Juros de {{ formatCents(chosenInstallment.fee_cents) }} ({{ chosenInstallment.fee_percent.toLocaleString('pt-BR') }}%) já incluídos no total.
+              A última parcela é de {{ formatCents(chosenInstallment.last_installment_cents) }}.
+            </p>
+          </fieldset>
 
           <div v-if="currentPayment?.requires_document" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5" for="payer-name">Nome de quem paga</label>
-              <input id="payer-name" v-model="payerName" :placeholder="address.recipient_name" maxlength="150" autocomplete="name" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900" />
+              <label class="field-label" for="payer-name">Nome de quem paga</label>
+              <input id="payer-name" v-model="payerName" :placeholder="address.recipient_name" maxlength="150" autocomplete="name" class="field" />
             </div>
             <div>
-              <label class="block text-xs font-mono uppercase text-stone-500 mb-1.5" for="payer-document">CPF ou CNPJ</label>
-              <input id="payer-document" :value="payerDocument" required inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-stone-900" @input="payerDocument = maskDocument(($event.target as HTMLInputElement).value)" />
+              <label class="field-label" for="co-document">CPF ou CNPJ</label>
+              <input id="co-document" :value="payerDocument" required :class="showError('document') ? 'field--error' : ''" :aria-invalid="!!showError('document')" @blur="touch('document')" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" class="field font-mono" @input="payerDocument = maskDocument(($event.target as HTMLInputElement).value)" />
+              <p v-if="showError('document')" class="field-error" role="alert">{{ showError('document') }}</p>
             </div>
           </div>
         </div>
@@ -659,14 +742,14 @@ async function copyPix() {
         <button
           type="submit"
           :disabled="submitting || !cart || cart.items.length === 0 || (showCardForm && !card)"
-          class="w-full rounded-xl bg-stone-900 hover:bg-stone-800 disabled:opacity-40 text-white font-semibold py-3.5 text-sm cursor-pointer transition-colors"
+          class="w-full rounded-xl bg-red-700 hover:brightness-110 disabled:opacity-40 text-on-primary font-semibold py-3.5 text-sm cursor-pointer transition-colors"
         >
           {{ submitting ? 'Reservando estoque e gerando pedido...' : `Finalizar Pedido · ${formatCents(grandTotal)}` }}
         </button>
       </form>
 
       <!-- Order Summary Sidebar -->
-      <aside class="lg:col-span-5 lg:sticky lg:top-28 bg-white rounded-3xl border border-stone-200 p-6 space-y-5">
+      <aside class="lg:col-span-5 lg:sticky lg:top-28 panel p-6 space-y-5" aria-label="Resumo do pedido">
         <div class="flex items-center justify-between">
           <h2 class="font-semibold text-stone-900">Resumo</h2>
           <span class="text-xs font-mono text-stone-500">{{ cart?.items_count ?? 0 }} item(ns)</span>
@@ -713,6 +796,8 @@ async function copyPix() {
             </div>
           </div>
 
+          <CouponBox id-prefix="checkout-coupon" />
+
           <div class="space-y-2 text-sm pt-4 border-t border-stone-100">
             <div class="flex justify-between text-stone-600">
               <span>Subtotal</span>
@@ -728,8 +813,12 @@ async function copyPix() {
             <div class="flex justify-between text-stone-600">
               <span>Frete</span>
               <span class="font-mono tabular-nums">
-                {{ selectedShippingCents > 0 ? formatCents(selectedShippingCents) : 'A calcular / Grátis' }}
+                {{ selectedShippingCode ? (selectedShippingCents > 0 ? formatCents(selectedShippingCents) : 'Grátis') : allDigital ? 'Não se aplica' : 'Informe o CEP' }}
               </span>
+            </div>
+            <div v-if="chosenInstallment && chosenInstallment.fee_cents > 0" class="flex justify-between text-stone-600">
+              <span>Juros do parcelamento ({{ chosenInstallment.installments }}x)</span>
+              <span class="font-mono tabular-nums">{{ formatCents(chosenInstallment.fee_cents) }}</span>
             </div>
             <div class="flex justify-between items-baseline pt-3 border-t border-stone-100">
               <span class="font-semibold text-stone-900">Total</span>

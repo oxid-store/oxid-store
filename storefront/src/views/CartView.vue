@@ -1,23 +1,19 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import {
-  applyCoupon,
   cart,
   cartTotalCents,
   ensureCart,
   formatCents,
   removeCartItem,
-  removeCoupon,
   resolveMediaUrl,
   updateCartItemQty,
 } from '../lib/api'
+import CouponBox from '../components/CouponBox.vue'
 import { notify } from '../lib/ui'
 
 const error = ref('')
 const loading = ref(true)
-const couponCode = ref('')
-const couponBusy = ref(false)
-const couponError = ref('')
 
 const total = computed(() => cartTotalCents(cart.value))
 
@@ -50,33 +46,6 @@ async function remove(itemId: string) {
   }
 }
 
-async function handleApplyCoupon() {
-  if (!couponCode.value.trim()) return
-  couponBusy.value = true
-  couponError.value = ''
-  try {
-    await applyCoupon(couponCode.value)
-    notify(`Cupom ${couponCode.value.trim().toUpperCase()} aplicado`, 'success')
-    couponCode.value = ''
-  } catch (err) {
-    couponError.value = err instanceof Error ? err.message : 'Cupom inválido'
-  } finally {
-    couponBusy.value = false
-  }
-}
-
-async function handleRemoveCoupon() {
-  couponBusy.value = true
-  couponError.value = ''
-  try {
-    await removeCoupon()
-    notify('Cupom removido')
-  } catch (err) {
-    couponError.value = err instanceof Error ? err.message : 'Erro ao remover cupom'
-  } finally {
-    couponBusy.value = false
-  }
-}
 </script>
 
 <template>
@@ -91,7 +60,7 @@ async function handleRemoveCoupon() {
       </router-link>
     </div>
 
-    <div v-if="error" class="rounded-2xl bg-red-50 border border-red-200 text-red-700 px-4 py-3 text-sm">
+    <div v-if="error" class="rounded-2xl bg-red-50 border border-red-200 text-red-400 px-4 py-3 text-sm">
       {{ error }}
     </div>
 
@@ -105,7 +74,7 @@ async function handleRemoveCoupon() {
       <p class="text-sm text-stone-500">Adicione produtos do catálogo para iniciar o pedido.</p>
       <router-link
         to="/catalog"
-        class="inline-block rounded-xl bg-stone-900 hover:bg-stone-800 text-white px-6 py-2.5 text-sm font-semibold transition-colors"
+        class="inline-block rounded-xl bg-red-700 hover:brightness-110 text-on-primary px-6 py-2.5 text-sm font-semibold transition-colors"
       >
         Explorar catálogo
       </router-link>
@@ -146,7 +115,7 @@ async function handleRemoveCoupon() {
             <div class="min-w-0">
               <router-link
                 :to="`/p/${item.product_slug}`"
-                class="font-semibold text-stone-900 hover:text-red-700 transition-colors"
+                class="font-semibold text-stone-900 hover:text-red-400 transition-colors"
               >
                 {{ item.product_title }}
               </router-link>
@@ -160,19 +129,21 @@ async function handleRemoveCoupon() {
           </div>
 
           <div class="flex items-center gap-4">
-            <div class="inline-flex items-center border border-stone-200 bg-stone-50 rounded-xl overflow-hidden">
+            <div class="inline-flex items-center border border-stone-300 bg-stone-100 rounded overflow-hidden" role="group" :aria-label="`Quantidade de ${item.product_title}`">
               <button
                 type="button"
-                class="w-8 h-8 flex items-center justify-center text-sm hover:bg-stone-200/70 cursor-pointer transition-colors"
+                class="w-10 h-10 flex items-center justify-center text-sm hover:bg-stone-200 cursor-pointer transition-colors"
+                :aria-label="item.quantity <= 1 ? 'Remover item' : 'Diminuir quantidade'"
                 @click="setQty(item.id, item.quantity - 1)"
               >
                 −
               </button>
-              <span class="px-3 text-sm font-mono font-medium">{{ item.quantity }}</span>
+              <output class="px-3 text-sm font-mono font-medium" aria-live="polite">{{ item.quantity }}</output>
               <button
                 type="button"
                 :disabled="item.quantity >= item.available_stock"
-                class="w-8 h-8 flex items-center justify-center text-sm hover:bg-stone-200/70 disabled:opacity-35 cursor-pointer transition-colors"
+                class="w-10 h-10 flex items-center justify-center text-sm hover:bg-stone-200 disabled:opacity-35 cursor-pointer transition-colors"
+                aria-label="Aumentar quantidade"
                 @click="setQty(item.id, item.quantity + 1)"
               >
                 +
@@ -185,7 +156,8 @@ async function handleRemoveCoupon() {
 
             <button
               type="button"
-              class="text-xs text-stone-400 hover:text-red-700 cursor-pointer transition-colors"
+              class="text-xs text-stone-500 hover:text-red-400 underline cursor-pointer transition-colors py-2"
+              :aria-label="`Remover ${item.product_title}`"
               @click="remove(item.id)"
             >
               Remover
@@ -197,39 +169,7 @@ async function handleRemoveCoupon() {
       <aside class="lg:sticky lg:top-28 bg-white rounded-3xl border border-stone-200 p-6 space-y-5">
         <h2 class="font-semibold text-stone-900">Resumo do pedido</h2>
 
-        <!-- Coupon -->
-        <div class="space-y-2">
-          <div
-            v-if="cart.discount_code"
-            class="flex items-center justify-between rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2 text-xs"
-          >
-            <span class="font-mono font-semibold text-emerald-800">{{ cart.discount_code }}</span>
-            <button
-              type="button"
-              :disabled="couponBusy"
-              class="text-emerald-800 hover:underline font-medium cursor-pointer"
-              @click="handleRemoveCoupon"
-            >
-              Remover
-            </button>
-          </div>
-          <form v-else class="flex gap-2" @submit.prevent="handleApplyCoupon">
-            <input
-              v-model="couponCode"
-              type="text"
-              placeholder="Cupom de desconto"
-              class="flex-1 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-mono uppercase placeholder:normal-case placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-stone-900"
-            />
-            <button
-              type="submit"
-              :disabled="couponBusy || !couponCode.trim()"
-              class="rounded-xl border border-stone-300 hover:border-stone-900 disabled:opacity-40 px-3.5 py-2 text-xs font-semibold text-stone-900 cursor-pointer transition-colors"
-            >
-              Aplicar
-            </button>
-          </form>
-          <p v-if="couponError" class="text-xs text-red-700">{{ couponError }}</p>
-        </div>
+        <CouponBox id-prefix="cart-coupon" />
 
         <div class="space-y-2 text-sm pt-2 border-t border-stone-100">
           <div class="flex justify-between text-stone-600">
@@ -253,7 +193,7 @@ async function handleRemoveCoupon() {
 
         <router-link
           to="/checkout"
-          class="block text-center rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-semibold py-3 text-sm transition-colors"
+          class="block text-center rounded-xl bg-red-700 hover:brightness-110 text-on-primary font-semibold py-3 text-sm transition-colors"
         >
           Ir para o Checkout →
         </router-link>

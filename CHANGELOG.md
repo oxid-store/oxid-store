@@ -4,6 +4,18 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 
 ## Unreleased
 
+### Added
+
+- Bundled storefront: product reviews. Stars and count on product cards and pages, the review list with a histogram, pagination and photos (opened in a viewer), the store's reply, and, for a customer who bought the product, a form with stars, title, text (10 to 2000 characters) and up to 3 photos checked in the browser (type and 5 MB). The customer sees the review as "waiting for approval" and can edit or delete it. The product page JSON-LD gets `aggregateRating` when there is an approved review. Nothing shows while reviews are off in the store.
+- Bundled storefront: **Sign in with Google** button on the account page when the store lists `google` in `social_logins`. It makes the `binding` with `crypto.getRandomValues`, keeps it in `sessionStorage`, trades the `login_code` on return, cleans the address bar and shows a clear message for `denied`, `email_not_verified` and `login_failed`. `/account?next=/p/slug` sends the customer back to the page they came from.
+- Bundled storefront: a line under the price of a product ("or up to 10x of ... interest free") when the store's installment rules offer more than 1x; at checkout the installments are a list of options with the value of each installment, the total with interest and an "Installment fee" line in the summary.
+- Bundled storefront: catalog filters live in the address (`q`, `manufacturer`, `tag`, `sort`, `stock`, `page`) and show as removable chips; product tags link to the catalog; a sticky buy bar on phones; a photo viewer with zoom for the product gallery (keyboard, swipe, double tap); a checkout progress bar with inline field errors; a coupon box shared by the cart, the drawer and the checkout.
+
+### Changed
+
+- Bundled storefront: new look following Oriental Brutalismo (dark canvas, hairline borders, 4px corners, one red accent, uppercase display headings). The accent is one value, `--color-primary` in `storefront/src/style.css`. Routes and URLs are unchanged.
+- Bundled storefront: coupon refusals (first purchase only, already used, enter your e-mail, minimum order, does not apply to the items, expired) show as plain sentences; a coupon whose discount is only known at checkout (such as free shipping) says so.
+
 ## 0.0.12-beta · 2026-12-12
 
 ### Added

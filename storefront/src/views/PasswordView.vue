@@ -58,14 +58,14 @@ async function submit() {
 
     <form v-else class="space-y-4" @submit.prevent="submit">
       <label v-if="resetting" class="block">
-        <span class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Nova senha (mínimo 8 caracteres)</span>
-        <input v-model="password" type="password" required minlength="8" autocomplete="new-password" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900" />
+        <span class="field-label">Nova senha (mínimo 8 caracteres)</span>
+        <input v-model="password" type="password" required minlength="8" autocomplete="new-password" class="field" />
       </label>
       <label v-else class="block">
-        <span class="block text-xs font-mono uppercase text-stone-500 mb-1.5">E-mail</span>
-        <input v-model="email" type="email" required autocomplete="email" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900" />
+        <span class="field-label">E-mail</span>
+        <input v-model="email" type="email" required autocomplete="email" class="field" />
       </label>
-      <button type="submit" :disabled="sending" class="w-full rounded-xl bg-stone-900 hover:bg-stone-800 disabled:opacity-40 text-white font-semibold px-5 py-2.5 text-sm cursor-pointer transition-colors">
+      <button type="submit" :disabled="sending" class="w-full rounded-xl bg-red-700 hover:brightness-110 disabled:opacity-40 text-on-primary font-semibold px-5 py-2.5 text-sm cursor-pointer transition-colors">
         {{ sending ? 'Enviando...' : resetting ? 'Salvar nova senha' : 'Enviar link' }}
       </button>
     </form>

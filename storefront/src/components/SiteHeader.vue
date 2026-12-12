@@ -73,7 +73,7 @@ const currency = computed(() => storeSettings.value?.default_currency || 'BRL')
               />
             </svg>
             <span class="text-lg font-bold tracking-tight text-stone-900">
-              {{ storeName }}<span class="text-red-700">.</span>
+              {{ storeName }}<span class="text-red-400">.</span>
             </span>
           </router-link>
         </div>
@@ -132,7 +132,7 @@ const currency = computed(() => storeSettings.value?.default_currency || 'BRL')
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <path d="M19 14c1.5-1.5 3-3.2 3-5.500A5.500 5.500 0 0 0 16.500 3c-1.800 0-3 .500-4.500 2-1.500-1.500-2.700-2-4.500-2A5.500 5.500 0 0 0 2 8.500c0 2.300 1.500 4 3 5.500l7 7Z" />
             </svg>
-            <span v-if="favorites.length" class="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-mono flex items-center justify-center">{{ favorites.length }}</span>
+            <span v-if="favorites.length" class="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-red-600 text-on-primary text-[10px] font-mono flex items-center justify-center">{{ favorites.length }}</span>
           </router-link>
 
           <router-link
@@ -160,7 +160,7 @@ const currency = computed(() => storeSettings.value?.default_currency || 'BRL')
             <span class="hidden sm:inline">Carrinho</span>
             <span
               class="font-mono rounded-full text-[11px] leading-none absolute -top-1 -right-1 min-w-5 h-5 px-1 flex items-center justify-center ring-2 ring-white sm:static sm:ring-0 sm:min-w-0 sm:h-auto sm:px-1.5 sm:py-0.5"
-              :class="(cart?.items_count ?? 0) > 0 ? 'bg-red-600 text-white' : 'max-sm:hidden bg-white/20 text-white'"
+              :class="(cart?.items_count ?? 0) > 0 ? 'bg-red-600 text-on-primary' : 'max-sm:hidden bg-white/20 text-on-primary'"
             >
               {{ cart?.items_count ?? 0 }}
             </span>

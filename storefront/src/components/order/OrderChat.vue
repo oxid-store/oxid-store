@@ -65,7 +65,7 @@ onBeforeUnmount(() => clearInterval(timer))
       </li>
     </ul>
 
-    <p v-if="error" class="text-sm text-red-700">{{ error }}</p>
+    <p v-if="error" class="text-sm text-red-400">{{ error }}</p>
 
     <form class="flex gap-3 items-end" @submit.prevent="send">
       <textarea
@@ -75,9 +75,9 @@ onBeforeUnmount(() => clearInterval(timer))
         maxlength="2000"
         aria-label="Mensagem"
         placeholder="Escreva sua mensagem"
-        class="flex-1 rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900"
+        class="flex-1 field"
       />
-      <button type="submit" :disabled="sending" class="rounded-xl bg-stone-900 disabled:opacity-40 text-white px-5 py-2.5 text-sm font-semibold cursor-pointer">
+      <button type="submit" :disabled="sending" class="rounded-xl bg-red-700 disabled:opacity-40 text-on-primary px-5 py-2.5 text-sm font-semibold cursor-pointer">
         Enviar
       </button>
     </form>

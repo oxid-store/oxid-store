@@ -62,10 +62,10 @@ onMounted(load)
       <h2 class="font-semibold text-stone-900">
         {{ formOpen ? (editing ? 'Editar endereço' : 'Novo endereço') : 'Meus endereços' }}
       </h2>
-      <button v-if="!formOpen" type="button" class="rounded-xl bg-stone-900 hover:bg-stone-800 disabled:opacity-40 text-white font-semibold px-5 py-2.5 text-sm cursor-pointer transition-colors" @click="open(null)">Adicionar</button>
+      <button v-if="!formOpen" type="button" class="rounded-xl bg-red-700 hover:brightness-110 disabled:opacity-40 text-on-primary font-semibold px-5 py-2.5 text-sm cursor-pointer transition-colors" @click="open(null)">Adicionar</button>
     </div>
 
-    <p v-if="error" class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">{{ error }}</p>
+    <p v-if="error" class="text-sm text-red-400 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">{{ error }}</p>
 
     <AddressForm
       v-if="formOpen"
@@ -106,7 +106,7 @@ onMounted(load)
           >
             Tornar padrão
           </button>
-          <button type="button" class="text-red-700 hover:underline cursor-pointer" @click="remove(a)">Excluir</button>
+          <button type="button" class="text-red-400 hover:underline cursor-pointer" @click="remove(a)">Excluir</button>
         </div>
       </li>
     </ul>

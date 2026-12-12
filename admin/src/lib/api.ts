@@ -499,6 +499,7 @@ export interface StoreSettings {
   merchant_feed_enabled: boolean
   show_cookie_notice: boolean
   customer_messages_enabled: boolean
+  reviews_enabled: boolean
   whatsapp_number: string | null
   price_request_url: string | null
   customer_login_mode: string
@@ -848,4 +849,39 @@ export interface CatalogImport {
     failed?: { row: number; sku: string; error: string }[]
     kept?: { product_id: string; reason: string }[]
   }
+}
+
+export interface ReviewImage {
+  id: string
+  url: string
+  position: number
+}
+
+export interface AdminReview {
+  id: string
+  product_id: string
+  product_title: string
+  product_slug: string
+  customer_id: string
+  customer_name: string
+  customer_email: string
+  order_id: string | null
+  rating: number
+  title: string | null
+  body: string
+  status: 'pending' | 'approved' | 'rejected'
+  owner_reply: string | null
+  images: ReviewImage[]
+  created_at: string
+  updated_at: string
+  moderated_at: string | null
+}
+
+export interface ReviewPage {
+  enabled: boolean
+  counts: { pending: number; approved: number; rejected: number }
+  items: AdminReview[]
+  page: number
+  per_page: number
+  total: number
 }

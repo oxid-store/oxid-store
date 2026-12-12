@@ -5,6 +5,7 @@ import NavIcon, { type NavIconName } from './components/NavIcon.vue'
 import { clearToken, isOwner, loadCurrentUser } from './lib/api'
 import { AVAILABLE_LOCALES, currentLocale, setLocale, t } from './lib/i18n'
 import { awaitingCount, refreshAwaitingCount } from './composables/useInbox'
+import { pendingReviews, refreshPendingReviews } from './composables/useReviewsInbox'
 import ConfirmHost from './components/ConfirmHost.vue'
 import AlertBell from './components/AlertBell.vue'
 import { refreshAlerts } from './composables/useAlerts'
@@ -34,6 +35,7 @@ let inboxTimer: ReturnType<typeof setInterval>
 function pollInbox() {
   if (isPublic.value || document.hidden) return
   refreshAwaitingCount()
+  refreshPendingReviews()
   refreshAlerts()
 }
 watch(() => route.path, pollInbox)
@@ -77,6 +79,7 @@ const navGroups = computed(() => [
       { to: '/orders', icon: 'orders' as NavIconName, label: t('nav.orders') },
       { to: '/returns', icon: 'returns' as NavIconName, label: t('nav.returns') },
       { to: '/messages', icon: 'messages' as NavIconName, label: t('nav.messages'), badge: awaitingCount.value },
+      { to: '/reviews', icon: 'reviews' as NavIconName, label: t('nav.reviews'), badge: pendingReviews.value },
       { to: '/customers', icon: 'customers' as NavIconName, label: t('nav.customers') },
       { to: '/discounts', icon: 'discounts' as NavIconName, label: t('nav.discounts') },
       { to: '/subscriptions', icon: 'orders' as NavIconName, label: t('nav.subscriptions') },

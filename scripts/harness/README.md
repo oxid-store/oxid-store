@@ -16,7 +16,7 @@ Postgres container and drops it on `down.sh`.
 ## Commands
 
 ```bash
-scripts/harness/plugins/build.sh        # fake plugins -> scripts/harness/.build/*.oxid (Docker, optional)
+scripts/harness/plugins/build.sh        # three fake packages -> scripts/harness/.build/*.oxid (Docker, optional)
 scripts/harness/up.sh                   # build the core, new database, free port, wait for /_health
 scripts/harness/seed.sh                 # sample data through the API
 scripts/harness/scenarios/run-all.sh    # all scenarios (or run one file)
@@ -57,8 +57,12 @@ with the toolchain of `docs/PLUGINS_GUIDE.md` (Rust, `extism-pdk`, `rust:1.85-sl
 - `harness-payment`: `pix`, `boleto`, `credit_card`. Returns a `harness.invalid` payment URL. A payment
   is declined when the customer e-mail contains the `decline_trigger` setting (default `decline`).
   "Pay" an order by posting `{"external_id": "...", "status": "approved"}` to
-  `/api/v1/webhooks/plugins/harness-payment`. It charges in one payment: the core has no
-  `supports_installments` manifest field yet, so there is nothing to declare (TODO in its source).
+  `/api/v1/webhooks/plugins/harness-payment`. It does not declare `supports_installments`.
+- `harness-payment-installments`: the same code with `supports_installments: true` (a second manifest,
+  `manifest.installments.json`, and its own slug; its webhook is `/api/v1/webhooks/plugins/harness-payment-installments`).
+  Both echo what the core sent in the payment payload (`installments`, `installment_fee_cents`,
+  `amount_cents`, and `installments_received`, false when the core sent no `installments`), so a
+  scenario can check what the plugin really received. Install one or the other, not both.
 - `harness-shipping`: setting `mode`: `ok` (two fixed rates), `fallback` (one fixed fallback rate),
   `fail` (the plugin errors, to test the checkout when shipping breaks).
 
@@ -69,11 +73,12 @@ Each prints `PASS:`/`FAIL:`/`SKIP:` lines and exits non-zero on a failure. They 
 
 | Scenario | Checks |
 | :--- | :--- |
-| `no-plugin.sh` | No plugin: payment methods empty, "price on request" keeps its price request link, a normal product goes to the cart, checkout is refused with a clear 4xx, installments only 1x (when the core has them). |
+| `no-plugin.sh` | No plugin: payment methods empty, "price on request" keeps its price request link, a normal product goes to the cart, checkout is refused with a clear 4xx, installments only 1x. |
 | `coupon-scope.sh` | A scoped coupon discounts only matching lines and is refused when none match. |
 | `customer-isolation.sh` | A customer token gets 401 on the admin API; a customer cannot read or cancel another one's order. |
 | `draft-preview.sh` | A draft is 404 on the public API; the preview link works; a bad token does not. |
 | `payment-plugin.sh` | Installs the fake payment plugin through the Admin API, places an order, pays it, checks a decline. |
+| `installments.sh` | Card installments: no rules; rules without a plugin; rules with a plugin without the flag; rules with the flag (options, rounding, minimum installment, minimum order, a number outside the options, order totals, what the plugin received, Pix/boleto ignore it); scoped coupon + shipping + fee. It changes the installment settings and puts them back. |
 | `shipping-plugin.sh` | Fixed rates at checkout; a failing shipping plugin must leave the checkout usable. |
 
 A scenario that needs a feature this checkout lacks, or a plugin package that was not built, skips with the reason.

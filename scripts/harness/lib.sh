@@ -105,8 +105,13 @@ mk_product() {
 mk_customer() {
   CUSTOMER_EMAIL="${1:-customer-$(rand 6)@harness.test}"
   local pw="Pw-$(rand 12)"
-  api_as "" POST /api/v1/storefront/auth/register \
-    "$(jq -nc --arg e "$CUSTOMER_EMAIL" --arg p "$pw" '{name:"Harness Customer",email:$e,password:$p}')"
+  local try
+  for try in 1 2 3 4 5; do  # registration is limited to 5 a minute: wait and try again on a 429
+    api_as "" POST /api/v1/storefront/auth/register \
+      "$(jq -nc --arg e "$CUSTOMER_EMAIL" --arg p "$pw" '{name:"Harness Customer",email:$e,password:$p}')"
+    [ "$STATUS" = 429 ] || break
+    sleep 15
+  done
   CUSTOMER_TOKEN="$(jqb '.token // empty')"; CUSTOMER_ID="$(jqb '.user.id // empty')"
   CUSTOMER_PASSWORD="$pw"
   [ -n "$CUSTOMER_TOKEN" ] || { echo "mk_customer: HTTP $STATUS $BODY" >&2; return 1; }

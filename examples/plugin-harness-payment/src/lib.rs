@@ -5,9 +5,11 @@
 //! - `handle_webhook` turns `{"external_id", "status"}` into an action, so a scenario can "pay"
 //!   an order by posting to `/api/v1/webhooks/plugins/harness-payment`.
 //!
-//! TODO(installments): the core does not know a `supports_installments` manifest field yet. When
-//! it does, add the field to `manifest.json` (and to the harness scenario `payment-plugin.sh`).
-//! Until then this plugin charges the card in one payment.
+//! Installments: the same code is packaged twice. `manifest.json` (slug `harness-payment`) does not
+//! declare `supports_installments`; `manifest.installments.json` (slug `harness-payment-installments`)
+//! does. The plugin echoes `order.installments` and `order.installment_fee_cents` back in the
+//! payload (`installments`, `installment_fee_cents`, `installments_received`), so a scenario can
+//! check that the core really passed them (or, for the first package, did not).
 use extism_pdk::*;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -27,6 +29,10 @@ struct Order {
     customer_email: Option<String>,
     #[serde(default)]
     payment_method: Option<String>,
+    #[serde(default)]
+    installments: Option<i64>,
+    #[serde(default)]
+    installment_fee_cents: Option<i64>,
 }
 
 #[plugin_fn]
@@ -51,7 +57,9 @@ pub fn create_payment(input: String) -> FnResult<String> {
         "method": method,
         "payment_url": format!("https://harness.invalid/pay/{external_id}"),
         "amount_cents": input.order.total_cents,
-        "installments": 1,
+        "installments": input.order.installments.unwrap_or(1),
+        "installment_fee_cents": input.order.installment_fee_cents.unwrap_or(0),
+        "installments_received": input.order.installments.is_some(),
     });
     Ok(json!({
         "external_id": external_id,

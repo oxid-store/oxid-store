@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs the fake payment plugin through the Admin API (the calls the UI makes), places an order,
-# pays it with the plugin's webhook, and checks a decline. Installments only when the plugin declares support.
+# pays it with the plugin's webhook, and checks a decline. The installment cases are in installments.sh.
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/_init.sh"
 
@@ -42,12 +42,12 @@ else
   expect_status "a declined payment is refused with a client/gateway error, not a crash" 4??
 fi
 
-# Installments: the core only offers them when the active plugin declares support.
+# Installments: this package does not declare supports_installments, so the core offers 1x only.
 if core_has 'supports_installments'; then
   api_as "" GET "/api/v1/storefront/installments?total_cents=100000"
   expect_jq "no installment beyond 1x while the plugin does not declare support" 'length == 1 and .[0].installments == 1'
 else
-  skip "installments: the core has no 'supports_installments' manifest field yet (PR #84 open); the fake plugin charges 1x"
+  skip "installments: the core has no 'supports_installments' manifest field"
 fi
 remove_all_plugins
 finish

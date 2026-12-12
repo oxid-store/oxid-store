@@ -115,7 +115,7 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md), the [Contributor License Agreement](./
 
 ## Documentation
 
-Browse the full documentation portal on [**GitHub Pages (oxid-store.github.io/oxid-store)**](https://oxid-store.github.io/oxid-store/) or read the Markdown sources in [`docs/`](./docs/README.md):
+Browse the full documentation portal on [**docs.oxidstore.com.br**](https://docs.oxidstore.com.br/) or read the Markdown sources in [`docs/`](./docs/README.md):
 
 - [**Documentation Index**](./docs/README.md) — Overview of all 4 user journeys (Store Owner, Storefront Dev, Plugin Author, Core Contributor).
 - [**Production Deploy Guide**](./docs/DEPLOY_GUIDE.md) — 3-minute VPS/Coolify/Portainer deploy using the pre-built GHCR image, HTTPS, backups, and updates.

@@ -17,6 +17,10 @@ pub struct Model {
     pub starts_at: Option<DateTimeWithTimeZone>,
     pub ends_at: Option<DateTimeWithTimeZone>,
     pub is_active: bool,
+    /// Only for a customer with no earlier paid order.
+    pub first_order_only: bool,
+    /// How many orders of the same customer may use it. Null: no limit.
+    pub max_uses_per_customer: Option<i32>,
     pub created_at: DateTimeWithTimeZone,
     pub updated_at: DateTimeWithTimeZone,
 }

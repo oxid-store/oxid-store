@@ -116,6 +116,8 @@ export interface DiscountModel {
   starts_at: string | null
   ends_at: string | null
   is_active: boolean
+  first_order_only: boolean
+  max_uses_per_customer: number | null
   created_at: string
   scope: { kind: 'product' | 'tag' | 'collection'; target: string; label: string }[]
 }

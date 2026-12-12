@@ -102,6 +102,8 @@ const form = reactive({
   maxUses: '' as string | number,
   startsAt: '',
   endsAt: '',
+  firstOrderOnly: false,
+  maxPerCustomer: '' as string | number,
 })
 
 function resetForm() {
@@ -115,6 +117,8 @@ function resetForm() {
   form.maxUses = ''
   form.startsAt = ''
   form.endsAt = ''
+  form.firstOrderOnly = false
+  form.maxPerCustomer = ''
   scopeKind.value = 'all'
   scopeItems.value = []
   productQuery.value = ''
@@ -203,6 +207,8 @@ function startEdit(d: DiscountModel) {
   form.maxUses = d.max_uses ?? ''
   form.startsAt = toLocalInput(d.starts_at)
   form.endsAt = toLocalInput(d.ends_at)
+  form.firstOrderOnly = d.first_order_only
+  form.maxPerCustomer = d.max_uses_per_customer ?? ''
   scopeKind.value = d.scope?.length ? d.scope[0].kind : 'all'
   scopeItems.value = (d.scope ?? []).filter((s) => s.kind === scopeKind.value).map((s) => ({ ...s }))
   nextTick(() => {
@@ -221,6 +227,12 @@ async function submitDiscount() {
         ? Math.round(Number(form.percent) || 0)
         : 0
   const maxUses = form.maxUses === '' || form.maxUses === null ? null : Number(form.maxUses)
+  const maxPerCustomer =
+    form.maxPerCustomer === '' || form.maxPerCustomer === null ? null : Math.round(Number(form.maxPerCustomer))
+  if (maxPerCustomer !== null && !(maxPerCustomer >= 1)) {
+    showError(t('discounts.perCustomerInvalid'))
+    return
+  }
   const startsAt = fromLocalInput(form.startsAt)
   const endsAt = fromLocalInput(form.endsAt)
   if (startsAt && endsAt && new Date(endsAt) < new Date(startsAt)) {
@@ -243,6 +255,8 @@ async function submitDiscount() {
     max_uses: maxUses,
     starts_at: startsAt,
     ends_at: endsAt,
+    first_order_only: form.firstOrderOnly,
+    max_uses_per_customer: maxPerCustomer,
   }
 
   saving.value = true
@@ -384,6 +398,25 @@ onMounted(async () => {
           </div>
         </div>
 
+        <div class="ob-grid-4" style="align-items: end">
+          <div class="field-wrap">
+            <label class="label" id="disc-first-label">{{ t('discounts.fieldFirstOrder') }}</label>
+            <button
+              type="button"
+              class="toggle"
+              role="switch"
+              aria-labelledby="disc-first-label"
+              :aria-checked="form.firstOrderOnly"
+              @click="form.firstOrderOnly = !form.firstOrderOnly"
+            ></button>
+          </div>
+          <div class="field-wrap">
+            <label class="label" for="disc-per-customer">{{ t('discounts.fieldPerCustomer') }}</label>
+            <input id="disc-per-customer" v-model="form.maxPerCustomer" type="number" min="1" step="1" placeholder="1" class="field mono" />
+          </div>
+        </div>
+        <p class="muted disc-small disc-wrap">{{ t('discounts.buyerHint') }}</p>
+
         <div class="field-wrap">
           <label class="label" for="disc-scope">{{ t('discounts.fieldScope') }}</label>
           <select id="disc-scope" v-model="scopeKind" class="field" @change="onScopeKind">
@@ -468,7 +501,13 @@ onMounted(async () => {
                 <td class="mono">{{ formatDiscountValue(d) }}</td>
                 <td class="disc-small-wrap">{{ scopeSummary(d) }}</td>
                 <td class="mono muted">{{ formatCents(d.min_order_cents) }}</td>
-                <td class="mono muted">{{ d.uses_count }} / {{ d.max_uses ?? '∞' }}</td>
+                <td class="mono muted">
+                  {{ d.uses_count }} / {{ d.max_uses ?? '∞' }}
+                  <div v-if="d.first_order_only || d.max_uses_per_customer" class="disc-rules">
+                    <span v-if="d.first_order_only" class="tag">{{ t('discounts.tagFirstOrder') }}</span>
+                    <span v-if="d.max_uses_per_customer" class="tag">{{ t('discounts.tagPerCustomer', { n: d.max_uses_per_customer }) }}</span>
+                  </div>
+                </td>
                 <td class="mono muted disc-small">
                   <template v-if="d.starts_at || d.ends_at">
                     {{ d.starts_at ? formatDateTime(d.starts_at) : '…' }} →
@@ -520,5 +559,7 @@ onMounted(async () => {
 .disc-picker { display: grid; gap: 6px; }
 .disc-results { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .disc-small-wrap { font-size: 12px; max-width: 260px; }
+.disc-wrap { white-space: normal; }
+.disc-rules { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .disc-actions { display: flex; justify-content: flex-end; gap: 8px; }
 </style>

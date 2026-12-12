@@ -57,11 +57,12 @@ pub(crate) async fn attach(
 }
 
 pub(crate) async fn apply_coupon(
+    OptionalAuthUser(user): OptionalAuthUser,
     State(ctx): State<AppContext>,
     Path(id): Path<Uuid>,
     Json(input): Json<ApplyCouponInput>,
 ) -> Result<Response> {
-    let cart = cart::apply_coupon(&ctx, id, &input.code).await?;
+    let cart = cart::apply_coupon(&ctx, id, &input.code, user.map(|u| u.id)).await?;
     format::json(cart)
 }
 

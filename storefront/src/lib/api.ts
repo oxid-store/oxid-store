@@ -94,6 +94,9 @@ export interface CartView {
   subtotal_cents: number
   discount_code?: string | null
   discount_cents?: number
+  /** The coupon is for a first purchase only; for a guest it is checked at checkout. */
+  discount_first_order_only?: boolean
+  discount_max_uses_per_customer?: number | null
   total_cents?: number
 }
 
@@ -310,6 +313,13 @@ export function getCustomerToken(): string | null {
   return localStorage.getItem(CUSTOMER_TOKEN_KEY)
 }
 
+/** Messages the core sends for coupon rules the buyer can hit, shown in Portuguese. */
+const KNOWN_MESSAGES: Record<string, string> = {
+  'this coupon is only for a first purchase': 'Este cupom é válido apenas na primeira compra.',
+  'you already used this coupon': 'Você já usou este cupom.',
+  'enter your e-mail to use this coupon': 'Informe seu e-mail para usar este cupom.',
+}
+
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getCustomerToken()
   const headers = new Headers(options.headers || {})
@@ -327,7 +337,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     } catch {
       // ignore non-JSON error
     }
-    throw new ApiError(msg, res.status)
+    throw new ApiError(KNOWN_MESSAGES[msg] ?? msg, res.status)
   }
 
   const text = await res.text()

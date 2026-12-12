@@ -4,6 +4,8 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 
 ## Unreleased
 
+## 0.0.12-beta · 2026-12-12
+
 ### Added
 
 - Coupons: **First purchase only** and **Uses per customer**. A first-purchase coupon works only for a customer with no paid order; the limit counts the orders of one customer (by account when signed in, else by the e-mail of the order) and ignores canceled orders and expired reservations. The check runs at checkout in the same transaction as the use count, so two orders at the same time cannot both pass. The cart tells the theme (`discount_first_order_only`, `discount_max_uses_per_customer`); the refusals have clear messages, shown by the sample storefront. In the Admin form and list, in the API and in the MCP tools. Old coupons behave as before. Several e-mail addresses can get around it: it limits abuse, it does not stop a determined person.

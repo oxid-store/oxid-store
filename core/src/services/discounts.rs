@@ -1,13 +1,16 @@
 use chrono::Utc;
 use loco_rs::prelude::*;
-use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder, Set};
+use sea_orm::{
+    sea_query::Expr,
+    ColumnTrait, Condition, ConnectionTrait, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, Set,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 use crate::{
-    models::{collection_products, collections, coupon_scopes, discounts, product_tags, products},
+    models::{collection_products, collections, coupon_scopes, discounts, orders, product_tags, products},
     services::{
         audit::{self, AuditActor},
         catalog::slugify,
@@ -20,6 +23,16 @@ const MAX_SCOPE_ENTRIES: usize = 100;
 
 /// Message when a scoped coupon matches nothing in the bag.
 pub const NO_MATCH_MESSAGE: &str = "this coupon does not apply to the items in your bag";
+/// Message when a first-purchase coupon meets a customer who already bought. Themes may match it
+/// to show their own text.
+pub const FIRST_ORDER_MESSAGE: &str = "this coupon is only for a first purchase";
+/// Message when the customer already used the coupon as many times as allowed.
+pub const ALREADY_USED_MESSAGE: &str = "you already used this coupon";
+/// Message when the coupon needs to know the buyer and the order has no e-mail.
+pub const EMAIL_NEEDED_MESSAGE: &str = "enter your e-mail to use this coupon";
+
+/// Orders that count as a purchase: paid, or later in the life of an order.
+const PURCHASE_STATUSES: [&str; 5] = ["paid", "processing", "shipped", "delivered", "returned"];
 
 /// One thing a coupon is limited to. `target` is a product id, a collection id
 /// or a tag slug, by `kind` (`product`, `collection`, `tag`).
@@ -67,11 +80,16 @@ pub struct CreateDiscountInput {
     pub starts_at: Option<chrono::DateTime<chrono::FixedOffset>>,
     pub ends_at: Option<chrono::DateTime<chrono::FixedOffset>>,
     pub is_active: Option<bool>,
+    /// Only for a customer with no earlier paid order. Default false.
+    pub first_order_only: Option<bool>,
+    /// How many orders of one customer may use the coupon (at least 1). Null or omitted: no limit.
+    pub max_uses_per_customer: Option<i32>,
     /// Limits the coupon to products, tags or collections. Empty or missing: the whole store.
     pub scope: Option<Vec<CouponScope>>,
 }
 
-/// Full update (PUT): null `max_uses`, `starts_at` and `ends_at` clear the field.
+/// Full update (PUT): null `max_uses`, `max_uses_per_customer`, `starts_at` and `ends_at` clear the
+/// field, and an omitted `first_order_only` is false.
 #[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 pub struct UpdateDiscountInput {
     pub code: String,
@@ -83,6 +101,10 @@ pub struct UpdateDiscountInput {
     pub starts_at: Option<chrono::DateTime<chrono::FixedOffset>>,
     pub ends_at: Option<chrono::DateTime<chrono::FixedOffset>>,
     pub is_active: Option<bool>,
+    /// Only for a customer with no earlier paid order. Default false.
+    pub first_order_only: Option<bool>,
+    /// How many orders of one customer may use the coupon (at least 1). Null or omitted: no limit.
+    pub max_uses_per_customer: Option<i32>,
     /// Limits the coupon to products, tags or collections. Empty or missing: the whole store.
     pub scope: Option<Vec<CouponScope>>,
 }
@@ -392,6 +414,145 @@ pub async fn find_by_code(
     Ok(item)
 }
 
+/// The window must end after it starts, and a per-customer limit is at least 1.
+pub fn validate_window_and_limits(
+    starts_at: Option<chrono::DateTime<chrono::FixedOffset>>,
+    ends_at: Option<chrono::DateTime<chrono::FixedOffset>>,
+    max_uses_per_customer: Option<i32>,
+) -> Result<()> {
+    if let (Some(starts), Some(ends)) = (starts_at, ends_at) {
+        if ends <= starts {
+            return Err(Error::BadRequest("ends_at must be after starts_at".to_string()));
+        }
+    }
+    if max_uses_per_customer.is_some_and(|n| n < 1) {
+        return Err(Error::BadRequest(
+            "max_uses_per_customer must be at least 1 (omit it for no limit)".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+/// Who is buying, for the rules that look at the buyer's history.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Buyer {
+    /// A signed-in customer: identified by the account.
+    Account(Uuid),
+    /// A guest: identified by the e-mail of the order, trimmed and lowercased.
+    Guest(String),
+    /// A guest with no e-mail: nothing to identify.
+    Unknown,
+}
+
+impl Buyer {
+    pub fn new(customer_id: Option<Uuid>, email: Option<&str>) -> Self {
+        match (customer_id, normalize_email(email)) {
+            (Some(id), _) => Buyer::Account(id),
+            (None, Some(email)) => Buyer::Guest(email),
+            (None, None) => Buyer::Unknown,
+        }
+    }
+}
+
+/// E-mail as compared between orders: trimmed and lowercased. Empty is no e-mail.
+pub fn normalize_email(raw: Option<&str>) -> Option<String> {
+    let email = raw?.trim().to_lowercase();
+    (!email.is_empty()).then_some(email)
+}
+
+/// What a buyer already did, as the coupon rules count it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BuyerHistory {
+    /// Orders of the buyer in a paid or later state.
+    pub purchases: u64,
+    /// Orders of the buyer that used this coupon and still hold the use.
+    pub coupon_uses: u64,
+}
+
+/// Does the coupon look at the buyer at all?
+pub fn has_buyer_rules(discount: &discounts::Model) -> bool {
+    discount.first_order_only || discount.max_uses_per_customer.is_some()
+}
+
+/// Applies the first-purchase and per-customer rules to a history. A first-purchase coupon
+/// is also used once per customer: an order waiting for payment is not a purchase yet, but it
+/// already holds the use, so two checkouts at the same time cannot both get the coupon.
+pub fn check_buyer_history(discount: &discounts::Model, history: &BuyerHistory) -> Result<()> {
+    if discount.first_order_only && history.purchases > 0 {
+        return Err(Error::BadRequest(FIRST_ORDER_MESSAGE.to_string()));
+    }
+    let limit = match (discount.first_order_only, discount.max_uses_per_customer) {
+        (true, Some(n)) => Some(i64::from(n).min(1)),
+        (true, None) => Some(1),
+        (false, n) => n.map(i64::from),
+    };
+    if limit.is_some_and(|limit| history.coupon_uses as i64 >= limit) {
+        return Err(Error::BadRequest(ALREADY_USED_MESSAGE.to_string()));
+    }
+    Ok(())
+}
+
+fn buyer_condition(buyer: &Buyer) -> Option<Condition> {
+    match buyer {
+        Buyer::Account(id) => Some(Condition::all().add(orders::Column::CustomerId.eq(*id))),
+        Buyer::Guest(email) => {
+            let same = Expr::cust_with_values(
+                "lower(btrim(orders.customer_email)) = $1",
+                [email.as_str()],
+            );
+            Some(Condition::all().add(same))
+        }
+        Buyer::Unknown => None,
+    }
+}
+
+/// Counts what the buyer did before. Cancelled orders and reservations that ran out are not
+/// counted, so a released order never burns a use.
+pub async fn buyer_history<C: ConnectionTrait>(
+    db: &C,
+    buyer: &Buyer,
+    code: &str,
+) -> Result<BuyerHistory> {
+    let Some(who) = buyer_condition(buyer) else {
+        return Ok(BuyerHistory::default());
+    };
+    let now = Utc::now().fixed_offset();
+    let purchases = orders::Entity::find()
+        .filter(who.clone())
+        .filter(orders::Column::Status.is_in(PURCHASE_STATUSES))
+        .count(db)
+        .await?;
+    let holds_use = Condition::any()
+        .add(orders::Column::Status.ne("pending_payment"))
+        .add(orders::Column::ReservationExpiresAt.is_null())
+        .add(orders::Column::ReservationExpiresAt.gt(now));
+    let coupon_uses = orders::Entity::find()
+        .filter(who)
+        .filter(orders::Column::DiscountCode.eq(code))
+        .filter(orders::Column::Status.ne("canceled"))
+        .filter(holds_use)
+        .count(db)
+        .await?;
+    Ok(BuyerHistory { purchases, coupon_uses })
+}
+
+/// Final check at checkout, inside the transaction that holds the coupon row. Does nothing for a
+/// coupon without these rules, so old coupons behave as before.
+pub async fn enforce_buyer_rules<C: ConnectionTrait>(
+    db: &C,
+    discount: &discounts::Model,
+    buyer: &Buyer,
+) -> Result<()> {
+    if !has_buyer_rules(discount) {
+        return Ok(());
+    }
+    if *buyer == Buyer::Unknown {
+        return Err(Error::BadRequest(EMAIL_NEEDED_MESSAGE.to_string()));
+    }
+    let history = buyer_history(db, buyer, &discount.code).await?;
+    check_buyer_history(discount, &history)
+}
+
 fn discount_snapshot(d: &discounts::Model, scope: &[CouponScope]) -> Value {
     let scope: Vec<String> = scope.iter().map(|r| format!("{}:{}", r.kind, r.target)).collect();
     json!({
@@ -405,6 +566,8 @@ fn discount_snapshot(d: &discounts::Model, scope: &[CouponScope]) -> Value {
         "starts_at": d.starts_at,
         "ends_at": d.ends_at,
         "is_active": d.is_active,
+        "first_order_only": d.first_order_only,
+        "max_uses_per_customer": d.max_uses_per_customer,
     })
 }
 
@@ -436,6 +599,8 @@ pub async fn create_discount(
         ));
     }
 
+    validate_window_and_limits(input.starts_at, input.ends_at, input.max_uses_per_customer)?;
+
     if find_by_code(ctx, &code).await?.is_some() {
         return Err(Error::BadRequest(format!("coupon code '{code}' already exists")));
     }
@@ -455,6 +620,8 @@ pub async fn create_discount(
         starts_at: Set(input.starts_at),
         ends_at: Set(input.ends_at),
         is_active: Set(input.is_active.unwrap_or(true)),
+        first_order_only: Set(input.first_order_only.unwrap_or(false)),
+        max_uses_per_customer: Set(input.max_uses_per_customer),
         created_at: Set(now),
         updated_at: Set(now),
     }
@@ -511,13 +678,7 @@ pub async fn update_discount(
             "fixed_amount value (in cents) must be greater than zero".to_string(),
         ));
     }
-    if let (Some(starts), Some(ends)) = (input.starts_at, input.ends_at) {
-        if ends < starts {
-            return Err(Error::BadRequest(
-                "ends_at must be after starts_at".to_string(),
-            ));
-        }
-    }
+    validate_window_and_limits(input.starts_at, input.ends_at, input.max_uses_per_customer)?;
     if let Some(other) = find_by_code(ctx, &code).await? {
         if other.id != id {
             return Err(Error::BadRequest(format!("coupon code '{code}' already exists")));
@@ -537,6 +698,8 @@ pub async fn update_discount(
     active.starts_at = Set(input.starts_at);
     active.ends_at = Set(input.ends_at);
     active.is_active = Set(is_active);
+    active.first_order_only = Set(input.first_order_only.unwrap_or(false));
+    active.max_uses_per_customer = Set(input.max_uses_per_customer);
     active.updated_at = Set(Utc::now().fixed_offset());
     let updated = active.update(&ctx.db).await?;
     replace_scope(&ctx.db, id, &scope).await?;
@@ -637,6 +800,8 @@ mod tests {
             starts_at: None,
             ends_at: None,
             is_active: true,
+            first_order_only: false,
+            max_uses_per_customer: None,
             created_at: now,
             updated_at: now,
         }
@@ -752,5 +917,128 @@ mod tests {
         let c = coupon("free_shipping", 0, 0);
         assert_eq!(evaluate_scoped(&c, &[rule("tag", "retro")], &lines, 1_500).unwrap(), 1_500);
         assert!(evaluate_scoped(&c, &[rule("tag", "x")], &lines, 1_500).is_err());
+    }
+
+    fn buyer_coupon(first: bool, per_customer: Option<i32>) -> discounts::Model {
+        discounts::Model {
+            first_order_only: first,
+            max_uses_per_customer: per_customer,
+            ..coupon("percentage", 10, 0)
+        }
+    }
+
+    fn history(purchases: u64, coupon_uses: u64) -> BuyerHistory {
+        BuyerHistory { purchases, coupon_uses }
+    }
+
+    #[test]
+    fn first_order_coupon_accepts_a_buyer_with_no_purchase() {
+        let c = buyer_coupon(true, None);
+        assert!(check_buyer_history(&c, &history(0, 0)).is_ok());
+    }
+
+    #[test]
+    fn first_order_coupon_refuses_a_buyer_who_already_bought() {
+        let c = buyer_coupon(true, None);
+        let err = check_buyer_history(&c, &history(1, 0)).unwrap_err();
+        assert!(err.to_string().contains(FIRST_ORDER_MESSAGE));
+    }
+
+    #[test]
+    fn first_order_coupon_is_held_by_an_order_waiting_payment() {
+        // The earlier order is not paid (no purchase) but holds the use.
+        let c = buyer_coupon(true, None);
+        let err = check_buyer_history(&c, &history(0, 1)).unwrap_err();
+        assert!(err.to_string().contains(ALREADY_USED_MESSAGE));
+    }
+
+    #[test]
+    fn a_released_order_does_not_burn_the_use() {
+        // The history counts only live orders: a canceled one arrives here as zero uses.
+        let c = buyer_coupon(true, Some(1));
+        assert!(check_buyer_history(&c, &history(0, 0)).is_ok());
+    }
+
+    #[test]
+    fn per_customer_limit_allows_up_to_the_limit() {
+        let c = buyer_coupon(false, Some(2));
+        assert!(check_buyer_history(&c, &history(5, 0)).is_ok());
+        assert!(check_buyer_history(&c, &history(5, 1)).is_ok());
+        let err = check_buyer_history(&c, &history(5, 2)).unwrap_err();
+        assert!(err.to_string().contains(ALREADY_USED_MESSAGE));
+    }
+
+    #[test]
+    fn no_limit_means_no_check() {
+        let c = buyer_coupon(false, None);
+        assert!(!has_buyer_rules(&c));
+        assert!(check_buyer_history(&c, &history(50, 50)).is_ok());
+    }
+
+    #[test]
+    fn first_order_and_a_limit_above_one_still_use_once() {
+        let c = buyer_coupon(true, Some(3));
+        assert!(check_buyer_history(&c, &history(0, 1)).is_err());
+    }
+
+    #[test]
+    fn guest_email_is_trimmed_and_lowercased() {
+        assert_eq!(normalize_email(Some("  Ana@Mail.COM ")), Some("ana@mail.com".into()));
+        assert_eq!(normalize_email(Some("   ")), None);
+        assert_eq!(normalize_email(None), None);
+        assert_eq!(
+            Buyer::new(None, Some(" A@B.com ")),
+            Buyer::Guest("a@b.com".into())
+        );
+    }
+
+    #[test]
+    fn signed_in_customer_is_identified_by_the_account() {
+        let id = Uuid::new_v4();
+        assert_eq!(Buyer::new(Some(id), Some("x@y.com")), Buyer::Account(id));
+        assert_eq!(Buyer::new(None, None), Buyer::Unknown);
+    }
+
+    #[test]
+    fn window_must_end_after_it_starts() {
+        let start = chrono::DateTime::parse_from_rfc3339("2026-03-01T00:00:00-03:00").unwrap();
+        let end = chrono::DateTime::parse_from_rfc3339("2026-03-31T23:59:59-03:00").unwrap();
+        assert!(validate_window_and_limits(Some(start), Some(end), None).is_ok());
+        assert!(validate_window_and_limits(Some(start), None, None).is_ok());
+        assert!(validate_window_and_limits(None, Some(end), None).is_ok());
+        let err = validate_window_and_limits(Some(end), Some(start), None).unwrap_err();
+        assert!(err.to_string().contains("ends_at must be after starts_at"));
+        assert!(validate_window_and_limits(Some(start), Some(start), None).is_err());
+    }
+
+    #[test]
+    fn per_customer_limit_must_be_at_least_one() {
+        assert!(validate_window_and_limits(None, None, Some(1)).is_ok());
+        assert!(validate_window_and_limits(None, None, Some(0)).is_err());
+        assert!(validate_window_and_limits(None, None, Some(-2)).is_err());
+    }
+
+    #[test]
+    fn inputs_parse_dates_with_offset_and_null_clears() {
+        let input: CreateDiscountInput = serde_json::from_value(json!({
+            "code": "A", "name": "A", "discount_type": "percentage", "value": 10,
+            "starts_at": "2026-03-01T00:00:00-03:00", "ends_at": "2026-03-31T23:59:59Z",
+            "first_order_only": true, "max_uses_per_customer": 2
+        }))
+        .unwrap();
+        assert!(input.starts_at.is_some() && input.ends_at.is_some());
+        assert_eq!(input.first_order_only, Some(true));
+        let cleared: UpdateDiscountInput = serde_json::from_value(json!({
+            "code": "A", "name": "A", "discount_type": "percentage", "value": 10,
+            "starts_at": null
+        }))
+        .unwrap();
+        assert!(cleared.starts_at.is_none() && cleared.ends_at.is_none());
+        assert!(cleared.max_uses_per_customer.is_none());
+        let bad = serde_json::from_value::<CreateDiscountInput>(json!({
+            "code": "A", "name": "A", "discount_type": "percentage", "value": 10,
+            "starts_at": "2026-03-01"
+        }));
+        assert!(bad.is_err());
     }
 }

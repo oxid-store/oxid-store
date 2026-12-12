@@ -43,7 +43,7 @@ the checkout refuse it.
 - `POST /api/v1/storefront/carts`
   - No body needed: the cart always uses the store currency. Accepts optional `Authorization: Bearer <customer_jwt>`.
 - `GET /api/v1/storefront/carts/{id}`
-  - Returns `items`, `items_count`, `subtotal_cents`, `discount_code`, `discount_cents`, and `total_cents`.
+  - Returns `items`, `items_count`, `subtotal_cents`, `discount_code`, `discount_cents`, `discount_first_order_only`, `discount_max_uses_per_customer`, and `total_cents`.
 - `POST /api/v1/storefront/carts/{id}/items`
   - Body: `{ "variant_id": "<uuid>", "quantity": 1 }`. Validates active product and `available_stock`.
 - `PATCH /api/v1/storefront/carts/{id}/items/{item_id}`
@@ -51,6 +51,7 @@ the checkout refuse it.
 - `DELETE /api/v1/storefront/carts/{id}/items/{item_id}`
 - `POST /api/v1/storefront/carts/{id}/coupon`
   - Body: `{ "code": "WELCOME10" }`. Validates eligibility, date window, usage limit, and minimum order value.
+  - A coupon can be for a first purchase only (`discount_first_order_only`) or limited per customer (`discount_max_uses_per_customer`). This public endpoint never looks up an e-mail, so it does not tell whether an address has bought: for a guest it accepts the coupon and the cart carries those two fields, so the theme can warn that it is checked at checkout. With a customer token the customer's own history is checked here. Checkout is the final check and answers `400` with `this coupon is only for a first purchase`, `you already used this coupon` or `enter your e-mail to use this coupon`; themes can match these texts to show their own.
 - `DELETE /api/v1/storefront/carts/{id}/coupon`
 - `POST /api/v1/storefront/carts/{id}/attach` *(Requires Customer JWT)*
 

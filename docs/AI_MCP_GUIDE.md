@@ -56,7 +56,7 @@ claude mcp add --transport http oxidstore http://localhost:5150/api/v1/mcp \
 - **Import and catalog review (`catalog`):** `get_import_schema`, `create_catalog_import`, `add_catalog_import_rows`, `get_catalog_import`, `apply_catalog_import`, `revert_catalog_import`, `list_catalog_imports`, `check_catalog_health` (see [Importing Spreadsheets](#importing-spreadsheets))
 - **Customers (`customers`):** `list_customers`, `get_customer`, `update_customer`, `toggle_customer` (block/unblock), `export_customer` (privacy data export)
   - Customers expose and accept `document` (normalized generic tax ID), `phone`, and `external_id` (admin only).
-- **Discounts (`discounts`):** `list_discounts`, `create_discount`, `update_discount`, `toggle_discount`, `delete_discount`
+- **Discounts (`discounts`):** `list_discounts`, `create_discount`, `update_discount`, `toggle_discount`, `delete_discount` (dates, first purchase and per-customer limit: see [Coupons](#coupons))
 - **Plugins (`plugins`):** `list_plugins`, `get_plugin`, `toggle_plugin`, `update_plugin_config`, `test_plugin`, `list_plugin_versions`
 - **Webhooks (`webhooks`):** `list_webhooks`, `get_webhook`, `create_webhook`, `update_webhook`, `delete_webhook`, `rotate_webhook_secret`, `send_webhook_test`, `list_webhook_deliveries`, `redeliver_webhook`
 - **After-sales (`after_sales`):** `get_order_after_sales`, `create_shipment`, `update_shipment`, `list_returns`, `create_return`, `update_return`, `create_refund`, `update_refund`
@@ -70,6 +70,36 @@ Tools that delete data (`delete_product`, `delete_variant`, `delete_collection`,
 Secret plugin settings are returned as `••••••••`. `toggle_plugin` refuses to enable a plugin with empty required settings. Every MCP write tool call is recorded in the Admin **Audit Log** (`/admin/audit-logs`) under actor type `api_token` (token name and prefix only; raw tokens are never logged).
 
 > **Money Rule for AI Agents:** All `*_cents` arguments (`price_cents`, `compare_at_price_cents`, `cost_cents`, `min_order_cents`, `value` for `fixed_amount` coupons) are always integer cents (`i64`). Example: `$49.90` = `4990`.
+
+### Coupons
+
+`create_discount` and `update_discount` take these fields. `list_discounts` returns all of them.
+
+- **Scope** (`scope`): a list of `{ "kind": "product" | "tag" | "collection", "target": ... }`. `target` is a product id, a collection id or a tag name. A line is discounted if it matches any entry; the percentage or amount and the minimum order count only the matching items. Empty or omitted: the whole store.
+- **Dates** (`starts_at`, `ends_at`): ISO 8601 with an offset, for example `2026-03-01T00:00:00-03:00`. The coupon is refused before the start and after the end. `ends_at` must be later than `starts_at`. A date without an offset is refused.
+- **First purchase** (`first_order_only`, `true` or `false`): only for a customer with no paid order yet. An order that is canceled, or still waiting for payment, is not a purchase. The check runs at checkout, by account when the customer is signed in, else by the e-mail of the order (trimmed, any letter case).
+- **Uses per customer** (`max_uses_per_customer`, at least 1, or `null` for no limit): how many orders of the same customer may use the coupon. Canceled orders, and orders whose payment time ran out, do not count. A first-purchase coupon is always used once per customer, even if you send a higher number.
+
+> **Update replaces everything.** `update_discount` is a full replacement, not a patch. Any optional limit you leave out is cleared: `max_uses`, `min_order_cents`, `starts_at`, `ends_at`, `max_uses_per_customer`, the `scope` (the coupon then applies to the whole store) and `first_order_only` (back to `false`). Call `list_discounts` first and send back what you want to keep. `null` clears a date or limit on purpose.
+
+These are examples to adapt, not defaults:
+
+*Example: 20% only on products tagged `retro`.*
+
+```json
+{ "code": "RETRO20", "name": "Retro 20%", "discount_type": "percentage", "value": 20,
+  "scope": [{ "kind": "tag", "target": "retro" }] }
+```
+
+*Example: welcome coupon, first purchase only, 10%, valid during March.*
+
+```json
+{ "code": "WELCOME10", "name": "Welcome", "discount_type": "percentage", "value": 10,
+  "first_order_only": true,
+  "starts_at": "2026-03-01T00:00:00-03:00", "ends_at": "2026-03-31T23:59:59-03:00" }
+```
+
+People can have several e-mail addresses, so first-purchase and per-customer limits reduce abuse but do not stop someone determined. Each address counts as a different customer when the buyer is not signed in.
 
 ### Card installments
 

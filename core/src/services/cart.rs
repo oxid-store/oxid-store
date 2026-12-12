@@ -71,6 +71,11 @@ pub struct CartView {
     pub subtotal_cents: i64,
     pub discount_code: Option<String>,
     pub discount_cents: i64,
+    /// The coupon is for a first purchase only. It cannot be checked for a guest until checkout,
+    /// so the theme can warn that it will be checked there.
+    pub discount_first_order_only: bool,
+    /// How many orders of one customer may use the coupon. Null: no limit.
+    pub discount_max_uses_per_customer: Option<i32>,
     pub total_cents: i64,
     pub created_at: chrono::DateTime<chrono::FixedOffset>,
     pub updated_at: chrono::DateTime<chrono::FixedOffset>,
@@ -122,6 +127,8 @@ pub async fn get_cart(ctx: &AppContext, cart_id: Uuid) -> Result<CartView> {
             subtotal_cents: 0,
             discount_code: cart.discount_code,
             discount_cents: 0,
+            discount_first_order_only: false,
+            discount_max_uses_per_customer: None,
             total_cents: 0,
             created_at: cart.created_at,
             updated_at: cart.updated_at,
@@ -201,8 +208,12 @@ pub async fn get_cart(ctx: &AppContext, cart_id: Uuid) -> Result<CartView> {
     }
 
     let mut discount_cents = 0i64;
+    let mut first_order_only = false;
+    let mut max_uses_per_customer = None;
     if let Some(code) = &cart.discount_code {
         if let Ok(Some(discount)) = discounts::find_by_code(ctx, code).await {
+            first_order_only = discount.first_order_only;
+            max_uses_per_customer = discount.max_uses_per_customer;
             let lines: Vec<(Uuid, i64)> =
                 items.iter().map(|i| (i.product_id, i.line_total_cents)).collect();
             if let Ok(val) = discounts::evaluate_for_cart(&ctx.db, &discount, &lines, 0).await {
@@ -222,13 +233,23 @@ pub async fn get_cart(ctx: &AppContext, cart_id: Uuid) -> Result<CartView> {
         subtotal_cents,
         discount_code: cart.discount_code,
         discount_cents,
+        discount_first_order_only: first_order_only,
+        discount_max_uses_per_customer: max_uses_per_customer,
         total_cents,
         created_at: cart.created_at,
         updated_at: cart.updated_at,
     })
 }
 
-pub async fn apply_coupon(ctx: &AppContext, cart_id: Uuid, raw_code: &str) -> Result<CartView> {
+/// `signed_in` is the customer of the request, if any. Only a signed-in customer is checked against
+/// their own order history here. A guest is not: the endpoint is public, so answering by e-mail
+/// would tell anyone whether an address has bought. Checkout is the final check.
+pub async fn apply_coupon(
+    ctx: &AppContext,
+    cart_id: Uuid,
+    raw_code: &str,
+    signed_in: Option<Uuid>,
+) -> Result<CartView> {
     let view = get_cart(ctx, cart_id).await?;
     let code = discounts::normalize_code(raw_code);
     let discount = discounts::find_by_code(ctx, &code)
@@ -238,6 +259,9 @@ pub async fn apply_coupon(ctx: &AppContext, cart_id: Uuid, raw_code: &str) -> Re
     let lines: Vec<(Uuid, i64)> =
         view.items.iter().map(|i| (i.product_id, i.line_total_cents)).collect();
     discounts::evaluate_for_cart(&ctx.db, &discount, &lines, 0).await?;
+    if let Some(id) = signed_in {
+        discounts::enforce_buyer_rules(&ctx.db, &discount, &discounts::Buyer::Account(id)).await?;
+    }
 
     let cart = carts::Entity::find_by_id(cart_id)
         .one(&ctx.db)

@@ -54,6 +54,10 @@ items. If nothing in the bag matches, the customer sees that the coupon does not
 price on request or sold only by subscription are never discounted. Coupons you already have keep
 applying to the whole store.
 
+### First purchase and uses per customer
+
+In **Coupons**, turn on **First purchase only** for a welcome coupon: it works for a customer who has no paid order yet. **Uses per customer** limits how many orders of the same customer can use a coupon (empty means no limit). Canceled orders do not count. Signed-in customers are recognized by their account; others by the e-mail typed at checkout. The coupon is checked when the order is placed, so the cart accepts it and a customer who does not qualify sees a clear message at checkout. People can use several e-mail addresses, so this reduces abuse but does not stop someone determined.
+
 ### Coupon links
 
 Add `?cupom=CODE` to any store address, for example `https://your-store.com/?cupom=WELCOME10`. The

@@ -367,6 +367,11 @@ Written down so they are not lost. None of them has a date.
   `review_count` and the data for `aggregateRating`; the sample theme still has to show them.
 - [ ] Reviews: tell the owner when a review is waiting (a line in the daily alert digest), and let
   a customer vote a review helpful.
+- [ ] Backup from inside the tool: the owner picks a destination (a folder on disk, or S3 and
+  compatible services such as R2 and MinIO) and the store writes its backup there. It covers the
+  database and the `storage/` folder, encrypted before it leaves, with a restore that is tested.
+  The design is still open (database dump inside the image or in Rust, scheduling and retention,
+  S3 as a storage plugin, restore flow). Until then, back up the database and `storage/` by hand.
 - [ ] Draft preview for pages other than products (categories, institutional pages).
 - [ ] Test storefront at its own address: serve a second storefront build (for example a new
   home) from the core under a signed link, kept out of search engines.

@@ -40,6 +40,7 @@ pub mod downloads;
 pub mod product_files;
 pub mod plugin_read;
 pub mod privacy;
+pub mod reviews;
 pub mod rate_limit;
 pub mod seo;
 pub mod storage;

@@ -19,6 +19,7 @@ import OrderDetailView from './views/OrderDetailView.vue'
 import ReturnsView from './views/ReturnsView.vue'
 import ImportsView from './views/ImportsView.vue'
 import MessagesView from './views/MessagesView.vue'
+import ReviewsView from './views/ReviewsView.vue'
 import CustomersView from './views/CustomersView.vue'
 import CustomerDetailView from './views/CustomerDetailView.vue'
 import PluginsView from './views/PluginsView.vue'
@@ -52,6 +53,7 @@ const router = createRouter({
     { path: '/orders/:id', name: 'order-detail', component: OrderDetailView },
     { path: '/returns', name: 'returns', component: ReturnsView },
     { path: '/messages', name: 'messages', component: MessagesView },
+    { path: '/reviews', name: 'reviews', component: ReviewsView },
     { path: '/customers', name: 'customers', component: CustomersView },
     { path: '/customers/:id', name: 'customer-detail', component: CustomerDetailView },
     { path: '/storefront', name: 'storefront', component: StorefrontView, meta: { owner: true } },

@@ -323,6 +323,10 @@ pub struct StorefrontProductDetail {
     pub tags: Vec<ProductTag>,
     pub variants: Vec<StorefrontVariantDto>,
     pub images: Vec<product_images::Model>,
+    /// Mean of the approved reviews (two decimals). Null with no reviews or with reviews off.
+    pub avg_rating: Option<f64>,
+    /// Approved reviews. Zero with reviews off.
+    pub review_count: i64,
     pub created_at: chrono::DateTime<chrono::FixedOffset>,
     pub updated_at: chrono::DateTime<chrono::FixedOffset>,
 }
@@ -362,6 +366,8 @@ impl From<ProductDetail> for StorefrontProductDetail {
                 })
                 .collect(),
             images: p.images,
+            avg_rating: None,
+            review_count: 0,
             created_at: p.created_at,
             updated_at: p.updated_at,
         }
@@ -912,7 +918,9 @@ pub async fn list_storefront_products(
     ctx: &AppContext,
     filter: ListProductsFilter,
 ) -> Result<PaginatedStorefrontProducts> {
-    Ok(list_products(ctx, true, filter).await?.into())
+    let mut page: PaginatedStorefrontProducts = list_products(ctx, true, filter).await?.into();
+    crate::services::reviews::attach_ratings(ctx, &mut page.items).await?;
+    Ok(page)
 }
 
 const PREVIEW_TTL_SECS: i64 = 3600;
@@ -957,14 +965,18 @@ pub async fn get_preview_product_by_slug(
         return Err(Error::NotFound);
     }
     let mut hydrated = hydrate_products(&ctx.db, vec![product]).await?;
-    Ok(hydrated.pop().ok_or_else(|| Error::NotFound)?.into())
+    let mut detail: StorefrontProductDetail = hydrated.pop().ok_or_else(|| Error::NotFound)?.into();
+    crate::services::reviews::attach_ratings(ctx, std::slice::from_mut(&mut detail)).await?;
+    Ok(detail)
 }
 
 pub async fn get_storefront_product_by_slug(
     ctx: &AppContext,
     slug: &str,
 ) -> Result<StorefrontProductDetail> {
-    Ok(get_active_product_by_slug(ctx, slug).await?.into())
+    let mut detail: StorefrontProductDetail = get_active_product_by_slug(ctx, slug).await?.into();
+    crate::services::reviews::attach_ratings(ctx, std::slice::from_mut(&mut detail)).await?;
+    Ok(detail)
 }
 
 fn product_audit_snapshot(p: &ProductDetail) -> Value {

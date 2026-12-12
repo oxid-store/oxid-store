@@ -13,6 +13,7 @@ const PATHS = {
   imports: 'M12 3v12M7 10l5 5 5-5M4 19h16',
   returns: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
   messages: 'M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
+  reviews: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
   customers: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',
   discounts: 'M3 3h8l10 10-8 8L3 11zM7.5 7.5h.01',
   storefront: 'M4 10v11h16V10M2 10l2-7h16l2 7zM9 21v-6h6v6',

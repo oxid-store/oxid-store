@@ -6,7 +6,7 @@ import { useFeedback } from '../composables/useFeedback'
 import FeedbackBar from '../components/FeedbackBar.vue'
 import { confirmDanger } from '../lib/confirm'
 
-const ALL_SCOPES = ['catalog', 'orders', 'customers', 'discounts', 'plugins', 'webhooks', 'after_sales', 'system'] as const
+const ALL_SCOPES = ['catalog', 'orders', 'customers', 'discounts', 'plugins', 'webhooks', 'after_sales', 'system', 'reviews'] as const
 
 const tokens = ref<ApiTokenView[]>([])
 const loading = ref(true)

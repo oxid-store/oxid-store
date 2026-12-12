@@ -338,6 +338,28 @@ that case.
 
 ---
 
+## Product Reviews
+
+Off until the owner turns on `reviews_enabled` (in `GET /api/v1/storefront/settings`). When it is off, the list answers `404` and `avg_rating` is `null`, so a theme shows nothing.
+
+| Method and path | Use |
+| :--- | :--- |
+| `GET /api/v1/storefront/products/{slug}/reviews?page=&per_page=` | Public. `{ summary: { average, count, histogram: {"1".."5"} }, items: [{ id, rating, title, body, author, images: [url], owner_reply, created_at }], page, per_page, total }`. Approved reviews only, newest first. `author` is "Maria L.". |
+| `GET /api/v1/storefront/products/{slug}/reviews/eligibility` | Customer token. `{ enabled, eligible, reason, review }`. `reason`: `ok`, `not_purchased`, `already_reviewed` (then `review` is the customer's own, with its `status`), `disabled`. |
+| `POST /api/v1/storefront/products/{slug}/reviews` | Customer token. `{ "rating": 1-5, "title": "optional, max 120", "body": "10-2000 characters, plain text" }`. `403` without a purchase, `409` if already reviewed, `429` when limited. It starts as `pending`. |
+| `PATCH /api/v1/storefront/reviews/{id}` | Customer token, own review. Any of `rating`, `title`, `body`. Goes back to `pending`. |
+| `DELETE /api/v1/storefront/reviews/{id}` | Customer token, own review. |
+| `POST /api/v1/storefront/reviews/{id}/images` | Customer token, multipart field `file` (JPEG, PNG, WebP or GIF, up to 5 MB, 3 per review). Returns the review; it goes back to `pending`. |
+| `DELETE /api/v1/storefront/reviews/{id}/images/{image_id}` | Customer token, own review. |
+
+- Create the review first, then upload the photos to the returned `id`. Tell the customer it appears after the store approves it, and show a customer's own pending review from `eligibility`.
+- Product lists and details carry `avg_rating` (two decimals, `null` without approved reviews) and `review_count`, with no extra request per product.
+- Print review text as text, never as HTML. Open photos with `loading="lazy"` and an `alt`.
+- **Search engines:** when `review_count > 0`, add `aggregateRating` to the product's JSON-LD: `{ "@type": "AggregateRating", "ratingValue": avg_rating, "reviewCount": review_count }`. You can also add each review as `Review` with `author`, `reviewRating.ratingValue` and `reviewBody`. Only describe what is visible on the page, and only approved reviews.
+- Show the write form only when `eligibility.eligible` is true; the server checks again on every write.
+
+---
+
 ## Orders After the Sale (Tracking and Returns)
 
 All routes need the customer token and only reach the customer's own orders.

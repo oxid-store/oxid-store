@@ -149,6 +149,26 @@ tag, and public addresses come from `APP_HOST`, never from the request.
 
 ---
 
+### Product Reviews and Photo Uploads
+
+- Off by default. Only a signed-in customer who has a paid, processing, shipped or delivered order
+  with the product can review it; the server checks this on every write, one review per customer and
+  product (database `UNIQUE`), and someone else's review answers `404`.
+- Nothing is public before the owner approves it. Public lists show first name and the initial of the
+  last name only, never the e-mail. Draft and archived products expose no reviews.
+- Text is plain: control characters are dropped and anything that looks like an HTML tag is refused.
+  Themes must still print it as text, never as HTML.
+- Photos: at most 3 per review, 5 MB each; the type is decided from the first bytes (JPEG, PNG, WebP,
+  GIF), never from the file name or `Content-Type`, so SVG, HTML and scripts are refused. EXIF, XMP and
+  comments of JPEG, and text, EXIF and time chunks of PNG, are removed (WebP and GIF are stored as sent).
+  Files are stored with the active storage provider under `reviews/<review>/<id>.<ext>`; the address is
+  not secret, so a photo of a review not yet approved is reachable by someone who knows the exact link.
+- Limits: reviews per address (20 an hour) and per customer (10 an hour); photos per address (30 an
+  hour) and per customer (15 an hour). Counters are per process, like the other limits.
+- Deleting or anonymizing a customer deletes their reviews and photo files, and the data export lists
+  their reviews.
+- MCP: the `reviews` scope covers moderation. Review text is untrusted input for an agent.
+
 ### Personal Data
 
 - Account deletion needs the password and anonymizes in one transaction, including copies in the event

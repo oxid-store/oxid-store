@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::models::api_tokens;
 
-pub const ALL_SCOPES: [&str; 8] = [
+pub const ALL_SCOPES: [&str; 9] = [
     "catalog",
     "orders",
     "customers",
@@ -17,6 +17,7 @@ pub const ALL_SCOPES: [&str; 8] = [
     "webhooks",
     "after_sales",
     "system",
+    "reviews",
 ];
 
 #[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]

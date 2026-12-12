@@ -51,6 +51,13 @@ pub const CUSTOMER_CODE: Limit = Limit::new("customer-code", 20, 15 * 60);
 /// Sign-in codes sent to one e-mail (customers).
 pub const CUSTOMER_CODE_EMAIL: Limit = Limit::new("customer-code-email", 3, 15 * 60);
 
+/// Sign-in with a provider (Google): attempts started from one address.
+pub const SOCIAL_START: Limit = Limit::new("social-start", 30, 15 * 60);
+/// Provider redirects handled for one address.
+pub const SOCIAL_CALLBACK: Limit = Limit::new("social-callback", 30, 15 * 60);
+/// Login codes traded for a session from one address.
+pub const SOCIAL_EXCHANGE: Limit = Limit::new("social-exchange", 40, 15 * 60);
+
 /// Above this size, expired counters are dropped before adding a new one.
 const MAX_ENTRIES: usize = 10_000;
 
@@ -204,6 +211,18 @@ pub async fn download(request: Request, next: Next) -> Response {
 
 pub async fn customer_code(request: Request, next: Next) -> Response {
     limited(CUSTOMER_CODE, request, next).await
+}
+
+pub async fn social_start(request: Request, next: Next) -> Response {
+    limited(SOCIAL_START, request, next).await
+}
+
+pub async fn social_callback(request: Request, next: Next) -> Response {
+    limited(SOCIAL_CALLBACK, request, next).await
+}
+
+pub async fn social_exchange(request: Request, next: Next) -> Response {
+    limited(SOCIAL_EXCHANGE, request, next).await
 }
 
 pub async fn reset(request: Request, next: Next) -> Response {

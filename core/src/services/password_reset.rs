@@ -147,6 +147,8 @@ pub async fn reset(ctx: &AppContext, input: ResetPasswordInput, ip: Option<Strin
     active.token_version = Set(next_version);
     active.updated_at = Set(now);
     active.update(&ctx.db).await?;
+    // The link came by e-mail: the mailbox is theirs.
+    super::social_login::mark_email_verified(&ctx.db, id).await?;
 
     audit::record(
         &ctx.db,

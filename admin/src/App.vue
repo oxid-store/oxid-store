@@ -91,6 +91,7 @@ const navGroups = computed(() => [
       { to: '/webhooks', icon: 'webhooks' as NavIconName, label: t('nav.webhooks') },
       { to: '/chat', icon: 'ai' as NavIconName, label: t('nav.aiChat') },
       { to: '/ai', icon: 'ai' as NavIconName, label: t('nav.ai') },
+      { to: '/social-login', icon: 'customers' as NavIconName, label: t('nav.social') },
     ],
   },
   {

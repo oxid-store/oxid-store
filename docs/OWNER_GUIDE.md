@@ -85,6 +85,16 @@ Customers can download their data and delete their account on their own. Admins 
 them from the customer page. Deleting anonymizes orders and keeps them for tax records. It cannot be
 undone.
 
+## Sign in with Google
+
+In the Admin, open **Social login** to let customers sign in with their Google account. Create an
+"OAuth client ID" (type Web application) in the Google Cloud Console, paste the Client ID and
+Client Secret here, copy the redirect URI shown on the page into the Google console, and turn it on.
+The secret is saved encrypted and is never shown again. Until it is on and complete, no Google
+button appears and customers keep signing in as before. The theme must also show the button; see
+the storefront guide. If the Google e-mail belongs to a customer who already has an account, the
+two are joined, but only when Google confirms that e-mail.
+
 ## Your Team
 
 **Team** adds people with their own e-mail and password. Do not share one account.

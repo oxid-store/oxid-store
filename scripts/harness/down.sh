@@ -24,6 +24,16 @@ if [ -f "$DIR/core.pid" ]; then
   fi
 fi
 
+if [ -f "$DIR/oidc.pid" ]; then
+  PID="$(cat "$DIR/oidc.pid")"
+  if [ -r "/proc/$PID/cmdline" ] && tr '\0' ' ' < "/proc/$PID/cmdline" | grep -q 'fake-oidc'; then
+    kill "$PID" 2>/dev/null
+    for _ in $(seq 1 20); do kill -0 "$PID" 2>/dev/null || break; sleep 0.5; done
+    kill -0 "$PID" 2>/dev/null && kill -9 "$PID" 2>/dev/null
+    echo "fake OIDC provider stopped (pid $PID)"
+  fi
+fi
+
 case "$DB_NAME" in
   harness_*)
     # Only a database whose name starts with harness_ is ever dropped, never the dev one.

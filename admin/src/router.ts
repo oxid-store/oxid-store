@@ -30,6 +30,7 @@ import AuditLogsView from './views/AuditLogsView.vue'
 import SettingsView from './views/SettingsView.vue'
 import PrivacyView from './views/PrivacyView.vue'
 import TeamView from './views/TeamView.vue'
+import SocialLoginView from './views/SocialLoginView.vue'
 
 const router = createRouter({
   history: createWebHistory('/admin'),
@@ -61,6 +62,7 @@ const router = createRouter({
     { path: '/ai', name: 'ai-mcp', component: AiMcpView, meta: { owner: true } },
     { path: '/audit-logs', name: 'audit-logs', component: AuditLogsView, meta: { owner: true } },
     { path: '/security', name: 'security', component: SecurityView },
+    { path: '/social-login', name: 'social-login', component: SocialLoginView, meta: { owner: true } },
     { path: '/team', name: 'team', component: TeamView, meta: { owner: true } },
     { path: '/privacy', name: 'privacy', component: PrivacyView, meta: { owner: true } },
     { path: '/settings', name: 'settings', component: SettingsView, meta: { owner: true } },

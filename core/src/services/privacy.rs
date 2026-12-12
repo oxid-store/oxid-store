@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use crate::{
     models::{
-        audit_logs, cart_items, carts, consent_records, customer_addresses, domain_events,
+        audit_logs, cart_items, carts, consent_records, customer_addresses, customer_identities, domain_events,
         download_grants, email_outbox, legal_pages, order_items, order_messages, orders, password_resets, plugin_jobs, return_requests, subscriptions,
         trusted_devices,
         users::{self, PublicUser},
@@ -390,6 +390,11 @@ pub async fn anonymize(ctx: &AppContext, customer_id: Uuid, actor: &AuditActor) 
         .await?;
     password_resets::Entity::delete_many()
         .filter(password_resets::Column::UserId.eq(customer_id))
+        .exec(&txn)
+        .await?;
+    // A linked Google account must not sign in to the anonymized record again.
+    customer_identities::Entity::delete_many()
+        .filter(customer_identities::Column::CustomerId.eq(customer_id))
         .exec(&txn)
         .await?;
     trusted_devices::Entity::delete_many()

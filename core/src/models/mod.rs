@@ -1,5 +1,7 @@
 pub mod admin_login_challenges;
+pub mod customer_identities;
 pub mod customer_login_codes;
+pub mod social_logins;
 pub mod alert_dismissals;
 pub mod api_tokens;
 pub mod audit_logs;

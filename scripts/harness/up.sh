@@ -81,12 +81,28 @@ core_env() {
     RUST_LOG="${RUST_LOG:-info}" "$@"
 }
 
+# A fake OpenID Connect provider (for the social-login scenario). Only outside production: the core
+# ignores SOCIAL_LOGIN_TEST_OIDC_URL there, so in the default mode there is nothing to start.
+OIDC_URL=""
+if [ "$ENV_NAME" != production ]; then
+  command -v openssl >/dev/null || { echo "up.sh: openssl is required for the fake OIDC provider" >&2; exit 2; }
+  OIDC_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
+  OIDC_URL="http://127.0.0.1:$OIDC_PORT"
+  ( exec setsid python3 "$HERE/fake-oidc/server.py" --port "$OIDC_PORT" --dir "$DIR" ) > "$DIR/oidc.log" 2>&1 < /dev/null &
+  echo "$!" > "$DIR/oidc.pid"
+  echo "OIDC_URL='$OIDC_URL'" >> "$DIR/env"
+  for _ in $(seq 1 30); do curl -sf -m 2 "$OIDC_URL/.well-known/openid-configuration" >/dev/null 2>&1 && break; sleep 0.5; done
+  curl -sf -m 2 "$OIDC_URL/.well-known/openid-configuration" >/dev/null 2>&1 \
+    || { echo "up.sh: the fake OIDC provider did not start. Log:" >&2; tail -n 10 "$DIR/oidc.log" >&2; exit 1; }
+fi
+
 echo "starting the core on port $PORT ($ENV_NAME) ..."
 cd "$HARNESS_ROOT/core"
 # The subshell becomes the core (exec), so the recorded PID is the core's own PID.
 ( exec setsid env LOCO_ENV="$ENV_NAME" APP_PORT="$PORT" STORAGE_PATH="$DIR/storage" LOG_TO_FILE=false \
     DATABASE_URL="postgres://$PG_URL_USERPASS@127.0.0.1:$PG_HOST_PORT/$DB" \
     JWT_SECRET="$JWT_SECRET" ENCRYPTION_KEY="$ENCRYPTION_KEY" ADMIN_LOGIN_CODE=off \
+    SOCIAL_LOGIN_TEST_OIDC_URL="$OIDC_URL" \
     RUST_LOG="${RUST_LOG:-info}" "$BIN" start ) > "$DIR/core.log" 2>&1 < /dev/null &
 echo "$!" > "$DIR/core.pid"
 

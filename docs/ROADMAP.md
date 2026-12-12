@@ -375,6 +375,20 @@ Written down so they are not lost. None of them has a date.
   bag, shipping, coupon), read only. Level 2: the agent creates the order and hands back the
   payment link for the person to pay. Level 3: delegated payment with limits and approval, once
   the open protocols are studied. Agents get their own key and limits instead of the visitor gate.
+- [ ] Combos (bundles): sell several products as one offer, with its own price or a discount, and
+  stock that is taken from the products inside. Shows in the cart as one line that lists what it
+  holds; refunds and returns work per item.
+- [ ] Bookings, for tickets and appointments (consultations, classes, events): a product that has
+  dates and times, with a limited number of places per slot, the slot held while the customer
+  pays (like the stock reservation) and released if the payment does not come. After payment the
+  customer gets a confirmation with the date and a link to change or cancel within the owner's
+  rules. Tickets can carry a code the owner checks at the door. Needs a plan for stores that have no
+  payment plugin (a booking can be "request a time", paid later).
+- [ ] Harness, next steps in this order: short output (one line per scenario) and a short guide for
+  agents; run the harness in the GitHub checks; a migration scenario (old version to new, with data);
+  abuse-limit scenarios; a fake Asaas server so the real Asaas plugin can be tested without an
+  account; a mode that starts the published image so plugin and theme authors need only Docker;
+  browser test of the sample theme.
 
 ## Last · Richer order e-mails
 

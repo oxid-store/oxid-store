@@ -16,6 +16,8 @@ import {
   swatchColor,
   type ProductDetail,
   priceRequestLink,
+  isWebLink,
+  isWhatsAppLink,
 } from '../lib/api'
 import { recent, rememberViewed } from '../lib/saved'
 import { notify, openCartDrawer } from '../lib/ui'
@@ -341,11 +343,11 @@ async function handleAddToCart() {
           <a
             v-if="priceRequestLink(product)"
             :href="priceRequestLink(product)!"
-            target="_blank"
-            rel="noopener"
+            :target="isWebLink(priceRequestLink(product)!) ? '_blank' : undefined"
+            :rel="isWebLink(priceRequestLink(product)!) ? 'noopener noreferrer' : undefined"
             class="block text-center rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold py-3 px-5 text-sm transition-colors"
           >
-            Consultar no WhatsApp
+            {{ isWhatsAppLink(priceRequestLink(product)!) ? 'Consultar no WhatsApp' : 'Consultar o preço' }}
           </a>
         </div>
 

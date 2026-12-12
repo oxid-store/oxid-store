@@ -244,6 +244,7 @@ export interface StoreSettings {
   show_cookie_notice?: boolean
   customer_messages_enabled?: boolean
   whatsapp_number?: string | null
+  price_request_url?: string | null
   customer_login_mode?: string
   tracking_scripts?: import('./privacy').TrackingScript[]
 }
@@ -666,12 +667,50 @@ export function cheapestVariant(product: ProductDetail): VariantDto | null {
   return [...pool].sort((a, b) => a.price_cents - b.price_cents)[0] ?? null
 }
 
-/** WhatsApp chat asking for the price of a product; null when the store has no number. */
+const WHATSAPP_LINK = /^https?:\/\/(wa\.me|api\.whatsapp\.com)\//i
+const PRICE_LINK_SCHEMES = /^(https?:\/\/|mailto:|tel:)/i
+
+/** True when the link opens a WhatsApp chat. */
+export function isWhatsAppLink(href: string): boolean {
+  return WHATSAPP_LINK.test(href)
+}
+
+/** True for http(s) links, which open in a new tab; mailto: and tel: open in place. */
+export function isWebLink(href: string): boolean {
+  return /^https?:\/\//i.test(href)
+}
+
+/**
+ * Where a shopper goes to ask the price of a product; null when the store has no link.
+ * Uses `price_request_url` (placeholders {product}, {url}, {slug}); a mailto: link without a
+ * subject and a wa.me link without a text get them filled in. Without `price_request_url`, the
+ * old `whatsapp_number` still builds a WhatsApp chat.
+ */
 export function priceRequestLink(product: { title: string; slug: string }): string | null {
-  const number = storeSettings.value?.whatsapp_number
-  if (!number) return null
-  const text = `Olá! Quero saber o preço de ${product.title}: ${window.location.origin}/p/${product.slug}`
-  return `https://wa.me/${number}?text=${encodeURIComponent(text)}`
+  const pageUrl = `${window.location.origin}/p/${product.slug}`
+  const text = `Olá! Quero saber o preço de ${product.title}: ${pageUrl}`
+  const configured = storeSettings.value?.price_request_url?.trim()
+  if (!configured) {
+    const number = storeSettings.value?.whatsapp_number
+    if (!number) return null
+    return `https://wa.me/${number}?text=${encodeURIComponent(text)}`
+  }
+  if (!PRICE_LINK_SCHEMES.test(configured)) return null
+  const values: Record<string, string> = { product: product.title, url: pageUrl, slug: product.slug }
+  const link = configured.replace(/\{(product|url|slug)\}/g, (_, key: string) =>
+    encodeURIComponent(values[key]),
+  )
+  const joiner = link.includes('?') ? '&' : '?'
+  if (/^mailto:/i.test(link)) {
+    const extra: string[] = []
+    if (!/[?&]subject=/i.test(link)) extra.push(`subject=${encodeURIComponent(`Preço de ${product.title}`)}`)
+    if (!/[?&]body=/i.test(link)) extra.push(`body=${encodeURIComponent(text)}`)
+    return extra.length ? `${link}${joiner}${extra.join('&')}` : link
+  }
+  if (WHATSAPP_LINK.test(link) && !/[?&]text=/i.test(link)) {
+    return `${link}${joiner}text=${encodeURIComponent(text)}`
+  }
+  return link
 }
 
 export function totalStock(product: ProductDetail): number {

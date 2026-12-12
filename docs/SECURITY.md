@@ -38,10 +38,20 @@ Security in an e-commerce platform is non-negotiable. This document explains how
   the Admin or the API.
 - **Secret.** The Client Secret is pasted into the Admin, stored encrypted with `ENCRYPTION_KEY`
   and never returned by the API or the MCP, nor written to logs or the audit log.
-- **Pre-registered accounts.** Registering with a password does not verify the e-mail, so someone
-  could register an address they do not own and wait for its owner to use Google. The owner of the
-  address then shares the account with whoever knows that password. The customer can reset the
-  password by e-mail, which ends all sessions.
+- **Pre-registered accounts (pre-hijack).** Registering with a password does not verify the e-mail,
+  so someone could register an address they do not own and wait for its owner to use Google. When
+  Google links to an existing customer whose e-mail was never proven (the store records a proof
+  when a customer signs in with the e-mailed code, resets the password by e-mail, or signs in with
+  Google), the link, the removal of the password (replaced by one nobody knows) and the end of every
+  session and pending password reset happen in one transaction. The attacker's password and tokens
+  stop working; the owner keeps the account through Google or the e-mailed code. Accounts that
+  already had a Google account linked count as proven; every other password account is treated as
+  unproven once.
+- **Login CSRF.** `start` requires a `binding` (32 to 128 URL-safe characters, random, made by the
+  theme and kept in `sessionStorage`). Only its SHA-256 hash is stored with the `state`, copied to
+  the `login_code`, and compared in constant time at `exchange`. A `login_code` obtained in another
+  browser, for example from a link an attacker sends, is useless without the binding. A missing or
+  wrong binding answers like an invalid code, and the code is consumed.
 
 ---
 

@@ -284,8 +284,16 @@ async fn purge_expired(ctx: &AppContext) -> Result<()> {
 }
 
 /// Begins a sign-in: remembers state, PKCE verifier and nonce, and returns Google's address.
-pub async fn start(ctx: &AppContext, provider: &str, return_to: Option<&str>) -> Result<Started> {
+pub async fn start(
+    ctx: &AppContext,
+    provider: &str,
+    return_to: Option<&str>,
+    binding: Option<&str>,
+) -> Result<Started> {
     check_provider(provider)?;
+    let binding = binding
+        .filter(|b| oidc::valid_binding(b))
+        .ok_or_else(|| Error::BadRequest("binding is required: 32 to 128 URL-safe characters".to_string()))?;
     let (client_id, _) = credentials(ctx, provider).await?;
     let target = match return_to.map(str::trim).filter(|v| !v.is_empty()) {
         Some(raw) => oidc::allowed_return_to(raw, &trusted_origins(ctx))
@@ -298,8 +306,8 @@ pub async fn start(ctx: &AppContext, provider: &str, return_to: Option<&str>) ->
     let expires = (Utc::now() + ChronoDuration::minutes(STATE_MINUTES)).fixed_offset();
     ctx.db
         .execute_raw(statement(
-            "INSERT INTO social_login_states (state_hash, provider, code_verifier, nonce, return_to, expires_at)
-             VALUES ($1, $2, $3, $4, $5, $6)",
+            "INSERT INTO social_login_states (state_hash, provider, code_verifier, nonce, return_to, expires_at, binding_hash)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
             vec![
                 oidc::hash_token(&state).into(),
                 provider.into(),
@@ -307,6 +315,7 @@ pub async fn start(ctx: &AppContext, provider: &str, return_to: Option<&str>) ->
                 nonce.clone().into(),
                 target.into(),
                 expires.into(),
+                oidc::hash_token(binding).into(),
             ],
         ))
         .await?;
@@ -343,6 +352,7 @@ struct PendingState {
     code_verifier: String,
     nonce: String,
     return_to: String,
+    binding_hash: Option<String>,
 }
 
 /// Takes the state back. It can be taken once, and only before it expires.
@@ -352,7 +362,7 @@ async fn take_state(ctx: &AppContext, provider: &str, state: &str) -> Result<Opt
         .query_one_raw(statement(
             "DELETE FROM social_login_states
               WHERE state_hash = $1 AND provider = $2 AND expires_at > now()
-          RETURNING code_verifier, nonce, return_to",
+          RETURNING code_verifier, nonce, return_to, binding_hash",
             vec![oidc::hash_token(state).into(), provider.into()],
         ))
         .await?;
@@ -361,6 +371,7 @@ async fn take_state(ctx: &AppContext, provider: &str, state: &str) -> Result<Opt
         code_verifier: row.try_get("", "code_verifier")?,
         nonce: row.try_get("", "nonce")?,
         return_to: row.try_get("", "return_to")?,
+        binding_hash: row.try_get("", "binding_hash")?,
     }))
 }
 
@@ -553,17 +564,17 @@ async fn customer_for(
     if !user.is_active || user.role != "customer" {
         return Err(refuse());
     }
-    if how != "signed_in" {
-        identities::ActiveModel {
-            id: Set(Uuid::new_v4()),
-            customer_id: Set(user.id),
-            provider: Set(provider.to_string()),
-            subject: Set(identity.subject.clone()),
-            email: Set(identity.email.clone()),
-            created_at: Set(Utc::now().fixed_offset()),
-        }
-        .insert(&ctx.db)
-        .await?;
+    let credentials_reset = how == "linked" && oidc::must_reset_credentials(email_proven(&ctx.db, user.id).await?);
+    if credentials_reset {
+        // Linking and closing the old way in are one step: both happen or neither does.
+        let txn = ctx.db.begin().await?;
+        close_unproven_account(&txn, &user).await?;
+        insert_identity(&txn, &user, provider, identity).await?;
+        mark_email_verified(&txn, user.id).await?;
+        txn.commit().await?;
+    } else if how != "signed_in" {
+        insert_identity(&ctx.db, &user, provider, identity).await?;
+        mark_email_verified(&ctx.db, user.id).await?;
     }
     audit::record(
         &ctx.db,
@@ -571,20 +582,80 @@ async fn customer_for(
         "auth.customer_social_login",
         "user",
         user.id.to_string(),
-        json!({ "provider": provider, "result": how }),
+        json!({ "provider": provider, "result": how, "credentials_reset": credentials_reset }),
     )
     .await?;
     Ok(user)
 }
 
-async fn issue_login_code(ctx: &AppContext, customer_id: Uuid) -> Result<String> {
+async fn insert_identity(
+    db: &impl ConnectionTrait,
+    user: &users::Model,
+    provider: &str,
+    identity: &Identity,
+) -> std::result::Result<(), sea_orm::DbErr> {
+    identities::ActiveModel {
+        id: Set(Uuid::new_v4()),
+        customer_id: Set(user.id),
+        provider: Set(provider.to_string()),
+        subject: Set(identity.subject.clone()),
+        email: Set(identity.email.clone()),
+        created_at: Set(Utc::now().fixed_offset()),
+    }
+    .insert(db)
+    .await?;
+    Ok(())
+}
+
+async fn email_proven(db: &impl ConnectionTrait, customer_id: Uuid) -> std::result::Result<bool, sea_orm::DbErr> {
+    Ok(db
+        .query_one_raw(statement(
+            "SELECT 1 AS one FROM customer_email_proofs WHERE customer_id = $1",
+            vec![customer_id.into()],
+        ))
+        .await?
+        .is_some())
+}
+
+/// Records that the customer owns the mailbox (code sign-in, password reset, Google sign-in).
+pub async fn mark_email_verified(
+    db: &impl ConnectionTrait,
+    customer_id: Uuid,
+) -> std::result::Result<(), sea_orm::DbErr> {
+    db.execute_raw(statement(
+        "INSERT INTO customer_email_proofs (customer_id) VALUES ($1) ON CONFLICT DO NOTHING",
+        vec![customer_id.into()],
+    ))
+    .await?;
+    Ok(())
+}
+
+/// Whoever registered this address with a password never proved the mailbox, and may be someone
+/// else. The password is replaced by one nobody knows (code and Google sign-in still work), every
+/// session and token ends (`token_version`), and pending password resets are dropped.
+async fn close_unproven_account(
+    db: &impl ConnectionTrait,
+    user: &users::Model,
+) -> std::result::Result<(), Failure> {
+    let unusable = loco_rs::hash::hash_password(&auth::random_password()).map_err(Error::from)?;
+    db.execute_raw(statement(
+        "UPDATE users SET password_hash = $1, token_version = token_version + 1, updated_at = now() WHERE id = $2",
+        vec![unusable.into(), user.id.into()],
+    ))
+    .await?;
+    db.execute_raw(statement("DELETE FROM password_resets WHERE user_id = $1", vec![user.id.into()]))
+        .await?;
+    Ok(())
+}
+
+async fn issue_login_code(ctx: &AppContext, customer_id: Uuid, binding_hash: Option<String>) -> Result<String> {
     purge_expired(ctx).await?;
     let code = oidc::random_token();
     let expires = (Utc::now() + ChronoDuration::seconds(LOGIN_CODE_SECONDS)).fixed_offset();
     ctx.db
         .execute_raw(statement(
-            "INSERT INTO social_login_codes (code_hash, customer_id, expires_at) VALUES ($1, $2, $3)",
-            vec![oidc::hash_token(&code).into(), customer_id.into(), expires.into()],
+            "INSERT INTO social_login_codes (code_hash, customer_id, expires_at, binding_hash) VALUES ($1, $2, $3, $4)",
+            vec![oidc::hash_token(&code).into(), customer_id.into(), expires.into(), binding_hash.into()],
         ))
         .await?;
     Ok(code)
@@ -616,7 +687,7 @@ pub async fn callback(
     let outcome = async {
         let identity = verified_identity(ctx, provider, &pending, code).await?;
         let user = customer_for(ctx, provider, &identity, ip).await?;
-        Ok::<_, Failure>(issue_login_code(ctx, user.id).await?)
+        Ok::<_, Failure>(issue_login_code(ctx, user.id, pending.binding_hash.clone()).await?)
     }
     .await;
     Ok(match outcome {
@@ -630,6 +701,9 @@ pub async fn callback(
 #[derive(Clone, Deserialize, schemars::JsonSchema)]
 pub struct ExchangeInput {
     pub login_code: String,
+    /// The value the theme sent to `start`. Without the right one the code is useless.
+    #[serde(default)]
+    pub binding: Option<String>,
 }
 
 /// Trades a `login_code` for the customer's session, once.
@@ -642,11 +716,16 @@ pub async fn exchange(ctx: &AppContext, input: ExchangeInput, ip: Option<String>
     let row = ctx
         .db
         .query_one_raw(statement(
-            "DELETE FROM social_login_codes WHERE code_hash = $1 AND expires_at > now() RETURNING customer_id",
+            "DELETE FROM social_login_codes WHERE code_hash = $1 AND expires_at > now() RETURNING customer_id, binding_hash",
             vec![oidc::hash_token(code).into()],
         ))
         .await?
         .ok_or_else(expired)?;
+    // The code is already consumed: a wrong or missing binding cannot be retried.
+    let stored: Option<String> = row.try_get("", "binding_hash")?;
+    if !oidc::binding_matches(stored.as_deref(), input.binding.as_deref()) {
+        return Err(expired());
+    }
     let customer_id: Uuid = row.try_get("", "customer_id")?;
     let user = users::Entity::find_by_id(customer_id).one(&ctx.db).await?.ok_or_else(expired)?;
     if !user.is_active || user.role != "customer" {

@@ -33,6 +33,35 @@ pub fn hash_token(token: &str) -> String {
         .collect()
 }
 
+pub const BINDING_MIN: usize = 32;
+pub const BINDING_MAX: usize = 128;
+
+/// The `binding` a theme keeps in the browser: 32 to 128 URL-safe characters.
+pub fn valid_binding(binding: &str) -> bool {
+    (BINDING_MIN..=BINDING_MAX).contains(&binding.len())
+        && binding.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// Does `presented` match the hash kept at `start`? The comparison takes the same time wherever
+/// the two differ. A missing hash, or a `binding` that is not valid, never matches.
+pub fn binding_matches(stored_hash: Option<&str>, presented: Option<&str>) -> bool {
+    let (Some(stored), Some(presented)) = (stored_hash, presented) else { return false };
+    if !valid_binding(presented) {
+        return false;
+    }
+    let expected = hash_token(presented);
+    let (a, b) = (stored.as_bytes(), expected.as_bytes());
+    // Every byte is looked at, so the time does not say where the two first differ.
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |diff, (x, y)| diff | (x ^ y)) == 0
+}
+
+/// Linking Google to an existing customer: must the old credentials go? Password registration
+/// does not prove the mailbox, so whoever registered the address first could still hold the
+/// password. When the e-mail was never proven, the password and every session end.
+pub fn must_reset_credentials(email_proven_before: bool) -> bool {
+    !email_proven_before
+}
+
 /// PKCE `code_challenge` with the `S256` method.
 pub fn pkce_challenge(verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))

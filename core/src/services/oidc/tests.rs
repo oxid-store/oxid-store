@@ -281,3 +281,32 @@ fn linking_rules() {
     assert_eq!(resolve(None, Some(by_email), false), Err(IdTokenError::EmailNotVerified));
     assert_eq!(resolve(None, None, false), Err(IdTokenError::EmailNotVerified));
 }
+
+#[test]
+fn binding_must_be_32_to_128_url_safe_characters() {
+    assert!(valid_binding(&"a".repeat(32)));
+    assert!(valid_binding(&"A-_9".repeat(32)));
+    assert!(!valid_binding(&"a".repeat(31)));
+    assert!(!valid_binding(&"a".repeat(129)));
+    assert!(!valid_binding(&format!("{}!", "a".repeat(40))));
+    assert!(!valid_binding(&format!("{} {}", "a".repeat(20), "b".repeat(20))));
+    assert!(!valid_binding(""));
+}
+
+#[test]
+fn binding_matches_only_the_value_that_was_hashed() {
+    let binding = random_token();
+    let stored = hash_token(&binding);
+    assert!(binding_matches(Some(&stored), Some(&binding)));
+    assert!(!binding_matches(Some(&stored), Some(&random_token())));
+    assert!(!binding_matches(Some(&stored), None));
+    assert!(!binding_matches(None, Some(&binding)));
+    assert!(!binding_matches(None, None));
+    assert!(!binding_matches(Some(&stored), Some("short")));
+}
+
+#[test]
+fn linking_to_an_unproven_email_resets_the_credentials() {
+    assert!(must_reset_credentials(false));
+    assert!(!must_reset_credentials(true));
+}

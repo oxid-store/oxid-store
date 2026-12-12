@@ -217,6 +217,7 @@ pub async fn verify(
         return Err(expired());
     }
 
+    super::social_login::mark_email_verified(&ctx.db, user.id).await?;
     audit::record(
         &ctx.db,
         &AuditActor::customer(&user, ip),

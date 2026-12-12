@@ -52,6 +52,7 @@ mod m20250212_000310_card_installments;
 mod m20250213_000320_price_request_url;
 mod m20250214_000330_coupon_buyer_limits;
 mod m20250215_000340_social_login;
+mod m20250216_000350_social_login_binding;
 mod m20250205_000240_license_keys;
 mod m20250206_000250_alert_digest;
 mod m20250207_000260_product_tags;
@@ -117,6 +118,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20250213_000320_price_request_url::Migration),
             Box::new(m20250214_000330_coupon_buyer_limits::Migration),
             Box::new(m20250215_000340_social_login::Migration),
+            Box::new(m20250216_000350_social_login_binding::Migration),
         ]
     }
 }

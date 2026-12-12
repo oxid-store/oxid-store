@@ -80,13 +80,16 @@ pub struct GoogleStartQuery {
     pub return_to: Option<String>,
     /// `1` answers with a redirect to Google instead of JSON.
     pub redirect: Option<String>,
+    /// Required. A random value the theme makes in the browser (32 to 128 URL-safe characters),
+    /// keeps in `sessionStorage` and sends again at `exchange`.
+    pub binding: Option<String>,
 }
 
 pub(crate) async fn google_start(
     State(ctx): State<AppContext>,
     Query(query): Query<GoogleStartQuery>,
 ) -> Result<Response> {
-    let started = social_login::start(&ctx, social_login::GOOGLE, query.return_to.as_deref()).await?;
+    let started = social_login::start(&ctx, social_login::GOOGLE, query.return_to.as_deref(), query.binding.as_deref()).await?;
     if query.redirect.as_deref() == Some("1") {
         return redirect_to(&started.authorization_url);
     }

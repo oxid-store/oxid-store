@@ -73,7 +73,13 @@ e-mail and password sign-in work as before. A theme must:
 1. **Show the button only when `GET /api/v1/storefront/settings` has `"social_logins": ["google"]`.**
    The list is empty when the login is off, or has no Client ID or Client Secret. A store with an
    empty list simply has no button. The list does not depend on `customer_login_mode`.
-2. **Start the sign-in:** `GET /api/v1/storefront/auth/google/start?return_to=<url>` answers
+2. **Make a `binding`, then start the sign-in.** The `binding` ties the whole sign-in to the browser
+   that began it, so a link made by someone else cannot log your customer into the attacker's
+   account. Generate it with a cryptographic random source (for example 32 bytes from
+   `crypto.getRandomValues`, encoded as base64url: 43 characters), keep it in `sessionStorage`, and
+   send it twice: at `start` and at `exchange`. It must be 32 to 128 characters of `A-Z a-z 0-9 - _`.
+   Never use `Math.random`, and never put it in the URL of the page you return to.
+   `GET /api/v1/storefront/auth/google/start?binding=<binding>&return_to=<url>` answers
    `{ "authorization_url": "https://accounts.google.com/..." }`. Send the browser there
    (`window.location = authorization_url`). With `&redirect=1` the same call answers `302` to Google,
    so a plain link also works. `return_to` is the page of your theme that finishes the sign-in, for
@@ -89,15 +95,21 @@ e-mail and password sign-in work as before. A theme must:
      `email_not_verified` (Google does not vouch for the e-mail) or `login_failed` (anything else,
      including a blocked account). Show a short message and keep the other sign-in options.
 4. **On `return_to`, trade the code for the session:** `POST /api/v1/storefront/auth/exchange` with
-   `{ "login_code": "..." }` answers like `/auth/code/verify` (`token`, `token_type`, `expires_in`,
-   `user`). A used or expired code answers `400`. Remove `login_code` from the address bar
-   (`history.replaceState`) right after reading it.
+   `{ "login_code": "...", "binding": "<the value kept in sessionStorage>" }` answers like
+   `/auth/code/verify` (`token`, `token_type`, `expires_in`, `user`). A used or expired code, a
+   missing `binding` or a different one all answer the same `400`, and the code is consumed: start
+   again. Remove `login_code` from the address bar (`history.replaceState`) right after reading it,
+   and delete the `binding` from `sessionStorage` after the exchange.
 
 The session token never travels in a URL. If the callback is opened with an unknown or used `state`,
 it answers `400` and does not redirect. All three routes are limited per IP.
 
 A Google account whose e-mail Google has verified is linked to the existing customer with that
-e-mail; a new e-mail creates a customer (no password). See `SECURITY.md`.
+e-mail; a new e-mail creates a customer (no password). When that customer had registered with a
+password and the e-mail was never proven (no code sign-in, password reset or Google sign-in
+before), the password is removed and every session ends at the moment of linking: the customer
+signs in with the e-mail code or Google, or sets a new password with "forgot password". See
+`SECURITY.md`.
 
 ### Payment, Shipping, Checkout & Orders
 - `GET /api/v1/storefront/payment-methods`

@@ -80,8 +80,12 @@ pub struct StoreSettingsDto {
     pub show_cookie_notice: bool,
     /// Customers can send messages about their orders.
     pub customer_messages_enabled: bool,
-    /// Digits with country code, for "price on request" products.
+    /// Digits with country code. Old setting, kept for themes that still read it: when
+    /// `price_request_url` is empty they build a WhatsApp chat from it.
     pub whatsapp_number: Option<String>,
+    /// Where "price on request" products send the customer: `https://`, `http://`, `mailto:` or
+    /// `tel:`. May hold the placeholders `{product}`, `{url}` and `{slug}`.
+    pub price_request_url: Option<String>,
     /// How customers sign in: `password` (default), `both` (password or e-mailed code) or `code`.
     pub customer_login_mode: String,
     pub tracking_scripts: Vec<TrackingScript>,
@@ -118,6 +122,7 @@ pub struct UpdateStoreSettingsInput {
     pub show_cookie_notice: Option<bool>,
     pub customer_messages_enabled: Option<bool>,
     pub whatsapp_number: Option<String>,
+    pub price_request_url: Option<String>,
     pub customer_login_mode: Option<String>,
     pub tracking_scripts: Option<Vec<TrackingScript>>,
     pub brand_color: Option<String>,
@@ -149,6 +154,7 @@ impl From<store_settings::Model> for StoreSettingsDto {
             show_cookie_notice: m.show_cookie_notice,
             customer_messages_enabled: m.customer_messages_enabled,
             whatsapp_number: m.whatsapp_number,
+            price_request_url: m.price_request_url,
             customer_login_mode: m.customer_login_mode,
             tracking_scripts: serde_json::from_value(m.tracking_scripts).unwrap_or_default(),
             brand_color: m.brand_color,
@@ -189,6 +195,7 @@ async fn ensure_row(ctx: &AppContext) -> Result<store_settings::Model> {
         show_cookie_notice: Set(true),
         customer_messages_enabled: Set(true),
         whatsapp_number: Set(None),
+        price_request_url: Set(None),
         customer_login_mode: Set("both".to_string()),
         tracking_scripts: Set(json!([])),
         brand_color: Set(None),
@@ -229,6 +236,7 @@ fn settings_snapshot(dto: &StoreSettingsDto) -> Value {
         "show_cookie_notice": dto.show_cookie_notice,
         "customer_messages_enabled": dto.customer_messages_enabled,
         "whatsapp_number": dto.whatsapp_number,
+        "price_request_url": dto.price_request_url,
         "customer_login_mode": dto.customer_login_mode,
         "tracking_scripts": dto.tracking_scripts,
         "brand_color": dto.brand_color,
@@ -415,6 +423,10 @@ pub async fn update_settings(
         active.whatsapp_number = Set((!digits.is_empty()).then_some(digits));
     }
 
+    if let Some(url) = input.price_request_url {
+        active.price_request_url = Set(normalize_price_request_url(&url).map_err(Error::BadRequest)?);
+    }
+
     if let Some(enabled) = input.customer_messages_enabled {
         active.customer_messages_enabled = Set(enabled);
     }
@@ -497,9 +509,95 @@ pub async fn update_settings(
     Ok(dto)
 }
 
+/// Checks the "price on request" link. `Ok(None)` clears it. Only `https://`, `http://`,
+/// `mailto:` and `tel:` are accepted, so a stored link can never run script in the storefront.
+fn normalize_price_request_url(raw: &str) -> std::result::Result<Option<String>, String> {
+    let url = raw.trim();
+    if url.is_empty() {
+        return Ok(None);
+    }
+    if url.chars().count() > 500 {
+        return Err("price_request_url must have at most 500 characters".to_string());
+    }
+    if url.chars().any(|c| c.is_whitespace() || c.is_control() || c == '"' || c == '<' || c == '>') {
+        return Err("price_request_url cannot have spaces or the characters \" < >".to_string());
+    }
+    let lower = url.to_ascii_lowercase();
+    let (rest, web) = if let Some(r) = lower.strip_prefix("https://") {
+        (r, true)
+    } else if let Some(r) = lower.strip_prefix("http://") {
+        (r, true)
+    } else if let Some(r) = lower.strip_prefix("mailto:") {
+        (r, false)
+    } else if let Some(r) = lower.strip_prefix("tel:") {
+        (r, false)
+    } else {
+        return Err("price_request_url must start with https://, http://, mailto: or tel:".to_string());
+    };
+    if rest.is_empty() || (web && rest.starts_with('/')) {
+        return Err("price_request_url is incomplete".to_string());
+    }
+    Ok(Some(url.to_string()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn price_request_url_accepts_the_allowed_schemes() {
+        for ok in [
+            "https://wa.me/5511999999999",
+            "http://example.com/contact?p={product}",
+            "HTTPS://Example.com/chat",
+            "mailto:loja@exemplo.com.br",
+            "tel:+5511999999999",
+            "https://chat.example.com/?q={product}&u={url}&s={slug}",
+        ] {
+            assert_eq!(normalize_price_request_url(ok), Ok(Some(ok.to_string())), "{ok}");
+        }
+        assert_eq!(
+            normalize_price_request_url("  https://wa.me/55  "),
+            Ok(Some("https://wa.me/55".to_string()))
+        );
+    }
+
+    #[test]
+    fn price_request_url_empty_clears() {
+        assert_eq!(normalize_price_request_url(""), Ok(None));
+        assert_eq!(normalize_price_request_url("   "), Ok(None));
+    }
+
+    #[test]
+    fn price_request_url_rejects_other_schemes_and_junk() {
+        for bad in [
+            "javascript:alert(1)",
+            "JaVaScRiPt:alert(1)",
+            "data:text/html,<b>x</b>",
+            "ftp://example.com",
+            "file:///etc/passwd",
+            "//example.com/x",
+            "/relative/path",
+            "wa.me/5511999999999",
+            "5511999999999",
+            "https://",
+            "mailto:",
+            "https://exa mple.com",
+            "https://example.com/\"onclick=x",
+        ] {
+            assert!(normalize_price_request_url(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn price_request_url_has_a_length_limit() {
+        let long = format!("https://example.com/{}", "a".repeat(481));
+        assert_eq!(long.chars().count(), 501);
+        assert!(normalize_price_request_url(&long).is_err());
+        let max = format!("https://example.com/{}", "a".repeat(480));
+        assert_eq!(max.chars().count(), 500);
+        assert!(normalize_price_request_url(&max).is_ok());
+    }
 
     fn script(category: &str, src: &str, attribute: &str) -> TrackingScript {
         TrackingScript {

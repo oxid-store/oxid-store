@@ -424,7 +424,7 @@ pub struct CreateProductInput {
     pub product_type: Option<String>,
     /// Digital products only: sold through subscription plans, not as a single purchase.
     pub subscription_only: Option<bool>,
-    /// Hides the price and sends the customer to WhatsApp; the product cannot be bought online.
+    /// Hides the price and sends the customer to the store's price request link; the product cannot be bought online.
     pub price_on_request: Option<bool>,
     /// Digital products only: `none` (default), `generated`, or `list`.
     pub license_mode: Option<String>,
@@ -452,7 +452,7 @@ pub struct UpdateProductInput {
     pub product_type: Option<String>,
     /// Digital products only: sold through subscription plans, not as a single purchase.
     pub subscription_only: Option<bool>,
-    /// Hides the price and sends the customer to WhatsApp; the product cannot be bought online.
+    /// Hides the price and sends the customer to the store's price request link; the product cannot be bought online.
     pub price_on_request: Option<bool>,
     /// Digital products only: `none` (default), `generated`, or `list`.
     pub license_mode: Option<String>,

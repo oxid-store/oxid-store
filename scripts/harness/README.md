@@ -73,7 +73,7 @@ Each prints `PASS:`/`FAIL:`/`SKIP:` lines and exits non-zero on a failure. They 
 
 | Scenario | Checks |
 | :--- | :--- |
-| `no-plugin.sh` | No plugin: payment methods empty, "price on request" keeps its WhatsApp state, a normal product goes to the cart, checkout is refused with a clear 4xx, installments only 1x. |
+| `no-plugin.sh` | No plugin: payment methods empty, "price on request" keeps its price request link, a normal product goes to the cart, checkout is refused with a clear 4xx, installments only 1x. |
 | `coupon-scope.sh` | A scoped coupon discounts only matching lines and is refused when none match. |
 | `customer-isolation.sh` | A customer token gets 401 on the admin API; a customer cannot read or cancel another one's order. |
 | `draft-preview.sh` | A draft is 404 on the public API; the preview link works; a bad token does not. |

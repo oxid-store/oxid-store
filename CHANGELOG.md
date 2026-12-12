@@ -4,6 +4,8 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 
 ## Unreleased
 
+## 0.0.11-beta · 2026-12-11
+
 ### Changed
 
 - Price on request: the contact is now a link instead of a WhatsApp number. In Settings, "Link to ask for prices" takes a WhatsApp chat (`https://wa.me/...`), an e-mail (`mailto:`), a phone (`tel:`) or any page, and can use `{product}`, `{url}` and `{slug}`. The store fills in the product for e-mail and WhatsApp links. A saved WhatsApp number becomes a `wa.me` link on update; `whatsapp_number` keeps working in the API for themes that still read it.

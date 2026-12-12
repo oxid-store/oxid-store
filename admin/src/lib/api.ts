@@ -62,6 +62,15 @@ export interface EmailSettings {
   ready: boolean
 }
 
+export interface SocialLoginSettings {
+  provider: string
+  enabled: boolean
+  client_id: string | null
+  has_secret: boolean
+  ready: boolean
+  redirect_uri: string
+}
+
 // One remembered-device token per admin e-mail on this browser.
 const deviceKey = (email: string) => `oxidstore_admin_device:${email.trim().toLowerCase()}`
 

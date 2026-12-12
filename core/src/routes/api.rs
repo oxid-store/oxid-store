@@ -24,6 +24,7 @@ pub fn register(routes: AppRoutes) -> AppRoutes {
         .add_route(admin_team())
         .add_route(admin_ai())
         .add_route(admin_email())
+        .add_route(admin_social_login())
         .add_route(admin_email_templates())
         .add_route(admin_audit_logs())
         .add_route(admin_products())
@@ -64,6 +65,9 @@ fn storefront_auth() -> Routes {
         .add("/login", post(handlers::login).layer(from_fn(rate_limit::login)))
         .add("/code/request", post(handlers::request_code).layer(from_fn(rate_limit::customer_code)))
         .add("/code/verify", post(handlers::verify_code).layer(from_fn(rate_limit::customer_code)))
+        .add("/google/start", get(handlers::google_start).layer(from_fn(rate_limit::social_start)))
+        .add("/google/callback", get(handlers::google_callback).layer(from_fn(rate_limit::social_callback)))
+        .add("/exchange", post(handlers::social_exchange).layer(from_fn(rate_limit::social_exchange)))
         .add("/me", get(handlers::me))
         .add(
             "/password/forgot",
@@ -540,4 +544,13 @@ fn admin_email() -> Routes {
         .add("/settings", get(handlers::get_settings))
         .add("/settings", put(handlers::update_settings))
         .add("/test", post(handlers::send_test))
+}
+
+fn admin_social_login() -> Routes {
+    use crate::controllers::admin::social_login as handlers;
+
+    Routes::new()
+        .prefix("/api/v1/admin/social-login")
+        .add("/{provider}", get(handlers::get_settings))
+        .add("/{provider}", put(handlers::update_settings))
 }

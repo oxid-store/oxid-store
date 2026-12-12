@@ -49,6 +49,14 @@ Source it from a bash script, then `harness_load` and `admin_login`.
 | `skip_scenario MSG` | Ends a scenario with a clear `SKIP:` line (exit 0). |
 | `core_has PATTERN` | Feature detection in `core/src`, so a scenario skips on a checkout without the feature. |
 
+## Fake OpenID Connect provider
+
+`fake-oidc/server.py` (python3 standard library plus the `openssl` command) is a tiny provider with
+discovery, `/authorize` (approves at once as the test user the scenario picks), `/token` (checks the
+PKCE verifier and the client secret), `/jwks` (a generated RSA key) and RS256 `id_token`s. `up.sh`
+starts it when `HARNESS_ENV` is not `production` and passes its address to the core in
+`SOCIAL_LOGIN_TEST_OIDC_URL`, which the core reads only outside production. `down.sh` stops it.
+
 ## Fake plugins
 
 Sources are in `examples/plugin-harness-payment/` and `examples/plugin-harness-shipping/`, built
@@ -79,6 +87,7 @@ Each prints `PASS:`/`FAIL:`/`SKIP:` lines and exits non-zero on a failure. They 
 | `draft-preview.sh` | A draft is 404 on the public API; the preview link works; a bad token does not. |
 | `payment-plugin.sh` | Installs the fake payment plugin through the Admin API, places an order, pays it, checks a decline. |
 | `installments.sh` | Card installments: no rules; rules without a plugin; rules with a plugin without the flag; rules with the flag (options, rounding, minimum installment, minimum order, a number outside the options, order totals, what the plugin received, Pix/boleto ignore it); scoped coupon + shipping + fee. It changes the installment settings and puts them back. |
+| `social-login.sh` | Sign in with Google against a fake provider: no button when not configured, the flag when on, new customer, same customer again, link by verified e-mail, refusal of an unverified e-mail, a wrong nonce, a blocked customer, a bad or reused state, a reused login code, a `return_to` off the allowlist, and the client secret never in an API response or the log. The flow part needs `HARNESS_ENV=development` (the core ignores the fake provider in production mode); in production mode only the first part runs. |
 | `shipping-plugin.sh` | Fixed rates at checkout; a failing shipping plugin must leave the checkout usable. |
 
 A scenario that needs a feature this checkout lacks, or a plugin package that was not built, skips with the reason.

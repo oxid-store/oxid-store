@@ -354,6 +354,8 @@ server once. The plugin can offer both ways and the owner chooses.
 - [x] CSV export of orders, customers and products.
 - [ ] Taxes.
 - [ ] Official server-rendered storefront template.
+- [ ] Public wiki page: how to get the Google keys and set the redirect URI, with screenshots (also
+  covers the other keys: payments, e-mail, shipping).
 
 ## Ideas · no priority
 

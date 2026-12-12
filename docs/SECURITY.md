@@ -19,6 +19,30 @@ Security in an e-commerce platform is non-negotiable. This document explains how
 ### Important Trust Boundary for Custom Storefronts
 > **Warning:** A Storefront `.zip` served on the **same origin** as `/admin` runs JavaScript in the same browser origin. **Never upload an untrusted third-party `.zip` theme** without reviewing its source code first. If you want strict origin isolation between your Storefront and `/admin`, host your Storefront on a separate domain (e.g., `shop.yourdomain.com`) pointing to `api.yourdomain.com`.
 
+### Sign in with Google (Customers)
+
+- **Link by verified e-mail only.** A Google account is attached to an existing customer by e-mail
+  only when the `id_token` says `email_verified: true`. An identity already linked (`provider` and
+  `sub`) always wins over e-mail matching, so a later e-mail change at Google does not move the
+  account. A Google account with an unverified or missing e-mail creates nothing and links nothing.
+  Customers created this way have no usable password. Blocked accounts, and e-mails that belong to
+  the team (admin or operator), are refused as in the other sign-ins and are never linked.
+- **Open redirect and token leaks.** `return_to` must be on the store's address or in
+  `CORS_ALLOW_ORIGINS`. The session token is never put in a URL: the redirect carries a one-minute,
+  single-use `login_code`, stored hashed, traded at `POST /storefront/auth/exchange`.
+- **Provider checks.** `state`, PKCE verifier and `nonce` are kept on the server, valid for 10
+  minutes and used once. The `id_token` must be RS256, verified against Google's keys, with the
+  right issuer, audience, expiry and nonce.
+- **No SSRF through settings.** Google's addresses are fixed in the code. A test override exists
+  (`SOCIAL_LOGIN_TEST_OIDC_URL`) but is ignored when `LOCO_ENV=production` and can not be set from
+  the Admin or the API.
+- **Secret.** The Client Secret is pasted into the Admin, stored encrypted with `ENCRYPTION_KEY`
+  and never returned by the API or the MCP, nor written to logs or the audit log.
+- **Pre-registered accounts.** Registering with a password does not verify the e-mail, so someone
+  could register an address they do not own and wait for its owner to use Google. The owner of the
+  address then shares the account with whoever knows that password. The customer can reset the
+  password by e-mail, which ends all sessions.
+
 ---
 
 ## 2. WebAssembly Plugin Sandbox (`.oxid`)

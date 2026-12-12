@@ -33,5 +33,8 @@ pub(crate) async fn status() -> Result<Response> {
 pub(crate) async fn public_settings(State(ctx): State<AppContext>) -> Result<Response> {
     let mut settings = store_settings::get_settings(&ctx).await?;
     settings.customer_login_mode = crate::services::customer_login::mode(&ctx).await?;
-    format::json(settings)
+    // Sign-in providers the theme may offer: on and complete. Nothing is listed otherwise.
+    let mut body = serde_json::to_value(settings)?;
+    body["social_logins"] = serde_json::json!(crate::services::social_login::public_providers(&ctx).await?);
+    format::json(body)
 }

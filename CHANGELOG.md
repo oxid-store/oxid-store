@@ -4,6 +4,10 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 
 ## Unreleased
 
+### Added
+
+- Sign in with Google for customers, built into the core as a generic OpenID Connect login (authorization code with PKCE, `state` and `nonce`; Google is the first provider). In the Admin, **Social login** takes the Client ID and Client Secret (the secret is write-only and stored encrypted) and shows the redirect URI to register at Google. The public settings list the active providers in `social_logins`, so a theme knows whether to show the button; with it off or incomplete nothing appears and the e-mail sign-in is untouched. New routes: `GET /storefront/auth/google/start`, `GET /storefront/auth/google/callback` and `POST /storefront/auth/exchange`. The browser comes back to the theme with a one-minute, single-use `login_code`, never with the session token. A Google account is linked to an existing customer by e-mail only when Google says the e-mail is verified. The MCP can read the settings and turn the login on or off, but never read or set the secret. Needs a migration (new tables, everything off); no data is rewritten.
+
 ## 0.0.11-beta · 2026-12-11
 
 ### Changed

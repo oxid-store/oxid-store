@@ -19,6 +19,7 @@ use crate::{
             self, RefundInput, ReturnInput, ShipmentInput, UpdateRefundInput, UpdateReturnInput,
         },
         mail::{self, UpdateEmailSettingsInput},
+        social_login,
         privacy::{self, LegalPageInput},
         team,
         catalog_health, catalog_import,
@@ -1113,6 +1114,18 @@ pub(crate) fn all_tools() -> Vec<(String, Value)> {
             })),
         ),
         tool_def(
+            "get_social_login_settings",
+            "system",
+            "Returns the sign-in with Google settings: enabled, client_id, whether a client secret is saved (has_secret), and the redirect URI to register at Google. The client secret is never returned: it can only be pasted in the Admin.",
+            json!({ "type": "object", "properties": {} }),
+        ),
+        tool_def(
+            "set_social_login_enabled",
+            "system",
+            "Turns sign-in with Google on or off. It cannot read or set the client ID or the client secret, which are pasted in the Admin only. Turning it on fails until both are saved.",
+            obj(&["enabled"], json!({ "enabled": { "type": "boolean" } })),
+        ),
+        tool_def(
             "list_team",
             "system",
             "Lists the store team (read only). Team changes are only available in the Admin.",
@@ -1188,7 +1201,8 @@ pub(crate) fn required_scope_for_tool(name: &str) -> Option<&'static str> {
             Some("after_sales")
         }
         "list_audit_logs" | "get_variant_stock_history" | "get_email_settings"
-        | "update_email_settings" | "list_team" => Some("system"),
+        | "update_email_settings" | "get_social_login_settings" | "set_social_login_enabled"
+        | "list_team" => Some("system"),
         _ => None,
     }
 }
@@ -1750,6 +1764,18 @@ pub(crate) async fn execute_tool(
             let input: UpdateEmailSettingsInput = parse_args(args)?;
             Ok(serde_json::to_value(
                 mail::update_settings(ctx, input, actor).await?,
+            )?)
+        }
+        "get_social_login_settings" => Ok(serde_json::to_value(
+            social_login::get_view(ctx, social_login::GOOGLE).await?,
+        )?),
+        "set_social_login_enabled" => {
+            let enabled = args
+                .get("enabled")
+                .and_then(Value::as_bool)
+                .ok_or_else(|| Error::BadRequest("enabled (boolean) is required".to_string()))?;
+            Ok(serde_json::to_value(
+                social_login::set_enabled(ctx, social_login::GOOGLE, enabled, actor).await?,
             )?)
         }
         "list_team" => Ok(serde_json::to_value(team::list(ctx).await?)?),

@@ -72,7 +72,7 @@ onMounted(() => {
         </div>
         <router-link
           to="/catalog"
-          class="text-xs font-mono uppercase tracking-wider text-stone-500 hover:text-red-700 transition-colors"
+          class="text-xs font-mono uppercase tracking-wider text-stone-500 hover:text-red-400 transition-colors"
         >
           Ver tudo →
         </router-link>
@@ -89,12 +89,12 @@ onMounted(() => {
             <span class="text-xs font-mono text-stone-400">
               {{ String(idx + 1).padStart(2, '0') }}
             </span>
-            <span class="w-7 h-7 rounded-full bg-stone-100 group-hover:bg-red-700 group-hover:text-white text-stone-600 flex items-center justify-center text-xs transition-colors">
+            <span class="w-7 h-7 rounded-full bg-stone-100 group-hover:bg-red-700 group-hover:text-on-primary text-stone-600 flex items-center justify-center text-xs transition-colors">
               →
             </span>
           </div>
           <div>
-            <h3 class="font-semibold text-stone-900 group-hover:text-red-700 transition-colors">
+            <h3 class="font-semibold text-stone-900 group-hover:text-red-400 transition-colors">
               {{ col.name }}
             </h3>
             <p v-if="col.description" class="text-xs text-stone-500 mt-1 line-clamp-2 leading-relaxed">
@@ -160,7 +160,7 @@ onMounted(() => {
         </div>
       </div>
 
-      <div v-if="error" class="rounded-2xl bg-red-50 border border-red-200 text-red-700 px-5 py-4 text-sm">
+      <div v-if="error" class="rounded-2xl bg-red-50 border border-red-200 text-red-400 px-5 py-4 text-sm">
         {{ error }}
       </div>
 
@@ -199,7 +199,7 @@ onMounted(() => {
         <button
           v-if="selectedCollection"
           type="button"
-          class="inline-block rounded-xl bg-stone-900 text-white px-4 py-2 text-xs font-semibold cursor-pointer"
+          class="inline-block rounded-xl bg-red-700 text-on-primary px-4 py-2 text-xs font-semibold cursor-pointer"
           @click="loadProducts('')"
         >
           Ver todos os produtos
@@ -234,7 +234,7 @@ onMounted(() => {
         <p class="text-stone-600 max-w-xl">{{ story.description }}</p>
       </div>
       <div class="md:col-span-4 md:text-right">
-        <router-link :to="story.path" class="inline-block rounded-xl bg-stone-900 text-white px-6 py-3 text-sm font-semibold">Conhecer a loja</router-link>
+        <router-link :to="story.path" class="inline-block rounded-xl bg-red-700 text-on-primary px-6 py-3 text-sm font-semibold">Conhecer a loja</router-link>
       </div>
     </section>
 
@@ -248,7 +248,7 @@ onMounted(() => {
           class="absolute inset-0 w-full h-full object-cover opacity-85 group-hover:scale-[1.03] transition-transform duration-700"
         />
         <div class="absolute inset-0 bg-gradient-to-t from-stone-950/85 via-stone-950/35 to-transparent" />
-        <div class="relative z-10 p-7 sm:p-8 space-y-2.5 text-white max-w-md">
+        <div class="relative z-10 p-7 sm:p-8 space-y-2.5 text-stone-900 max-w-md">
           <span class="text-[11px] font-mono uppercase tracking-widest text-stone-300">
             Seleção curada
           </span>
@@ -260,7 +260,7 @@ onMounted(() => {
           </p>
           <router-link
             to="/catalog"
-            class="inline-flex items-center gap-1.5 pt-2 text-xs font-mono uppercase tracking-wider text-white hover:text-red-400 transition-colors"
+            class="inline-flex items-center gap-1.5 pt-2 text-xs font-mono uppercase tracking-wider text-stone-900 hover:text-red-400 transition-colors"
           >
             Explorar catálogo →
           </router-link>
@@ -275,7 +275,7 @@ onMounted(() => {
           class="absolute inset-0 w-full h-full object-cover opacity-85 group-hover:scale-[1.03] transition-transform duration-700"
         />
         <div class="absolute inset-0 bg-gradient-to-t from-stone-950/85 via-stone-950/35 to-transparent" />
-        <div class="relative z-10 p-7 sm:p-8 space-y-2.5 text-white max-w-md">
+        <div class="relative z-10 p-7 sm:p-8 space-y-2.5 text-stone-900 max-w-md">
           <span class="text-[11px] font-mono uppercase tracking-widest text-stone-300">
             Checkout sem atrito
           </span>
@@ -287,7 +287,7 @@ onMounted(() => {
           </p>
           <router-link
             to="/account"
-            class="inline-flex items-center gap-1.5 pt-2 text-xs font-mono uppercase tracking-wider text-white hover:text-red-400 transition-colors"
+            class="inline-flex items-center gap-1.5 pt-2 text-xs font-mono uppercase tracking-wider text-stone-900 hover:text-red-400 transition-colors"
           >
             Acompanhar pedidos →
           </router-link>

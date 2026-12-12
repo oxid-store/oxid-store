@@ -406,4 +406,11 @@ You have **two ways** to deploy and update a custom storefront on an already-run
 ---
 
 ## 4. Live Reference Implementation
-See the built-in reference Storefront in `storefront/` (Vue 3 + TypeScript + Tailwind CSS).
+See the built-in reference Storefront in `storefront/` (Vue 3 + TypeScript + Tailwind CSS). It follows the Oriental Brutalismo look; the accent color is `--color-primary` in `src/style.css`. It implements, and is the place to copy from for:
+
+- Reviews: `src/lib/reviews.ts`, `src/components/reviews/` (list, form with photos, eligibility, edit and delete) and `src/lib/seo.ts` (`aggregateRating`).
+- Sign in with Google: `src/lib/social.ts` (binding, start, exchange, errors) and `GoogleButton.vue`.
+- Installments: the hint on the product page (`installmentHint` in `src/lib/api.ts`) and the options in `CheckoutView.vue`.
+- Coupons (`CouponBox.vue`, `?cupom=CODE` links), price on request, subscriptions, order tracking and returns, the privacy flows, search, collections, tags, draft preview and your own pages from `theme.json`.
+
+Two things the public API does not give a theme: the cart does not say what kind of coupon is applied (a free-shipping coupon shows `discount_cents: 0` until checkout) or which items it covers, and the product list has no sort or price filter (the bundled catalog sorts in the browser over up to 300 products).

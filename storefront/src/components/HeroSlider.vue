@@ -172,9 +172,9 @@ onBeforeUnmount(stopTimer)
       <div class="space-y-3">
         <h1
           class="text-3xl sm:text-5xl font-bold tracking-tight leading-[1.08] transition-colors duration-500"
-          :class="current.theme === 'light' ? 'text-stone-900' : 'text-white'"
+          :class="current.theme === 'light' ? 'text-stone-900' : 'text-stone-900'"
         >
-          {{ current.title }}<span class="text-red-600">.</span>
+          {{ current.title }}<span class="text-red-400">.</span>
         </h1>
         <p
           class="text-sm sm:text-base leading-relaxed max-w-md transition-colors duration-500"
@@ -187,11 +187,11 @@ onBeforeUnmount(stopTimer)
       <div class="flex flex-wrap items-center gap-3 pt-1">
         <router-link
           :to="current.primaryTo"
-          class="inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold transition-colors shadow-sm"
+          class="inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold transition-colors "
           :class="
             current.theme === 'light'
-              ? 'bg-stone-900 hover:bg-stone-800 text-white'
-              : 'bg-white hover:bg-stone-100 text-stone-900'
+              ? 'bg-red-700 hover:brightness-110 text-on-primary'
+              : 'bg-red-700 hover:brightness-110 text-on-primary'
           "
         >
           <span>{{ current.primaryLabel }}</span>
@@ -205,7 +205,7 @@ onBeforeUnmount(stopTimer)
           :class="
             current.theme === 'light'
               ? 'bg-white/90 hover:bg-white border-stone-300 text-stone-800'
-              : 'bg-white/10 hover:bg-white/20 border-white/20 text-white backdrop-blur'
+              : 'bg-white/10 hover:bg-white/20 border-white/20 text-stone-900 backdrop-blur'
           "
         >
           {{ current.secondaryLabel }}
@@ -217,7 +217,7 @@ onBeforeUnmount(stopTimer)
           :class="
             current.theme === 'light'
               ? 'bg-white/90 hover:bg-white border-stone-300 text-stone-800'
-              : 'bg-white/10 hover:bg-white/20 border-white/20 text-white backdrop-blur'
+              : 'bg-white/10 hover:bg-white/20 border-white/20 text-stone-900 backdrop-blur'
           "
         >
           {{ current.secondaryLabel }}
@@ -233,13 +233,13 @@ onBeforeUnmount(stopTimer)
         "
       >
         <span>
-          <strong :class="current.theme === 'light' ? 'text-stone-900' : 'text-white'">
+          <strong :class="current.theme === 'light' ? 'text-stone-900' : 'text-stone-900'">
             {{ props.totalProducts }}
           </strong>
           produtos ativos
         </span>
         <span v-if="collections.length">
-          <strong :class="current.theme === 'light' ? 'text-stone-900' : 'text-white'">
+          <strong :class="current.theme === 'light' ? 'text-stone-900' : 'text-stone-900'">
             {{ collections.length }}
           </strong>
           coleções
@@ -278,7 +278,7 @@ onBeforeUnmount(stopTimer)
           :class="
             current.theme === 'light'
               ? 'bg-white/85 hover:bg-white border-stone-200 text-stone-800'
-              : 'bg-stone-900/60 hover:bg-stone-900/90 border-white/20 text-white'
+              : 'bg-stone-900/60 hover:bg-stone-900/90 border-white/20 text-stone-900'
           "
           @click="prev"
         >
@@ -293,7 +293,7 @@ onBeforeUnmount(stopTimer)
           :class="
             current.theme === 'light'
               ? 'bg-white/85 hover:bg-white border-stone-200 text-stone-800'
-              : 'bg-stone-900/60 hover:bg-stone-900/90 border-white/20 text-white'
+              : 'bg-stone-900/60 hover:bg-stone-900/90 border-white/20 text-stone-900'
           "
           @click="next"
         >

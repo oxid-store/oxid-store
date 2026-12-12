@@ -10,7 +10,7 @@ const saved = computed(() => favorites.value.includes(props.slug))
   <button
     type="button"
     class="w-9 h-9 shrink-0 rounded-full border bg-white/95 flex items-center justify-center cursor-pointer transition-colors"
-    :class="saved ? 'border-red-700 text-red-700' : 'border-stone-200 text-stone-500 hover:text-stone-900 hover:border-stone-400'"
+    :class="saved ? 'border-red-700 text-red-400' : 'border-stone-200 text-stone-500 hover:text-stone-900 hover:border-stone-400'"
     :aria-pressed="saved"
     :aria-label="saved ? `Remover ${title} dos favoritos` : `Salvar ${title} nos favoritos`"
     @click.prevent.stop="toggleFavorite(slug)"

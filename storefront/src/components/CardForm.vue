@@ -57,8 +57,8 @@ watch(
   { deep: true, immediate: true },
 )
 
-const input = 'w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-stone-900'
-const label = 'block text-xs font-mono uppercase text-stone-500 mb-1.5'
+const input = 'field font-mono'
+const label = 'field-label'
 </script>
 
 <template>

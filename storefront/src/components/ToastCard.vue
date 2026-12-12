@@ -41,7 +41,7 @@ const tones = {
 
 <template>
   <div
-    class="pointer-events-auto relative overflow-hidden rounded-2xl bg-stone-900 text-white shadow-[0_18px_40px_-12px_rgba(12,10,9,0.55)] ring-1 ring-white/10"
+    class="pointer-events-auto relative overflow-hidden rounded-2xl bg-stone-900 text-white ring-1 ring-white/10"
     :role="toast.tone === 'error' ? 'alert' : 'status'"
     @mouseenter="pause"
     @mouseleave="resume"

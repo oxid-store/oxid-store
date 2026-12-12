@@ -148,7 +148,7 @@ onBeforeUnmount(() => clearInterval(timer))
     <p v-if="!customer" class="text-sm text-stone-600">
       <router-link to="/account" class="font-semibold underline">Entre na sua conta</router-link> para ver o pedido.
     </p>
-    <p v-else-if="error" class="text-sm text-red-700">{{ error }}</p>
+    <p v-else-if="error" class="text-sm text-red-400">{{ error }}</p>
     <p v-else-if="!order" class="text-sm text-stone-500">Carregando pedido...</p>
 
     <template v-else>
@@ -173,14 +173,14 @@ onBeforeUnmount(() => clearInterval(timer))
 
       <section v-if="order.status === 'shipped'" class="bg-white rounded-3xl border border-stone-200 p-6 flex flex-wrap items-center justify-between gap-3">
         <p class="text-sm text-stone-600">Seu pedido chegou? Avise a loja para concluir a compra.</p>
-        <button type="button" :disabled="confirming" class="rounded-xl bg-stone-900 disabled:opacity-40 text-white px-5 py-2.5 text-sm font-semibold cursor-pointer" @click="markReceived">
+        <button type="button" :disabled="confirming" class="rounded-xl bg-red-700 disabled:opacity-40 text-on-primary px-5 py-2.5 text-sm font-semibold cursor-pointer" @click="markReceived">
           {{ confirming ? 'Confirmando...' : 'Recebi meu pedido' }}
         </button>
       </section>
 
       <section v-if="order.status === 'paid'" class="bg-white rounded-3xl border border-stone-200 p-6 flex flex-wrap items-center justify-between gap-3">
         <p class="text-sm text-stone-600">Mudou de ideia? Você pode cancelar até o pedido entrar em preparo, e o valor pago é estornado.</p>
-        <button type="button" :disabled="cancelling" class="rounded-xl border border-stone-300 hover:border-red-600 hover:text-red-700 disabled:opacity-40 px-5 py-2.5 text-sm font-semibold cursor-pointer" @click="cancelPaid">
+        <button type="button" :disabled="cancelling" class="rounded-xl border border-stone-300 hover:border-red-600 hover:text-red-400 disabled:opacity-40 px-5 py-2.5 text-sm font-semibold cursor-pointer" @click="cancelPaid">
           {{ cancelling ? 'Cancelando...' : 'Cancelar pedido' }}
         </button>
       </section>
@@ -218,7 +218,7 @@ onBeforeUnmount(() => clearInterval(timer))
 
       <section v-if="order.status === 'canceled'" class="bg-white rounded-3xl border border-stone-200 p-6 flex flex-wrap items-center justify-between gap-3">
         <p class="text-sm text-stone-600">Pedido cancelado. Você pode recolocar os itens no carrinho.</p>
-        <button type="button" :disabled="reordering" class="rounded-xl bg-stone-900 disabled:opacity-40 text-white px-5 py-2.5 text-sm font-semibold cursor-pointer" @click="buyAgain">
+        <button type="button" :disabled="reordering" class="rounded-xl bg-red-700 disabled:opacity-40 text-on-primary px-5 py-2.5 text-sm font-semibold cursor-pointer" @click="buyAgain">
           {{ reordering ? 'Adicionando...' : 'Comprar novamente' }}
         </button>
       </section>

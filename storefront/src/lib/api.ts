@@ -47,6 +47,9 @@ export interface ProductImage {
 export interface ProductDetail {
   subscription_only?: boolean
   price_on_request?: boolean
+  /** Average of the approved reviews (two decimals); null without any, or while reviews are off. */
+  avg_rating?: number | null
+  review_count?: number
   id: string
   title: string
   slug: string
@@ -56,6 +59,9 @@ export interface ProductDetail {
   manufacturer?: ManufacturerDto | null
   status: string
   metadata: Record<string, unknown>
+  seo_title?: string | null
+  seo_description?: string | null
+  tags?: { name: string; slug: string }[]
   collections?: CollectionDto[]
   variants: VariantDto[]
   images: ProductImage[]
@@ -249,6 +255,10 @@ export interface StoreSettings {
   whatsapp_number?: string | null
   price_request_url?: string | null
   customer_login_mode?: string
+  /** Customers who bought a product may review it. Off: the reviews routes answer 404. */
+  reviews_enabled?: boolean
+  /** Sign-in providers on and complete (`google`). Empty or missing: no social button. */
+  social_logins?: string[]
   tracking_scripts?: import('./privacy').TrackingScript[]
 }
 
@@ -266,6 +276,14 @@ export const customer = ref<PublicUser | null>(null)
 export const storeSettings = ref<StoreSettings | null>(null)
 export const collections = ref<CollectionDto[]>([])
 export const manufacturers = ref<ManufacturerDto[]>([])
+/** A coupon from a shared link (`?cupom=CODE`) waiting for items in the cart. */
+export const pendingCoupon = ref<string | null>(localStorage.getItem(PENDING_COUPON_KEY))
+
+function setPendingCoupon(code: string | null) {
+  pendingCoupon.value = code
+  if (code) localStorage.setItem(PENDING_COUPON_KEY, code)
+  else localStorage.removeItem(PENDING_COUPON_KEY)
+}
 
 export function formatCents(cents: number): string {
   const locale = storeSettings.value?.default_locale || 'pt-BR'
@@ -318,13 +336,18 @@ const KNOWN_MESSAGES: Record<string, string> = {
   'this coupon is only for a first purchase': 'Este cupom é válido apenas na primeira compra.',
   'you already used this coupon': 'Você já usou este cupom.',
   'enter your e-mail to use this coupon': 'Informe seu e-mail para usar este cupom.',
+  'this coupon does not apply to the items in your bag': 'Este cupom não vale para os itens do carrinho.',
+  'coupon is inactive': 'Este cupom não está ativo.',
+  'coupon has expired': 'Este cupom expirou.',
+  'coupon is not valid yet': 'Este cupom ainda não começou a valer.',
+  'coupon usage limit reached': 'Este cupom atingiu o limite de usos.',
 }
 
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getCustomerToken()
   const headers = new Headers(options.headers || {})
   if (token) headers.set('Authorization', `Bearer ${token}`)
-  if (options.body && !headers.has('Content-Type')) {
+  if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
 
@@ -337,6 +360,10 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     } catch {
       // ignore non-JSON error
     }
+    const minimum = /minimum order amount not reached \((\d+) cents required\)/.exec(msg)
+    if (minimum) {
+      throw new ApiError(`O pedido mínimo para este cupom é ${formatCents(Number(minimum[1]))}.`, res.status)
+    }
     throw new ApiError(KNOWN_MESSAGES[msg] ?? msg, res.status)
   }
 
@@ -348,6 +375,7 @@ export function listProducts(params: {
   search?: string
   collection?: string
   manufacturer?: string
+  tag?: string
   page?: number
   perPage?: number
 } = {}): Promise<Paginated<ProductDetail>> {
@@ -355,6 +383,7 @@ export function listProducts(params: {
   if (params.search?.trim()) qs.set('search', params.search.trim())
   if (params.collection?.trim()) qs.set('collection', params.collection.trim())
   if (params.manufacturer?.trim()) qs.set('manufacturer', params.manufacturer.trim())
+  if (params.tag?.trim()) qs.set('tag', params.tag.trim())
   qs.set('page', String(params.page ?? 1))
   qs.set('per_page', String(params.perPage ?? 24))
   return api<Paginated<ProductDetail>>(`/api/v1/storefront/products?${qs}`)
@@ -476,27 +505,27 @@ function captureCouponFromUrl() {
   const params = new URLSearchParams(window.location.search)
   const code = (params.get('cupom') ?? params.get('coupon'))?.trim().toUpperCase()
   if (!code) return
-  localStorage.setItem(PENDING_COUPON_KEY, code)
+  setPendingCoupon(code)
   notify(`Cupom ${code} será aplicado no carrinho`, 'success')
 }
 
 /** Never fails: a coupon problem must not break the cart action that triggered it. */
 async function applyPendingCoupon(current: CartView): Promise<CartView> {
-  const code = localStorage.getItem(PENDING_COUPON_KEY)
+  const code = pendingCoupon.value
   if (!code || current.items.length === 0) return current
   try {
     const updated = await api<CartView>(`/api/v1/storefront/carts/${current.id}/coupon`, {
       method: 'POST',
       body: JSON.stringify({ code }),
     })
-    localStorage.removeItem(PENDING_COUPON_KEY)
+    setPendingCoupon(null)
     cart.value = updated
     notify(`Cupom ${code} aplicado`, 'success')
     return updated
   } catch (err) {
     // Below the minimum order it stays pending; an invalid or expired code is dropped.
-    if (err instanceof ApiError && err.status === 400 && !err.message.includes('minimum order')) {
-      localStorage.removeItem(PENDING_COUPON_KEY)
+    if (err instanceof ApiError && err.status === 400 && !err.message.includes('pedido mínimo')) {
+      setPendingCoupon(null)
       notify(`O cupom ${code} não é válido`)
     }
     return current
@@ -514,7 +543,7 @@ export async function applyCoupon(code: string): Promise<CartView> {
 }
 
 export async function removeCoupon(): Promise<CartView> {
-  localStorage.removeItem(PENDING_COUPON_KEY)
+  setPendingCoupon(null)
   const c = await ensureCart()
   const updated = await api<CartView>(`/api/v1/storefront/carts/${c.id}/coupon`, {
     method: 'DELETE',
@@ -809,4 +838,19 @@ export function installmentLabel(option: InstallmentOption): string {
   if (option.installments === 1) return `1x de ${each}`
   if (option.interest_free) return `${option.installments}x de ${each} sem juros`
   return `${option.installments}x de ${each} (total ${formatCents(option.total_cents)})`
+}
+
+/**
+ * The line for a product page: the best interest-free option ("ou em até 10x de R$ 12,00 sem juros"),
+ * or the longest plan with its total when none is free. Empty when the store offers only 1x.
+ */
+export function installmentHint(options: InstallmentOption[]): string {
+  const plans = options.filter((o) => o.installments > 1)
+  if (!plans.length) return ''
+  const free = plans.filter((o) => o.interest_free)
+  const best = (free.length ? free : plans).reduce((a, b) => (b.installments > a.installments ? b : a))
+  const each = formatCents(best.installment_cents)
+  return best.interest_free
+    ? `ou em até ${best.installments}x de ${each} sem juros`
+    : `ou em até ${best.installments}x de ${each} (total ${formatCents(best.total_cents)})`
 }

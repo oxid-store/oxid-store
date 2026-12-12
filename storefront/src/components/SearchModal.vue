@@ -179,7 +179,7 @@ function goTo(path: string) {
               <div class="pt-2 mt-2 border-t border-stone-100">
                 <button
                   type="button"
-                  class="w-full text-center text-xs font-semibold text-red-700 hover:underline py-1.5 cursor-pointer"
+                  class="w-full text-center text-xs font-semibold text-red-400 hover:underline py-1.5 cursor-pointer"
                   @click="submitFullSearch"
                 >
                   Ver todos os resultados para "{{ query.trim() }}" →

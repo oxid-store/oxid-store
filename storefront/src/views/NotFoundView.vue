@@ -25,7 +25,7 @@ function search() {
     <p class="text-sm text-stone-500">O endereço pode ter mudado. Procure o produto ou volte para o início.</p>
     <form class="flex gap-2" @submit.prevent="search">
       <input v-model="term" type="search" aria-label="Buscar produtos" placeholder="Buscar produtos" class="flex-1 rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm" />
-      <button type="submit" class="rounded-xl bg-stone-900 text-white px-5 text-sm font-semibold cursor-pointer">Buscar</button>
+      <button type="submit" class="rounded-xl bg-red-700 text-on-primary px-5 text-sm font-semibold cursor-pointer">Buscar</button>
     </form>
     <div class="flex justify-center gap-5 text-sm">
       <router-link to="/" class="underline underline-offset-4">Ir para o início</router-link>

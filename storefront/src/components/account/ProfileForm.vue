@@ -34,23 +34,23 @@ async function submit() {
     <h2 class="font-semibold text-stone-900">Meus dados</h2>
     <form class="space-y-4 max-w-md" @submit.prevent="submit">
       <label class="block">
-        <span class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Nome</span>
-        <input v-model="name" required maxlength="150" autocomplete="name" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900" />
+        <span class="field-label">Nome</span>
+        <input v-model="name" required maxlength="150" autocomplete="name" class="field" />
       </label>
       <label class="block">
-        <span class="block text-xs font-mono uppercase text-stone-500 mb-1.5">E-mail</span>
-        <input :value="customer?.email" disabled class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900 bg-stone-100 text-stone-500" />
+        <span class="field-label">E-mail</span>
+        <input :value="customer?.email" disabled class="field bg-stone-100 text-stone-500" />
       </label>
       <label class="block">
-        <span class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Documento (CPF/CNPJ ou ID fiscal)</span>
-        <input v-model="document" maxlength="64" placeholder="Opcional" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-stone-900" />
+        <span class="field-label">Documento (CPF/CNPJ ou ID fiscal)</span>
+        <input v-model="document" maxlength="64" placeholder="Opcional" class="field font-mono" />
       </label>
       <label class="block">
-        <span class="block text-xs font-mono uppercase text-stone-500 mb-1.5">Telefone</span>
-        <input v-model="phone" type="tel" maxlength="32" autocomplete="tel" placeholder="Opcional" class="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900" />
+        <span class="field-label">Telefone</span>
+        <input v-model="phone" type="tel" maxlength="32" autocomplete="tel" placeholder="Opcional" class="field" />
       </label>
-      <p v-if="error" class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">{{ error }}</p>
-      <button type="submit" :disabled="saving" class="rounded-xl bg-stone-900 hover:bg-stone-800 disabled:opacity-40 text-white font-semibold px-5 py-2.5 text-sm cursor-pointer transition-colors">
+      <p v-if="error" class="text-sm text-red-400 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">{{ error }}</p>
+      <button type="submit" :disabled="saving" class="rounded-xl bg-red-700 hover:brightness-110 disabled:opacity-40 text-on-primary font-semibold px-5 py-2.5 text-sm cursor-pointer transition-colors">
         {{ saving ? 'Salvando...' : 'Salvar dados' }}
       </button>
     </form>

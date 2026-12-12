@@ -53,7 +53,7 @@ watch(() => props.status, load)
         <a
           v-if="d.url && d.downloads_left > 0"
           :href="d.url"
-          class="rounded-xl bg-stone-900 text-white px-5 py-2.5 text-sm font-semibold"
+          class="rounded-xl bg-red-700 text-on-primary px-5 py-2.5 text-sm font-semibold"
         >
           Baixar
         </a>
@@ -64,6 +64,6 @@ watch(() => props.status, load)
         <span v-else class="text-xs text-stone-500">Aguardando pagamento</span>
       </li>
     </ul>
-    <p v-if="failed" class="text-xs text-red-700">Não foi possível carregar os downloads.</p>
+    <p v-if="failed" class="text-xs text-red-400">Não foi possível carregar os downloads.</p>
   </section>
 </template>

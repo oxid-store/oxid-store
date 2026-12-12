@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
   apiRequest,
   applyStoreFormat,
@@ -278,6 +279,51 @@ async function triggerUpdate() {
   }
 }
 
+// Tabs. The active one lives in the URL (?tab=...) so reload and links keep it. Every panel stays
+// mounted (v-show), so edits survive a tab switch and one Save still sends the whole store form.
+const TABS = [
+  { id: 'store', label: 'set.tab.store' },
+  { id: 'checkout', label: 'set.tab.checkout' },
+  { id: 'shipping', label: 'set.tab.shipping' },
+  { id: 'notifications', label: 'set.tab.notifications' },
+  { id: 'appearance', label: 'set.tab.appearance' },
+  { id: 'system', label: 'set.tab.system' },
+]
+// Tabs whose fields belong to the store form saved by the bar at the bottom.
+const STORE_FORM_TABS = ['store', 'checkout', 'shipping', 'notifications']
+const route = useRoute()
+const router = useRouter()
+const activeTab = computed(() => {
+  const q = Array.isArray(route.query.tab) ? route.query.tab[0] : route.query.tab
+  return TABS.some((tb) => tb.id === q) ? (q as string) : TABS[0].id
+})
+const showStoreSave = computed(() => STORE_FORM_TABS.includes(activeTab.value))
+
+function selectTab(id: string, focus = false) {
+  router.replace({ query: { ...route.query, tab: id } })
+  if (focus) nextTick(() => document.getElementById(`settings-tab-${id}`)?.focus())
+}
+
+function onTabKeydown(e: KeyboardEvent) {
+  const idx = TABS.findIndex((tb) => tb.id === activeTab.value)
+  let next = -1
+  if (e.key === 'ArrowRight') next = (idx + 1) % TABS.length
+  else if (e.key === 'ArrowLeft') next = (idx - 1 + TABS.length) % TABS.length
+  else if (e.key === 'Home') next = 0
+  else if (e.key === 'End') next = TABS.length - 1
+  if (next < 0) return
+  e.preventDefault()
+  selectTab(TABS[next].id, true)
+}
+
+// The installments block sits inside the store form, so Enter in one of its fields saves the
+// installments (as before) instead of submitting the store form.
+function onInstallmentsEnter(e: KeyboardEvent) {
+  if ((e.target as HTMLElement).tagName !== 'INPUT') return
+  e.preventDefault()
+  saveInstallments()
+}
+
 onMounted(async () => {
   try {
     me.value = await apiRequest<PublicUser>('/api/v1/admin/auth/me')
@@ -298,15 +344,31 @@ onMounted(async () => {
       <span class="label" lang="ja">設定 · SETTEI</span>
     </header>
 
-    <div class="bento">
+    <div class="tabs settings-tabs" role="tablist" :aria-label="t('settings.title')" @keydown="onTabKeydown">
+      <button
+        v-for="tab in TABS"
+        :id="`settings-tab-${tab.id}`"
+        :key="tab.id"
+        type="button"
+        role="tab"
+        class="tab"
+        :aria-selected="activeTab === tab.id"
+        :aria-controls="`settings-panel-${tab.id}`"
+        :tabindex="activeTab === tab.id ? 0 : -1"
+        @click="selectTab(tab.id)"
+      >
+        {{ t(tab.label) }}
+      </button>
+    </div>
+
+    <FeedbackBar :error="store.error.value" :feedback="store.feedback.value" />
+
+    <form class="settings-form" @submit.prevent="saveStoreSettings">
+      <div id="settings-panel-store" class="bento" role="tabpanel" tabindex="0" aria-labelledby="settings-tab-store" v-show="activeTab === 'store'">
       <section class="card col-12" style="display: grid; gap: 18px">
         <div class="card__head" style="margin-bottom: 0">
-          <span>{{ t('set.storeCard') }}</span>
+          <span>{{ t('set.tab.storeIdentity') }}</span>
         </div>
-
-        <FeedbackBar :error="store.error.value" :feedback="store.feedback.value" />
-
-        <form style="display: grid; gap: 18px" @submit.prevent="saveStoreSettings">
           <div class="ob-grid-auto">
             <div class="field-wrap">
               <label class="label" for="set-name">{{ t('set.storeName') }}</label>
@@ -358,6 +420,34 @@ onMounted(async () => {
 
           <div class="ob-grid-auto ob-grid-auto--sm">
             <div class="field-wrap">
+              <label class="label" for="set-country">{{ t('set.country') }}</label>
+              <input id="set-country" v-model="storeForm.country_code" class="field mono" maxlength="2" placeholder="BR" />
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="set-tz">{{ t('set.timezone') }}</label>
+              <input id="set-tz" v-model="storeForm.timezone" class="field mono" placeholder="America/Sao_Paulo" />
+            </div>
+          </div>
+          <div class="field-wrap">
+            <label class="ob-row" style="gap: 8px; font-size: 14px">
+              <input v-model="storeForm.allow_ai_crawlers" type="checkbox" />
+              {{ t('set.allowAi') }}
+            </label>
+            <p class="muted" style="margin: 0; font-size: 13px">{{ t('set.allowAiHint') }}</p>
+            <p class="mono" style="margin: 0; font-size: 12px; display: flex; flex-wrap: wrap; gap: 12px">
+              <a v-for="file in ['/robots.txt', '/sitemap.xml', '/llms.txt']" :key="file" :href="file" target="_blank" rel="noopener">{{ file }}</a>
+            </p>
+          </div>
+
+      </section>
+      </div>
+      <div id="settings-panel-checkout" class="bento" role="tabpanel" tabindex="0" aria-labelledby="settings-tab-checkout" v-show="activeTab === 'checkout'">
+      <section class="card col-12" style="display: grid; gap: 18px">
+        <div class="card__head" style="margin-bottom: 0">
+          <span>{{ t('set.tab.checkoutCard') }}</span>
+        </div>
+          <div class="ob-grid-auto ob-grid-auto--sm">
+            <div class="field-wrap">
               <label class="label" for="set-currency">{{ t('set.currency') }}</label>
               <select id="set-currency" v-model="storeForm.default_currency" class="field" @change="onDefaultCurrencyChange">
                 <option v-for="cur in CURRENCY_OPTIONS" :key="cur.code" :value="cur.code">
@@ -365,43 +455,7 @@ onMounted(async () => {
                 </option>
               </select>
             </div>
-
-            <div class="field-wrap">
-              <label class="label" for="set-country">{{ t('set.country') }}</label>
-              <input id="set-country" v-model="storeForm.country_code" class="field mono" maxlength="2" placeholder="BR" />
-            </div>
-
-            <div class="field-wrap">
-              <label class="label" for="set-tz">{{ t('set.timezone') }}</label>
-              <input id="set-tz" v-model="storeForm.timezone" class="field mono" placeholder="America/Sao_Paulo" />
-            </div>
-
-            <div class="field-wrap">
-              <label class="label" for="set-weight">{{ t('set.weightUnit') }}</label>
-              <select id="set-weight" v-model="storeForm.weight_unit" class="field">
-                <option v-for="u in ['g', 'kg', 'lb', 'oz']" :key="u" :value="u">{{ t(`set.unit.${u}`) }}</option>
-              </select>
-            </div>
-
-            <div class="field-wrap">
-              <label class="label" for="set-dim">{{ t('set.dimUnit') }}</label>
-              <select id="set-dim" v-model="storeForm.dimension_unit" class="field">
-                <option v-for="u in ['cm', 'mm', 'in']" :key="u" :value="u">{{ t(`set.unit.${u}`) }}</option>
-              </select>
-            </div>
-
-            <div class="field-wrap">
-              <label class="label" for="set-origin-zip">{{ t('set.shippingOriginZip') }}</label>
-              <input
-                id="set-origin-zip"
-                v-model="storeForm.shipping_origin_zip"
-                class="field mono"
-                maxlength="20"
-                :placeholder="t('set.shippingOriginZipPh')"
-              />
-            </div>
           </div>
-
           <div class="field-wrap" role="group" aria-labelledby="set-accepted-label">
             <span id="set-accepted-label" class="label">{{ t('set.acceptedCur') }}</span>
             <div class="ob-row" style="flex-wrap: wrap">
@@ -424,17 +478,6 @@ onMounted(async () => {
           </div>
 
           <div class="field-wrap">
-            <label class="ob-row" style="gap: 8px; font-size: 14px">
-              <input v-model="storeForm.allow_ai_crawlers" type="checkbox" />
-              {{ t('set.allowAi') }}
-            </label>
-            <p class="muted" style="margin: 0; font-size: 13px">{{ t('set.allowAiHint') }}</p>
-            <p class="mono" style="margin: 0; font-size: 12px; display: flex; flex-wrap: wrap; gap: 12px">
-              <a v-for="file in ['/robots.txt', '/sitemap.xml', '/llms.txt']" :key="file" :href="file" target="_blank" rel="noopener">{{ file }}</a>
-            </p>
-          </div>
-
-          <div class="field-wrap">
             <label class="label" for="set-login-mode">{{ t('set.loginMode') }}</label>
             <select id="set-login-mode" v-model="storeForm.customer_login_mode" class="field">
               <option value="password">{{ t('set.loginModePassword') }}</option>
@@ -451,34 +494,8 @@ onMounted(async () => {
             <p class="muted" style="margin: 0; font-size: 13px">{{ t('set.priceRequestUrlPlaceholders') }}</p>
           </div>
 
-          <div class="field-wrap">
-            <label class="ob-row" style="gap: 8px; font-size: 14px">
-              <input v-model="storeForm.customer_messages_enabled" type="checkbox" />
-              {{ t('set.customerMessages') }}
-            </label>
-            <p class="muted" style="margin: 0; font-size: 13px">{{ t('set.customerMessagesHint') }}</p>
-          </div>
-
-          <div class="field-wrap">
-            <label class="ob-row" style="gap: 8px; font-size: 14px">
-              <input v-model="storeForm.alert_digest_enabled" type="checkbox" />
-              {{ t('set.alertDigest') }}
-            </label>
-            <p class="muted" style="margin: 0; font-size: 13px">{{ t('set.alertDigestHint') }}</p>
-          </div>
-
-          <div class="ob-row" style="justify-content: space-between; padding-top: 6px; border-top: 1px solid var(--color-hairline)">
-            <span class="mono muted" style="font-size: 12px">
-              {{ t('set.exposed') }}
-            </span>
-            <button type="submit" class="btn btn--primary" :disabled="savingStore">
-              {{ savingStore ? t('ax.saving') : t('set.saveStore') }}
-            </button>
-          </div>
-        </form>
       </section>
-
-      <section class="card col-12" style="display: grid; gap: 14px">
+      <section class="card col-12" style="display: grid; gap: 14px" @keydown.enter="onInstallmentsEnter">
         <div class="card__head" style="margin-bottom: 0">
           <span>{{ t('set.inst.card') }}</span>
         </div>
@@ -487,7 +504,6 @@ onMounted(async () => {
           {{ t('set.inst.unsupported') }}
         </p>
         <FeedbackBar :error="installments.error.value" :feedback="installments.feedback.value" />
-        <form style="display: grid; gap: 14px" @submit.prevent="saveInstallments">
           <p v-if="installmentRules.length === 0" class="muted" style="margin: 0">{{ t('set.inst.empty') }}</p>
           <table v-else class="table">
             <thead>
@@ -521,13 +537,78 @@ onMounted(async () => {
             </div>
           </div>
           <div class="ob-row" style="justify-content: flex-end">
-            <button type="submit" class="btn btn--primary" :disabled="savingInstallments">
+            <button type="button" class="btn btn--primary" :disabled="savingInstallments" @click="saveInstallments">
               {{ savingInstallments ? t('ax.saving') : t('set.inst.save') }}
             </button>
           </div>
-        </form>
       </section>
+      </div>
+      <div id="settings-panel-shipping" class="bento" role="tabpanel" tabindex="0" aria-labelledby="settings-tab-shipping" v-show="activeTab === 'shipping'">
+      <section class="card col-12" style="display: grid; gap: 18px">
+        <div class="card__head" style="margin-bottom: 0">
+          <span>{{ t('set.tab.shippingCard') }}</span>
+        </div>
+          <div class="ob-grid-auto ob-grid-auto--sm">
+            <div class="field-wrap">
+              <label class="label" for="set-weight">{{ t('set.weightUnit') }}</label>
+              <select id="set-weight" v-model="storeForm.weight_unit" class="field">
+                <option v-for="u in ['g', 'kg', 'lb', 'oz']" :key="u" :value="u">{{ t(`set.unit.${u}`) }}</option>
+              </select>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="set-dim">{{ t('set.dimUnit') }}</label>
+              <select id="set-dim" v-model="storeForm.dimension_unit" class="field">
+                <option v-for="u in ['cm', 'mm', 'in']" :key="u" :value="u">{{ t(`set.unit.${u}`) }}</option>
+              </select>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="set-origin-zip">{{ t('set.shippingOriginZip') }}</label>
+              <input
+                id="set-origin-zip"
+                v-model="storeForm.shipping_origin_zip"
+                class="field mono"
+                maxlength="20"
+                :placeholder="t('set.shippingOriginZipPh')"
+              />
+            </div>
+          </div>
+      </section>
+      </div>
+      <div id="settings-panel-notifications" class="bento" role="tabpanel" tabindex="0" aria-labelledby="settings-tab-notifications" v-show="activeTab === 'notifications'">
+      <section class="card col-12" style="display: grid; gap: 18px">
+        <div class="card__head" style="margin-bottom: 0">
+          <span>{{ t('set.tab.notificationsCard') }}</span>
+        </div>
+          <div class="field-wrap">
+            <label class="ob-row" style="gap: 8px; font-size: 14px">
+              <input v-model="storeForm.customer_messages_enabled" type="checkbox" />
+              {{ t('set.customerMessages') }}
+            </label>
+            <p class="muted" style="margin: 0; font-size: 13px">{{ t('set.customerMessagesHint') }}</p>
+          </div>
 
+          <div class="field-wrap">
+            <label class="ob-row" style="gap: 8px; font-size: 14px">
+              <input v-model="storeForm.alert_digest_enabled" type="checkbox" />
+              {{ t('set.alertDigest') }}
+            </label>
+            <p class="muted" style="margin: 0; font-size: 13px">{{ t('set.alertDigestHint') }}</p>
+          </div>
+
+      </section>
+      </div>
+
+      <div v-show="showStoreSave" class="settings-savebar ob-row" style="justify-content: space-between">
+        <span class="mono muted" style="font-size: 12px">
+          {{ t('set.exposed') }}
+        </span>
+        <button type="submit" class="btn btn--primary" :disabled="savingStore">
+          {{ savingStore ? t('ax.saving') : t('set.saveStore') }}
+        </button>
+      </div>
+    </form>
+
+      <div id="settings-panel-appearance" class="bento" role="tabpanel" tabindex="0" aria-labelledby="settings-tab-appearance" v-show="activeTab === 'appearance'">
       <section class="card col-6">
         <div class="card__head"><span>{{ t('settings.sessionCard') }}</span></div>
         <ul v-if="me" class="list">
@@ -582,6 +663,8 @@ onMounted(async () => {
         </div>
       </section>
 
+      </div>
+      <div id="settings-panel-system" class="bento" role="tabpanel" tabindex="0" aria-labelledby="settings-tab-system" v-show="activeTab === 'system'">
       <section class="card col-6">
         <div class="card__head"><span>{{ t('settings.archCard') }}</span></div>
         <ul class="list">
@@ -653,7 +736,25 @@ onMounted(async () => {
           {{ t('set.manualUpdate') }}
         </div>
       </section>
-    </div>
-  <MediaPickerModal v-if="logoPicker" @select="pickLogo" @close="logoPicker = false" />
+      </div>
+
+    <MediaPickerModal v-if="logoPicker" @select="pickLogo" @close="logoPicker = false" />
   </div>
 </template>
+
+<style scoped>
+.settings-tabs { overflow-x: auto; flex-wrap: nowrap; margin-bottom: 20px; }
+.settings-tabs .tab { white-space: nowrap; }
+.settings-form { display: block; }
+.settings-form > .bento { margin-bottom: 0; }
+.settings-savebar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin-top: 16px;
+  padding: 12px 0;
+  background: var(--color-canvas);
+  border-top: 1px solid var(--color-hairline);
+}
+[role='tabpanel']:focus-visible { outline: 1px dashed var(--color-primary); outline-offset: 4px; }
+</style>

@@ -362,8 +362,11 @@ server once. The plugin can offer both ways and the owner chooses.
 Written down so they are not lost. None of them has a date.
 
 - [x] Development harness: one command starts a throwaway store (own database, own port, fake payment and shipping plugins) and runs scenarios for the "no plugin installed" rule, coupons, draft preview and customer isolation. Not wired into the GitHub workflows yet.
-- [ ] Product reviews: only buyers can review, the owner moderates in the Admin and through MCP,
-  and the stars reach the product page and the search engine data.
+- [x] Product reviews: only buyers can review, the owner moderates in the Admin and through MCP,
+  and the stars reach the product page and the search engine data. The API gives `avg_rating`,
+  `review_count` and the data for `aggregateRating`; the sample theme still has to show them.
+- [ ] Reviews: tell the owner when a review is waiting (a line in the daily alert digest), and let
+  a customer vote a review helpful.
 - [ ] Draft preview for pages other than products (categories, institutional pages).
 - [ ] Test storefront at its own address: serve a second storefront build (for example a new
   home) from the core under a signed link, kept out of search engines.

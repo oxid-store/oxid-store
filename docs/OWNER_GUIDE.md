@@ -73,6 +73,19 @@ reaches it.
    account.
 3. Answer questions under **Messages**.
 
+### Reviews
+
+Open **Reviews** and turn on **Accept customer reviews** (it starts off). Only a signed-in customer
+who bought the product can review it, once, with 1 to 5 stars, a text and up to 3 photos. Nothing
+shows in the store until you approve it. The menu shows how many are waiting.
+
+- **Approve** shows it on the product page; **Reject** hides it; **Delete** removes it and its photos.
+- **Reply** writes a public answer under the review (visible once it is approved).
+- When a customer edits a review it goes back to **Pending**.
+- Deleting or anonymizing a customer also deletes their reviews and photos.
+- Turning the setting off hides all reviews and stops new ones. Your approved reviews stay saved.
+- Customer text and photos are untrusted. Look at the photos before approving.
+
 ### Returns and Refunds
 
 The customer asks for a return from the order page, or you open one. Approve or reject it, mark it

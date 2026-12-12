@@ -2,6 +2,12 @@
 
 Notable changes to OxidStore. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased
+
+### Added
+
+- Development harness: the `installments.sh` scenario covers card installments (options, fee, rounding, minimums, shipping and coupon order, what the plugin receives), with a second fake payment package that declares `supports_installments`.
+
 ## 0.0.10-beta · 2026-12-11
 
 ### Added

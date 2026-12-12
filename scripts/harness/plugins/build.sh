@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Builds the two fake plugins into scripts/harness/.build/*.oxid, with the toolchain of
-# docs/PLUGINS_GUIDE.md ("Compiling the Example Plugin (Rust + Docker)"): rust:1.85-slim + wasm32.
+# Builds the fake plugins into scripts/harness/.build/*.oxid (the payment one twice: with and without
+# supports_installments), with the toolchain of docs/PLUGINS_GUIDE.md ("Compiling the Example Plugin
+# (Rust + Docker)"): rust:1.85-slim + wasm32.
 # Needs docker and network access (for the crates). Safe to run again.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -10,10 +11,14 @@ mkdir -p "$OUT"
 
 command -v docker >/dev/null || { echo "build.sh: docker not found" >&2; exit 2; }
 
-for name in harness-payment harness-shipping; do
-  dir="$ROOT/examples/plugin-$name"
-  crate="plugin_${name//-/_}"
-  target="$OUT/target-$name"
+# package-name:example-dir:manifest-file
+for spec in harness-payment:plugin-harness-payment:manifest.json \
+            harness-payment-installments:plugin-harness-payment:manifest.installments.json \
+            harness-shipping:plugin-harness-shipping:manifest.json; do
+  IFS=: read -r name example manifest <<<"$spec"
+  dir="$ROOT/examples/$example"
+  crate="${example//-/_}"
+  target="$OUT/target-$example"
   mkdir -p "$target"
   echo "building $name ..."
   docker run --rm \
@@ -22,7 +27,7 @@ for name in harness-payment harness-shipping; do
       rustup target add wasm32-unknown-unknown >/dev/null 2>&1 &&
       cargo build --release --target wasm32-unknown-unknown --quiet &&
       chown -R $(id -u):$(id -g) /out /work/Cargo.lock"
-  python3 - "$dir/manifest.json" "$target/wasm32-unknown-unknown/release/$crate.wasm" "$OUT/$name.oxid" <<'PY'
+  python3 - "$dir/$manifest" "$target/wasm32-unknown-unknown/release/$crate.wasm" "$OUT/$name.oxid" <<'PY'
 import sys, zipfile
 manifest, wasm, out = sys.argv[1:4]
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:

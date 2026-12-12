@@ -46,12 +46,12 @@ else
   expect_jq "the cart is still intact after the refused checkout" '.items_count == 2'
 fi
 
-# 5. Installments: only 1x without a plugin. Skipped when this checkout has no installments yet.
+# 5. Installments: only 1x without a plugin (the rules and the other cases are in installments.sh).
 if core_has '"/installments"'; then
   api_as "" GET "/api/v1/storefront/installments?total_cents=100000"
   expect_status "installment options answer" 200
   expect_jq "only one option (1x) with no payment plugin" 'length == 1 and .[0].installments == 1'
 else
-  skip "installments: not in this checkout yet (open PR #84, feat/card-installments)"
+  skip "installments: not in this checkout"
 fi
 finish

@@ -585,13 +585,13 @@ pub(crate) fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "list_discounts",
             "discounts",
-            "Lists all discount coupons, their usage counts and what each is limited to (scope; empty means the whole store).",
+            "Lists all discount coupons, their usage counts, dates (starts_at, ends_at), first_order_only, max_uses_per_customer and what each is limited to (scope; empty means the whole store).",
             json!({ "type": "object", "properties": {} }),
         ),
         tool_def(
             "create_discount",
             "discounts",
-            "Creates a discount coupon (percentage 1..100, fixed_amount in integer cents, or free_shipping), for the whole store or limited by scope to products, tags or collections.",
+            "Creates a discount coupon (percentage 1..100, fixed_amount in integer cents, or free_shipping), for the whole store or limited by scope to products, tags or collections. Optional: a start and end date (starts_at, ends_at), first purchase only, and a limit of uses per customer.",
             json!({
                 "type": "object",
                 "required": ["code", "name", "discount_type", "value"],
@@ -602,6 +602,10 @@ pub(crate) fn all_tools() -> Vec<(String, Value)> {
                     "value": { "type": "integer" },
                     "min_order_cents": { "type": "integer", "default": 0 },
                     "max_uses": { "type": "integer" },
+                    "starts_at": { "type": ["string", "null"], "format": "date-time", "description": "ISO 8601 with offset, e.g. 2026-03-01T00:00:00-03:00. The coupon is refused before this moment. Omitted or null: no start date." },
+                    "ends_at": { "type": ["string", "null"], "format": "date-time", "description": "ISO 8601 with offset. The coupon is refused after this moment; it must be later than starts_at. Omitted or null: no end date." },
+                    "first_order_only": { "type": "boolean", "default": false, "description": "Only for a customer with no earlier paid order (a first purchase). Checked at checkout, by account or by the e-mail of the order." },
+                    "max_uses_per_customer": { "type": ["integer", "null"], "minimum": 1, "description": "How many orders of the same customer may use the coupon (at least 1). Omitted or null: no limit. Canceled orders do not count." },
                     "scope": {
                         "type": "array",
                         "description": "Limits the coupon to products, tags or collections (a line is discounted if it matches any entry). Empty or omitted: the whole store. 'target' is a product id, a collection id, or a tag name. Percentage and fixed amount apply to the matching items only, and the minimum order counts the matching items only.",
@@ -792,17 +796,19 @@ pub(crate) fn all_tools() -> Vec<(String, Value)> {
         tool_def(
             "update_discount",
             "discounts",
-            "Replaces a coupon's settings. Send every field (code, name, discount_type, value, ...): omitted optional limits are cleared, and an omitted scope makes it apply to the whole store. 'value' for fixed_amount is in cents.",
+            "Replaces a coupon's settings. Send every field (code, name, discount_type, value, ...): omitted optional limits (max_uses, starts_at, ends_at, max_uses_per_customer, min_order_cents) are cleared, an omitted first_order_only becomes false, and an omitted scope makes it apply to the whole store. Call list_discounts first and send back what you want to keep. 'value' for fixed_amount is in cents.",
             obj(&["id", "code", "name", "discount_type", "value"], json!({
                 "id": uuid_prop(),
                 "code": { "type": "string" },
                 "name": { "type": "string" },
-                "discount_type": { "type": "string", "enum": ["percentage", "fixed_amount"] },
+                "discount_type": { "type": "string", "enum": ["percentage", "fixed_amount", "free_shipping"] },
                 "value": { "type": "integer" },
                 "min_order_cents": { "type": "integer" },
                 "max_uses": { "type": "integer" },
-                "starts_at": { "type": "string", "format": "date-time" },
-                "ends_at": { "type": "string", "format": "date-time" },
+                "starts_at": { "type": ["string", "null"], "format": "date-time", "description": "ISO 8601 with offset. Omitted or null clears the start date." },
+                "ends_at": { "type": ["string", "null"], "format": "date-time", "description": "ISO 8601 with offset; later than starts_at. Omitted or null clears the end date." },
+                "first_order_only": { "type": "boolean", "description": "Only for a first purchase. Omitted means false." },
+                "max_uses_per_customer": { "type": ["integer", "null"], "minimum": 1, "description": "Uses per customer (at least 1). Omitted or null clears the limit." },
                 "is_active": { "type": "boolean" },
                 "scope": {
                     "type": "array",
@@ -2093,6 +2099,18 @@ mod tests {
                 api_tokens::ALL_SCOPES.contains(&scope.as_str()),
                 "unknown scope {scope} on {name}"
             );
+        }
+    }
+
+    #[test]
+    fn discount_tools_take_dates_and_buyer_limits() {
+        let tools = all_tools();
+        for name in ["create_discount", "update_discount"] {
+            let def = &tools.iter().find(|(_, d)| d["name"] == name).expect("tool").1;
+            let props = &def["inputSchema"]["properties"];
+            for field in ["starts_at", "ends_at", "first_order_only", "max_uses_per_customer"] {
+                assert!(props.get(field).is_some(), "{name} lacks {field}");
+            }
         }
     }
 }

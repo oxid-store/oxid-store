@@ -290,6 +290,9 @@ function goTo(path: string) {
                 Aplicar
               </button>
             </form>
+            <p v-if="cart.discount_code && cart.discount_first_order_only" class="text-xs text-stone-600 mt-1.5">
+              Cupom válido apenas na primeira compra. Conferimos ao finalizar o pedido.
+            </p>
             <p v-if="couponError" class="text-xs text-red-700 mt-1.5">{{ couponError }}</p>
           </div>
 

@@ -953,6 +953,10 @@ pub async fn checkout_from_cart(
 
         let computed =
             discounts::evaluate_for_cart(&txn, &discount, &discount_lines, shipping_cents).await?;
+        // Same transaction and same row lock as the use count: two checkouts of one buyer cannot
+        // both pass. The buyer is the signed-in customer, else the e-mail of the order.
+        let buyer = discounts::Buyer::new(authenticated_customer_id, input.customer_email.as_deref());
+        discounts::enforce_buyer_rules(&txn, &discount, &buyer).await?;
         let new_uses = discount.uses_count + 1;
         let canonical_code = discount.code.clone();
 
@@ -2454,6 +2458,8 @@ mod tests {
             starts_at: None,
             ends_at: None,
             is_active: true,
+            first_order_only: false,
+            max_uses_per_customer: None,
             created_at: now,
             updated_at: now,
         };

@@ -2207,6 +2207,8 @@ mod tests {
             subtotal_cents: 9990,
             discount_code: None,
             discount_cents: 0,
+            discount_first_order_only: false,
+            discount_max_uses_per_customer: None,
             total_cents: 9990,
             created_at: now,
             updated_at: now,

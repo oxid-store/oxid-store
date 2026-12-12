@@ -80,6 +80,8 @@ pub struct StoreSettingsDto {
     pub show_cookie_notice: bool,
     /// Customers can send messages about their orders.
     pub customer_messages_enabled: bool,
+    /// Customers who bought a product can review it; reviews show after the owner approves them.
+    pub reviews_enabled: bool,
     /// Digits with country code. Old setting, kept for themes that still read it: when
     /// `price_request_url` is empty they build a WhatsApp chat from it.
     pub whatsapp_number: Option<String>,
@@ -121,6 +123,7 @@ pub struct UpdateStoreSettingsInput {
     pub merchant_feed_enabled: Option<bool>,
     pub show_cookie_notice: Option<bool>,
     pub customer_messages_enabled: Option<bool>,
+    pub reviews_enabled: Option<bool>,
     pub whatsapp_number: Option<String>,
     pub price_request_url: Option<String>,
     pub customer_login_mode: Option<String>,
@@ -153,6 +156,7 @@ impl From<store_settings::Model> for StoreSettingsDto {
             merchant_feed_enabled: m.merchant_feed_enabled,
             show_cookie_notice: m.show_cookie_notice,
             customer_messages_enabled: m.customer_messages_enabled,
+            reviews_enabled: m.reviews_enabled,
             whatsapp_number: m.whatsapp_number,
             price_request_url: m.price_request_url,
             customer_login_mode: m.customer_login_mode,
@@ -194,6 +198,7 @@ async fn ensure_row(ctx: &AppContext) -> Result<store_settings::Model> {
         merchant_feed_enabled: Set(false),
         show_cookie_notice: Set(true),
         customer_messages_enabled: Set(true),
+        reviews_enabled: Set(false),
         whatsapp_number: Set(None),
         price_request_url: Set(None),
         customer_login_mode: Set("both".to_string()),
@@ -235,6 +240,7 @@ fn settings_snapshot(dto: &StoreSettingsDto) -> Value {
         "merchant_feed_enabled": dto.merchant_feed_enabled,
         "show_cookie_notice": dto.show_cookie_notice,
         "customer_messages_enabled": dto.customer_messages_enabled,
+        "reviews_enabled": dto.reviews_enabled,
         "whatsapp_number": dto.whatsapp_number,
         "price_request_url": dto.price_request_url,
         "customer_login_mode": dto.customer_login_mode,
@@ -429,6 +435,10 @@ pub async fn update_settings(
 
     if let Some(enabled) = input.customer_messages_enabled {
         active.customer_messages_enabled = Set(enabled);
+    }
+
+    if let Some(enabled) = input.reviews_enabled {
+        active.reviews_enabled = Set(enabled);
     }
 
     if let Some(enabled) = input.alert_digest_enabled {

@@ -253,6 +253,7 @@ pub async fn export(ctx: &AppContext, user: &users::Model) -> Result<Value> {
         "addresses": addresses,
         "orders": exported,
         "consents": consents,
+        "reviews": super::reviews::export_for_customer(ctx, user.id).await?,
     }))
 }
 
@@ -388,6 +389,8 @@ pub async fn anonymize(ctx: &AppContext, customer_id: Uuid, actor: &AuditActor) 
         .filter(customer_addresses::Column::CustomerId.eq(customer_id))
         .exec(&txn)
         .await?;
+    // Product reviews are personal text and photos: they go, rows now and files after the commit.
+    let review_files = super::reviews::erase_for_customer(&txn, customer_id).await?;
     password_resets::Entity::delete_many()
         .filter(password_resets::Column::UserId.eq(customer_id))
         .exec(&txn)
@@ -508,6 +511,7 @@ pub async fn anonymize(ctx: &AppContext, customer_id: Uuid, actor: &AuditActor) 
     .await?;
 
     txn.commit().await?;
+    super::reviews::delete_files(ctx, review_files).await;
     Ok(())
 }
 

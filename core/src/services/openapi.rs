@@ -233,6 +233,18 @@ const ENDPOINTS: &[(&str, &str, Auth, Body, &str)] = &[
     ("POST", "/api/v1/mcp", Auth::Token, Body::Json(schema::<crate::controllers::admin::mcp::JsonRpcRequest>), "Model Context Protocol endpoint (JSON-RPC 2.0)"),
     ("POST", "/api/v1/mcp/media", Auth::Token, Body::Multipart, "Upload an image as an AI client"),
     ("GET", "/api/openapi.json", Auth::Public, Body::None, "This document"),
+    ("GET", "/api/v1/storefront/products/{slug}/reviews", Auth::Public, Body::Query(schema::<crate::services::reviews::PublicReviewsQuery>), "Approved reviews of a product with the rating summary (average, count, histogram); 404 while reviews are off"),
+    ("GET", "/api/v1/storefront/products/{slug}/reviews/eligibility", Auth::Customer, Body::None, "Whether the signed-in customer can review the product (bought it, reviews on) and their own review"),
+    ("POST", "/api/v1/storefront/products/{slug}/reviews", Auth::Customer, Body::Json(schema::<crate::services::reviews::CreateReviewInput>), "Review a product the customer bought (403 otherwise, 409 if already reviewed); starts pending"),
+    ("PATCH", "/api/v1/storefront/reviews/{id}", Auth::Customer, Body::Json(schema::<crate::services::reviews::UpdateReviewInput>), "Edit the customer's own review; it goes back to pending"),
+    ("DELETE", "/api/v1/storefront/reviews/{id}", Auth::Customer, Body::None, "Delete the customer's own review and its photos"),
+    ("POST", "/api/v1/storefront/reviews/{id}/images", Auth::Customer, Body::Multipart, "Add a photo (JPEG, PNG, WebP or GIF, up to 5 MB, at most 3 per review) to the customer's own review"),
+    ("DELETE", "/api/v1/storefront/reviews/{id}/images/{image_id}", Auth::Customer, Body::None, "Remove a photo from the customer's own review"),
+    ("GET", "/api/v1/admin/reviews", Auth::Staff, Body::Query(schema::<crate::services::reviews::ListReviewsFilter>), "List reviews, pending first, with counts per status"),
+    ("GET", "/api/v1/admin/reviews/{id}", Auth::Staff, Body::None, "One review"),
+    ("POST", "/api/v1/admin/reviews/{id}/moderate", Auth::Staff, Body::Json(schema::<crate::services::reviews::ModerateReviewInput>), "Approve or reject a review"),
+    ("POST", "/api/v1/admin/reviews/{id}/reply", Auth::Staff, Body::Json(schema::<crate::services::reviews::ReplyReviewInput>), "Set or clear the store's public reply to a review"),
+    ("DELETE", "/api/v1/admin/reviews/{id}", Auth::Staff, Body::None, "Delete a review and its photos"),
 ];
 
 fn path_params(path: &str) -> Vec<Value> {

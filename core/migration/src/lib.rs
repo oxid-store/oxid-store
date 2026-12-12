@@ -56,6 +56,7 @@ mod m20250216_000350_social_login_binding;
 mod m20250205_000240_license_keys;
 mod m20250206_000250_alert_digest;
 mod m20250207_000260_product_tags;
+mod m20250217_000360_product_reviews;
 
 pub struct Migrator;
 
@@ -119,6 +120,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20250214_000330_coupon_buyer_limits::Migration),
             Box::new(m20250215_000340_social_login::Migration),
             Box::new(m20250216_000350_social_login_binding::Migration),
+            Box::new(m20250217_000360_product_reviews::Migration),
         ]
     }
 }

@@ -16,6 +16,7 @@ pub fn register(routes: AppRoutes) -> AppRoutes {
         .add_route(storefront_catalog())
         .add_route(storefront_carts())
         .add_route(storefront_checkout())
+        .add_route(storefront_reviews())
         // Called by external services on behalf of plugins
         .add_route(plugin_webhooks())
         // Admin panel
@@ -42,6 +43,7 @@ pub fn register(routes: AppRoutes) -> AppRoutes {
         .add_route(admin_storefront_theme())
         .add_route(admin_system())
         .add_route(admin_webhooks())
+        .add_route(admin_reviews())
         .add_route(reference())
         // AI agents (MCP) and their tokens
         .add_route(mcp())
@@ -553,4 +555,49 @@ fn admin_social_login() -> Routes {
         .prefix("/api/v1/admin/social-login")
         .add("/{provider}", get(handlers::get_settings))
         .add("/{provider}", put(handlers::update_settings))
+}
+
+fn storefront_reviews() -> Routes {
+    use crate::controllers::storefront::reviews as handlers;
+
+    // Photos are capped at 5 MB; the extra room is for the multipart envelope.
+    let upload_limit = crate::services::reviews::MAX_IMAGE_BYTES + 256 * 1024;
+    Routes::new()
+        .prefix("/api/v1/storefront")
+        .add("/products/{slug}/reviews", get(handlers::list))
+        .add(
+            "/products/{slug}/reviews/eligibility",
+            get(handlers::eligibility),
+        )
+        .add(
+            "/products/{slug}/reviews",
+            post(handlers::create).layer(from_fn(rate_limit::review_write)),
+        )
+        .add(
+            "/reviews/{id}",
+            patch(handlers::update).layer(from_fn(rate_limit::review_write)),
+        )
+        .add(
+            "/reviews/{id}",
+            delete(handlers::remove).layer(from_fn(rate_limit::review_write)),
+        )
+        .add(
+            "/reviews/{id}/images",
+            post(handlers::upload_image)
+                .layer(DefaultBodyLimit::max(upload_limit))
+                .layer(from_fn(rate_limit::review_image)),
+        )
+        .add("/reviews/{id}/images/{image_id}", delete(handlers::remove_image))
+}
+
+fn admin_reviews() -> Routes {
+    use crate::controllers::admin::reviews as handlers;
+
+    Routes::new()
+        .prefix("/api/v1/admin/reviews")
+        .add("/", get(handlers::list))
+        .add("/{id}", get(handlers::get_one))
+        .add("/{id}/moderate", post(handlers::moderate))
+        .add("/{id}/reply", post(handlers::reply))
+        .add("/{id}", delete(handlers::remove))
 }

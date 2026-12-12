@@ -233,6 +233,33 @@ pub async fn consent(request: Request, next: Next) -> Response {
     limited(CONSENT, request, next).await
 }
 
+/// Product reviews written, edited or deleted from one address.
+pub const REVIEW_WRITE: Limit = Limit::new("review-write", 20, 60 * 60);
+/// Review photos uploaded from one address.
+pub const REVIEW_IMAGE: Limit = Limit::new("review-image", 30, 60 * 60);
+/// Reviews written or edited by one customer, whatever the address.
+pub const REVIEW_WRITE_CUSTOMER: Limit = Limit::new("review-write-customer", 10, 60 * 60);
+/// Review photos uploaded by one customer, whatever the address.
+pub const REVIEW_IMAGE_CUSTOMER: Limit = Limit::new("review-image-customer", 15, 60 * 60);
+
+pub async fn review_write(request: Request, next: Next) -> Response {
+    limited(REVIEW_WRITE, request, next).await
+}
+
+pub async fn review_image(request: Request, next: Next) -> Response {
+    limited(REVIEW_IMAGE, request, next).await
+}
+
+/// Counts one action of a signed-in customer against `limit`; 429 when it is used up.
+pub fn check_customer(limit: Limit, customer_id: impl std::fmt::Display) -> Result<(), Error> {
+    let key = customer_id.to_string();
+    if is_blocked(limit, &key) {
+        return Err(too_many_requests());
+    }
+    record(limit, &key);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

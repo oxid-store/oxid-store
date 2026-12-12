@@ -6,6 +6,7 @@ pub mod checkout;
 pub mod media;
 pub mod privacy;
 pub mod products;
+pub mod reviews;
 pub mod spa;
 pub mod subscriptions;
 pub mod webhooks;

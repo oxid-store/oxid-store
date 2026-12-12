@@ -16,6 +16,7 @@ pub mod plugins;
 pub mod privacy;
 pub mod products;
 pub mod social_login;
+pub mod reviews;
 pub mod spa;
 pub mod storefront_theme;
 pub mod subscriptions;

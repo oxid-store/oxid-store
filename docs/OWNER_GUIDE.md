@@ -8,7 +8,9 @@ Day-to-day use of an OxidStore shop. To install it, follow the
 1. **Sign in.** The Admin may ask for a code sent by e-mail on a new device.
 2. **Security & e-mail:** configure SMTP and send a test. Sign-in codes, password reset links and
    order updates depend on it.
-3. **Settings:** store name, currency, language, shipping origin ZIP and analytics scripts.
+3. **Settings:** store name, currency, language, shipping origin ZIP and analytics scripts. The
+   screen has tabs (Store, Checkout and payments, Shipping, Notices, Appearance and account,
+   System); the **Save store details** bar stays at the bottom of the first four.
 4. **Privacy:** review the privacy policy and terms. The defaults are a starting point, not legal
    advice.
 5. **Plugins:** install what you need for payment and shipping, fill in their settings and enable

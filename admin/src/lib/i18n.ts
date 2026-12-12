@@ -960,6 +960,18 @@ const messages: Record<Locale, Record<string, string>> = {
     'settings.languageDesc': 'Escolha o idioma da interface administrativa (persistido localmente).',
     'settings.archCard': 'ARQUITETURA EMBUTIDA',
 
+    // Settings tabs
+    'set.tab.store': 'Loja',
+    'set.tab.checkout': 'Checkout e pagamentos',
+    'set.tab.shipping': 'Frete',
+    'set.tab.notifications': 'Avisos',
+    'set.tab.appearance': 'Aparência e conta',
+    'set.tab.system': 'Sistema',
+    'set.tab.storeIdentity': 'Identidade e região da loja',
+    'set.tab.checkoutCard': 'Moeda e checkout',
+    'set.tab.shippingCard': 'Unidades e origem do frete',
+    'set.tab.notificationsCard': 'Mensagens e avisos',
+
     // Media Gallery
     'media.eyebrow': 'GALERIA DE MÍDIA',
     'media.title': 'Mídia',
@@ -2140,6 +2152,18 @@ const messages: Record<Locale, Record<string, string>> = {
     'settings.languageDesc': 'Choose the admin interface language (saved locally).',
     'settings.archCard': 'EMBEDDED ARCHITECTURE',
 
+    // Settings tabs
+    'set.tab.store': 'Store',
+    'set.tab.checkout': 'Checkout and payments',
+    'set.tab.shipping': 'Shipping',
+    'set.tab.notifications': 'Notices',
+    'set.tab.appearance': 'Appearance and account',
+    'set.tab.system': 'System',
+    'set.tab.storeIdentity': 'Store identity and region',
+    'set.tab.checkoutCard': 'Currency and checkout',
+    'set.tab.shippingCard': 'Units and shipping origin',
+    'set.tab.notificationsCard': 'Messages and notices',
+
     'media.eyebrow': 'MEDIA GALLERY',
     'media.title': 'Media',
     'media.uploadBtn': '+ Upload Image',
@@ -3318,6 +3342,18 @@ const messages: Record<Locale, Record<string, string>> = {
     'settings.languageCard': 'IDIOMA DEL PANEL',
     'settings.languageDesc': 'Elige el idioma de la interfaz administrativa (guardado localmente).',
     'settings.archCard': 'ARQUITECTURA INTEGRADA',
+
+    // Settings tabs
+    'set.tab.store': 'Tienda',
+    'set.tab.checkout': 'Checkout y pagos',
+    'set.tab.shipping': 'Envío',
+    'set.tab.notifications': 'Avisos',
+    'set.tab.appearance': 'Apariencia y cuenta',
+    'set.tab.system': 'Sistema',
+    'set.tab.storeIdentity': 'Identidad y región de la tienda',
+    'set.tab.checkoutCard': 'Moneda y checkout',
+    'set.tab.shippingCard': 'Unidades y origen del envío',
+    'set.tab.notificationsCard': 'Mensajes y avisos',
 
     'media.eyebrow': 'GALERÍA DE MEDIOS',
     'media.title': 'Medios',

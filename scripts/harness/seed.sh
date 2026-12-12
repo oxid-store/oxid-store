@@ -11,9 +11,9 @@ harness_load
 admin_login
 S="$(rand 4)"
 
-api PUT /api/v1/admin/settings "$(jq -nc '{store_name:"Harness Store",whatsapp_number:"5511999990000",shipping_origin_zip:"01001000",default_currency:"BRL"}')"
+api PUT /api/v1/admin/settings "$(jq -nc '{store_name:"Harness Store",price_request_url:"https://wa.me/5511999990000",shipping_origin_zip:"01001000",default_currency:"BRL"}')"
 [ "${STATUS:0:1}" = 2 ] || { echo "settings: HTTP $STATUS $BODY" >&2; exit 1; }
-echo "settings: store name, WhatsApp number and origin ZIP set"
+echo "settings: store name, price request link and origin ZIP set"
 
 api POST /api/v1/admin/collections "$(jq -nc --arg n "Harness collection $S" '{name:$n}')"
 COLLECTION_ID="$(jqb '.id // empty')"; COLLECTION_SLUG="$(jqb '.slug // empty')"

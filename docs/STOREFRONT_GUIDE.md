@@ -21,6 +21,8 @@ This guide documents every rule, endpoint contract, and best practice for buildi
 ### Store Settings & Health
 - `GET /api/v1/storefront/status` — Returns API health/version status.
 - `GET /api/v1/storefront/settings` — Returns store name, description, support email, default locale, default currency, accepted currencies, country, timezone, measurement units, and `shipping_origin_zip`.
+  - `price_request_url`: where a product with `price_on_request: true` sends the shopper (`https://`, `http://`, `mailto:` or `tel:`, or `null`). It may hold the placeholders `{product}` (title), `{url}` (product page address) and `{slug}`: replace them with the URL-encoded value. A `mailto:` link with no `subject` or `body` should get them filled in with the product title and link; a `wa.me` link with no `text` should get one. Open `http(s)` links in a new tab with `rel="noopener noreferrer"`. Use the label "Ask for the price" (or "Ask on WhatsApp" for `wa.me`). Only use `http(s)`, `mailto:` and `tel:` links.
+  - `whatsapp_number` (old): digits with country code. When `price_request_url` is `null`, build `https://wa.me/<number>?text=...` from it.
 
 ### Catalog, Collections & Manufacturers
 - `GET /api/v1/storefront/collections`

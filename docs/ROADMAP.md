@@ -372,6 +372,17 @@ Written down so they are not lost. None of them has a date.
   database and the `storage/` folder, encrypted before it leaves, with a restore that is tested.
   The design is still open (database dump inside the image or in Rust, scheduling and retention,
   S3 as a storage plugin, restore flow). Until then, back up the database and `storage/` by hand.
+- [ ] Ready for AI buyers (agentic commerce): a shopper's AI agent finds products, gets a quote and
+  places an order without opening a page. The protocols (Google UCP and AP2, OpenAI and Stripe
+  ACP, card network frameworks) are young and none is the standard yet, so the core stays neutral
+  and the work goes in this order: (1) a catalog that machines read (product feed, `llms.txt`,
+  complete structured data, including `aggregateRating` from the server); (2) a documented
+  headless purchase path (guest order with an idempotency key, price and stock checked on the
+  server, shipping quote); (3) a public shopper MCP, separate from the Admin MCP, with per-IP and
+  per-agent limits; (4) payment with a person in the loop first (Pix QR or a payment link the
+  person confirms); (5) orders marked as placed by an agent, with limits on value and quantity;
+  (6) adapters for the protocols as plugins, after reading each official specification and
+  mapping it to the storefront API.
 - [ ] Draft preview for pages other than products (categories, institutional pages).
 - [ ] Test storefront at its own address: serve a second storefront build (for example a new
   home) from the core under a signed link, kept out of search engines.

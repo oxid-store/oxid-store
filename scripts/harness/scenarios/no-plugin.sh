@@ -17,15 +17,17 @@ else
   expect_jq "payment methods lists only the built-in mock (development mode)" 'type=="array" and all(.[]; .is_native==true)'
 fi
 
-# 2. Price on request: the product shows its WhatsApp state, no price leaks.
-api PUT /api/v1/admin/settings '{"whatsapp_number":"5511999990000"}'
+# 2. Price on request: the product shows its price-request state, no price leaks.
+api PUT /api/v1/admin/settings '{"price_request_url":"https://wa.me/5511999990000"}'
+api PUT /api/v1/admin/settings '{"price_request_url":"javascript:alert(1)"}'
+expect_status "a javascript: price request link is refused" 400
 mk_product "On request $SUF" 123456 5 '{"price_on_request":true}' || fail "could not create the price-on-request product"
 api_as "" GET "/api/v1/storefront/products/$PRODUCT_SLUG"
 expect_status "price-on-request product is public" 200
 expect_jq "product is flagged price_on_request" '.price_on_request == true'
 expect_jq "its price is hidden (0)" '.variants | all(.[]; .price_cents == 0)'
 api_as "" GET /api/v1/storefront/settings
-expect_jq "the storefront settings carry the WhatsApp number" '.whatsapp_number == "5511999990000"'
+expect_jq "the storefront settings carry the price request link" '.price_request_url == "https://wa.me/5511999990000"'
 
 # 3. A normal product can still go to the cart.
 mk_product "Normal $SUF" 4200 10 || fail "could not create the normal product"

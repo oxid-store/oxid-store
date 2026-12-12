@@ -55,7 +55,7 @@ const storeForm = reactive({
   shipping_origin_zip: '',
   allow_ai_crawlers: true,
   customer_messages_enabled: true,
-  whatsapp_number: '',
+  price_request_url: '',
   customer_login_mode: 'password',
   alert_digest_enabled: true,
   brand_color: '',
@@ -190,7 +190,7 @@ async function loadStoreSettings() {
     storeForm.shipping_origin_zip = s.shipping_origin_zip || ''
     storeForm.allow_ai_crawlers = s.allow_ai_crawlers
     storeForm.customer_messages_enabled = s.customer_messages_enabled
-    storeForm.whatsapp_number = s.whatsapp_number ?? ''
+    storeForm.price_request_url = s.price_request_url ?? ''
     storeForm.customer_login_mode = s.customer_login_mode
     storeForm.alert_digest_enabled = s.alert_digest_enabled
     storeForm.brand_color = s.brand_color || ''
@@ -223,7 +223,7 @@ async function saveStoreSettings() {
         shipping_origin_zip: storeForm.shipping_origin_zip,
         allow_ai_crawlers: storeForm.allow_ai_crawlers,
         customer_messages_enabled: storeForm.customer_messages_enabled,
-        whatsapp_number: storeForm.whatsapp_number,
+        price_request_url: storeForm.price_request_url,
         customer_login_mode: storeForm.customer_login_mode,
         alert_digest_enabled: storeForm.alert_digest_enabled,
         brand_color: storeForm.brand_color,
@@ -445,9 +445,10 @@ onMounted(async () => {
           </div>
 
           <div class="field-wrap">
-            <label class="label" for="set-whatsapp">{{ t('set.whatsapp') }}</label>
-            <input id="set-whatsapp" v-model="storeForm.whatsapp_number" class="field" inputmode="tel" placeholder="5511999999999" />
-            <p class="muted" style="margin: 0; font-size: 13px">{{ t('set.whatsappHint') }}</p>
+            <label class="label" for="set-price-request">{{ t('set.priceRequestUrl') }}</label>
+            <input id="set-price-request" v-model="storeForm.price_request_url" class="field" inputmode="url" maxlength="500" placeholder="https://wa.me/5511999999999" />
+            <p class="muted" style="margin: 0; font-size: 13px">{{ t('set.priceRequestUrlHint') }}</p>
+            <p class="muted" style="margin: 0; font-size: 13px">{{ t('set.priceRequestUrlPlaceholders') }}</p>
           </div>
 
           <div class="field-wrap">

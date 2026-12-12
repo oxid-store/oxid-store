@@ -31,6 +31,20 @@ Connect an AI under **AI / MCP** and ask it to import your file. It shows a prev
 and new products arrive as drafts. **Imports** lists every run and can undo it. See
 [Importing Spreadsheets](./AI_MCP_GUIDE.md#importing-spreadsheets).
 
+### Price on request
+
+Tick **Price on request** in the product form to hide the price. The product cannot be bought
+online; the button sends the customer to the **Link to ask for prices**, in **Settings**. It can be:
+
+- WhatsApp: `https://wa.me/5511999999999` (country and area code, digits only).
+- E-mail: `mailto:loja@exemplo.com.br`. The message opens with the product name and link filled in.
+- Your chat or contact page: `https://your-store.com/contact`.
+
+The link accepts `https://`, `http://`, `mailto:` and `tel:`, up to 500 characters. The store
+replaces `{product}` with the product name, `{url}` with the product page address and `{slug}` with
+its identifier, for example `https://your-store.com/contact?item={product}`. Web links open in a
+new tab. Stores that had a WhatsApp number keep working: it became a `https://wa.me/...` link.
+
 ### Coupons for part of the store
 
 In **Coupons**, choose **Applies to**: the whole store, specific products, products with a tag, or

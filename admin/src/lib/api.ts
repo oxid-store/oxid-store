@@ -489,6 +489,7 @@ export interface StoreSettings {
   show_cookie_notice: boolean
   customer_messages_enabled: boolean
   whatsapp_number: string | null
+  price_request_url: string | null
   customer_login_mode: string
   alert_digest_enabled: boolean
   installment_rules: InstallmentRule[]

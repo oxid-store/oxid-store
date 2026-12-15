@@ -88,6 +88,8 @@ watch(
 const allDigital = computed(
   () => !!cart.value && cart.value.items.length > 0 && cart.value.items.every((i) => i.is_digital),
 )
+const shippingItems = computed(() => cart.value?.items.filter((item) => item.requires_shipping ?? !item.is_digital) ?? [])
+const hasAffiliateItems = computed(() => cart.value?.items.some((item) => item.is_affiliate) ?? false)
 const simulating = ref(false)
 const cartReady = ref(false)
 const lookingUpZip = ref(false)
@@ -205,7 +207,7 @@ watch(
       return
     }
     // Cotação do CEP anterior não vale mais: some enquanto a nova não chega.
-    quotingShipping.value = !allDigital.value
+    quotingShipping.value = shippingItems.value.length > 0
     shippingRates.value = []
     selectedShippingCode.value = ''
     // Endereço salvo já vem completo: a consulta de CEP não deve sobrescrevê-lo.
@@ -226,11 +228,11 @@ watch(
     }
 
     shippingNotice.value = ''
-    if (cart.value && cart.value.items.length > 0) {
+    if (shippingItems.value.length > 0) {
       try {
         const quotes = await quoteShipping(
           zip,
-          cart.value.items.filter((i) => !i.is_digital).map((i) => ({
+          shippingItems.value.map((i) => ({
             sku: i.sku,
             quantity: i.quantity,
             weight_grams: i.weight_grams,
@@ -309,7 +311,7 @@ async function rememberNewAddress() {
 }
 
 async function submitCheckout() {
-  if (!cart.value) return
+  if (!cart.value || hasAffiliateItems.value) return
   attempted.value = true
   const firstBad = Object.keys(fieldErrors.value)[0]
   if (firstBad) {
@@ -531,6 +533,11 @@ async function copyPix() {
         </router-link>
       </div>
     </section>
+
+    <div v-else-if="cartReady && hasAffiliateItems" class="panel p-10 sm:p-14 text-center space-y-4">
+      <h2 class="text-xl text-stone-900">Remova os produtos afiliados do carrinho para finalizar a compra.</h2>
+      <router-link to="/cart" class="btn btn--primary">Voltar ao carrinho</router-link>
+    </div>
 
     <div v-else-if="cartReady && (!cart || cart.items.length === 0)" class="panel p-10 sm:p-14 text-center space-y-4">
       <h2 class="text-xl text-stone-900">Nada para finalizar.</h2>

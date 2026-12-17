@@ -120,7 +120,7 @@ Se você criou um frontend próprio (Next.js, Nuxt, Vue, Astro) seguindo o [Guia
 
 Por padrão, as imagens enviadas ficam em `storage/media/` (`local-storage`). Para escala de produção e entrega via CDN:
 
-1. Compile ou baixe o `s3-storage.oxid` (veja o [Guia de Plugins WebAssembly](./PLUGINS_GUIDE.md)).
+1. Baixe o `s3-storage.oxid` na [página de releases do plugin](https://github.com/oxid-store/oxid-store-plugin-s3-storage/releases) (ou compile a partir desse repositório).
 2. Envie o arquivo em **Admin → Plugins** (`/admin/plugins`).
 3. Configure as credenciais do seu bucket Cloudflare R2, AWS S3 ou MinIO/RustFS próprio (criptografadas no PostgreSQL com **AES-256-GCM**).
 4. Ative o plugin: cada novo upload vai direto para o seu bucket.

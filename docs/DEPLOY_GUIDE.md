@@ -120,7 +120,7 @@ If you built a custom frontend (Next.js, Nuxt, Vue, Astro) following the [Storef
 
 By default, uploaded images are stored in `storage/media/` (`local-storage`). For production scale and CDN delivery:
 
-1. Compile or download `s3-storage.oxid` (see [WebAssembly Plugins Guide](./PLUGINS_GUIDE.md)).
+1. Download `s3-storage.oxid` from the [plugin's releases](https://github.com/oxid-store/oxid-store-plugin-s3-storage/releases) (or build it from that repository).
 2. Upload it in **Admin → Plugins** (`/admin/plugins`).
 3. Configure your Cloudflare R2, AWS S3, or self-hosted MinIO/RustFS bucket credentials (encrypted in PostgreSQL with **AES-256-GCM**).
 4. Toggle it active — every new upload goes directly to your bucket.

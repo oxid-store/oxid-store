@@ -4,6 +4,10 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 
 ## Unreleased
 
+### Changed
+
+- The S3 storage plugin now lives in its own repository, `oxid-store-plugin-s3-storage`, released as `s3-storage.oxid`. It also accepts Hetzner Object Storage, and its settings explain that the endpoint and the public URL start with `https://`. `examples/plugin-s3-storage/` is gone from this repository.
+
 ## 0.0.22-beta · 2026-12-17
 
 ### Added

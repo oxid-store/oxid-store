@@ -69,7 +69,6 @@ docker compose -f docker-compose.dev.yml --profile cache up -d
 | `core/migration/` | `sea-orm-migration` 2.0 | All PostgreSQL 17 schema migrations (`mYYYYMMDD_NNNNNN_*.rs`). |
 | `admin/` | Vue 3 · TypeScript · Vite | Embedded Admin SPA (`/admin`) built with the **Oriental Brutalismo** design system (`admin/src/styles/`). |
 | `storefront/` | Vue 3 · TypeScript · Tailwind v4 | Embedded reference Storefront SPA (`/`) consuming `/api/v1/storefront/*`. |
-| `examples/plugin-s3-storage/` | Rust · `extism-pdk` | Real S3/R2/MinIO Wasm plugin reference (`s3-storage.oxid`). |
 | `docs/` | VitePress | Documentation site (GitHub Pages) + live MCP documentation resources. |
 
 ---

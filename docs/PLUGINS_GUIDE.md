@@ -2,7 +2,7 @@
 
 **OxidStore** lets you extend payments, shipping rate calculation, and media storage without modifying or recompiling the Rust core. Each plugin runs inside an isolated **Extism (WebAssembly)** sandbox and can be authored in any language that compiles to Wasm with an Extism PDK (Rust, Go, TypeScript, Zig, etc.).
 
-See a complete, production-ready example in [`examples/plugin-s3-storage/`](https://github.com/oxid-store/oxid-store/tree/main/examples/plugin-s3-storage).
+See a complete, production-ready example in [`oxid-store-plugin-s3-storage`](https://github.com/oxid-store/oxid-store-plugin-s3-storage).
 
 ---
 
@@ -362,21 +362,13 @@ storage keys that start with `secret:`: they are encrypted in the database.
 
 ## 3. Compiling the Example Plugin (Rust + Docker)
 
-You can compile `examples/plugin-s3-storage/` without installing Rust on your host:
+The Rust plugins are built with Docker only, so you do not need Rust on your machine. Clone the repository of a Rust plugin (for example [`oxid-store-plugin-s3-storage`](https://github.com/oxid-store/oxid-store-plugin-s3-storage) or `oxid-store-plugin-asaas`) and run:
 
 ```bash
-docker run --rm \
-  -v "$(pwd)/examples/plugin-s3-storage:/work" \
-  -w /work \
-  rust:1.85-slim bash -c "
-    rustup target add wasm32-unknown-unknown &&
-    cargo build --release --target wasm32-unknown-unknown
-  "
-
-cd examples/plugin-s3-storage
-cp target/wasm32-unknown-unknown/release/plugin_s3_storage.wasm plugin.wasm
-zip -j s3-storage.oxid manifest.json plugin.wasm
+./build.sh
 ```
+
+The package is written to `dist/<name>.oxid`. The script runs `cargo build --release --target wasm32-unknown-unknown` inside a container and zips `manifest.json` and `plugin.wasm`.
 
 ## Plugin Storage (`integration` plugins)
 

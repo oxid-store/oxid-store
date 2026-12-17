@@ -8,6 +8,7 @@ GitHub. Esta página diz para que serve cada um e como eles se conectam.
 | `oxid-store` | público | O core: API em Rust, host de plugins Wasm, servidor MCP, Admin e a storefront de referência embutida no binário. Publicado como a imagem `ghcr.io/oxid-store/oxid-store`. |
 | `oxid-store-front-sample` | público | O tema de referência: uma storefront Vue independente que conversa com o core por HTTP. O `AGENTS.md` dele lista os recursos do core que todo tema deve seguir. |
 | `oxid-store-plugin-asaas` | público | Plugin de pagamento (Pix, boleto, cartão, parcelamento). Publicado como `asaas.oxid`. |
+| `oxid-store-plugin-s3-storage` | público | Plugin de armazenamento: mídia e arquivos de produtos em S3, Cloudflare R2, Hetzner Object Storage, DigitalOcean Spaces ou MinIO. Publicado como `s3-storage.oxid`. |
 | `oxid-store-plugin-mercadopago` | público | Plugin de pagamento (Pix, boleto, cartão nos campos seguros do Mercado Pago). Beta, testado em conta de teste. Publicado como `mercadopago.oxid`; exige a OxidStore 0.0.19-beta. |
 | `oxid-store-plugin-superfrete` | privado por enquanto | Plugin de frete (cotações). Publicado como `superfrete.oxid`. |
 | `oxid-cloud` | privado | Plano de controle para gerenciar várias instâncias do OxidStore. Por enquanto, só um README. |

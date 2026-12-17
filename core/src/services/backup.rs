@@ -466,6 +466,11 @@ fn private_file(path: &Path) -> io::Result<File> {
     options.open(path)
 }
 
+/// scrypt cost of the backup password, as a power of two. By default age tunes it to about a second
+/// on the machine, and scrypt needs 1 KiB of memory per unit: 512 MiB or more on a fast CPU, which a
+/// 512 MiB container cannot give. 2^17 takes 128 MiB, the minimum OWASP recommends for scrypt.
+const SCRYPT_LOG_N: u8 = 17;
+
 fn create(
     uri: &str,
     folders: &[(&str, PathBuf)],
@@ -484,7 +489,9 @@ fn create(
     run(command, "pg_dump")?;
 
     let partial = Temp(target.join(format!(".{id}.partial")));
-    let encryptor = age::Encryptor::with_user_passphrase(SecretString::from(password.to_owned()));
+    let mut recipient = age::scrypt::Recipient::new(SecretString::from(password.to_owned()));
+    recipient.set_work_factor(SCRYPT_LOG_N);
+    let encryptor = age::Encryptor::with_recipients(std::iter::once(&recipient as &dyn age::Recipient))?;
     let encrypted = encryptor.wrap_output(private_file(&partial.0)?)?;
     let mut tar = tar::Builder::new(GzEncoder::new(encrypted, Compression::fast()));
     tar.follow_symlinks(false);
@@ -643,7 +650,9 @@ async fn has_data(db: &DatabaseConnection) -> std::result::Result<bool, AnyError
 fn unpack(file: &Path, password: &str, into: &Path) -> std::result::Result<Manifest, AnyError> {
     let decryptor = age::Decryptor::new(io::BufReader::new(File::open(file)?))
         .map_err(|_| "this file is not an OxidStore backup")?;
-    let identity = age::scrypt::Identity::new(SecretString::from(password.to_owned()));
+    let mut identity = age::scrypt::Identity::new(SecretString::from(password.to_owned()));
+    // Backups from 0.0.22-beta were tuned by age to the machine, up to 2^20 or so.
+    identity.set_max_work_factor(22);
     let reader = decryptor
         .decrypt(std::iter::once(&identity as &dyn age::Identity))
         .map_err(|_| "wrong password")?;

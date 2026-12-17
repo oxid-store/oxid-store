@@ -35,6 +35,10 @@ ok "the password is not returned" bash -c '! grep -q "$0" <<<"$1"' "$PASS_WORD" 
 api_as "" GET /api/v1/admin/backups
 expect_status "listing needs a signed-in owner" 401
 
+CORE_PID="$(cat "$HARNESS_DIR/core.pid")"
+kb() { sed -n "s/^$1:[[:space:]]*\\([0-9]*\\) kB/\\1/p" "/proc/$CORE_PID/status"; }
+echo 5 > "/proc/$CORE_PID/clear_refs" 2>/dev/null   # restart the peak-memory counter
+BEFORE_KB="$(kb VmRSS)"
 api POST /api/v1/admin/backups
 expect_status "a backup starts" 202
 for _ in $(seq 60); do
@@ -42,6 +46,11 @@ for _ in $(seq 60); do
   [ "$(jqb '.running')" = false ] && break
   sleep 1
 done
+PEAK_KB="$(kb VmHWM)"
+GROWTH_KB=$((PEAK_KB - BEFORE_KB))
+echo "  (the store grew $((GROWTH_KB / 1024)) MiB at most while backing up)"
+# The password cost once took 512 MiB or more and the kernel killed a store in a 512 MiB container.
+[ "$GROWTH_KB" -lt 300000 ] && pass "a backup does not need much memory" || fail "the store grew $((GROWTH_KB / 1024)) MiB while backing up"
 NAME="$(jqb '.files[0].name // empty')"
 [ -n "$NAME" ] && pass "the backup file is listed" || { fail "no backup file: $BODY"; finish; }
 
@@ -54,7 +63,6 @@ code="$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL${URL%signature=*}signa
 [ "$(head -c 21 "$FILE")" = "age-encryption.org/v1" ] && pass "the file is encrypted" || fail "the file is not an age file"
 
 echo "CREATE DATABASE $RDB;" | sql postgres
-CORE_PID="$(cat "$HARNESS_DIR/core.pid")"
 coreenv() { tr '\0' '\n' < "/proc/$CORE_PID/environ" | sed -n "s|^$1=||p"; }
 RURL="$(coreenv DATABASE_URL | sed "s|/$DB_NAME\$|/$RDB|")"
 command -v pg_dump >/dev/null || export PG_DUMP="$HARNESS_ROOT/scripts/harness/pg-tools/pg_dump" PG_RESTORE="$HARNESS_ROOT/scripts/harness/pg-tools/pg_restore"

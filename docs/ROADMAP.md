@@ -391,7 +391,7 @@ Written down so they are not lost. None of them has a date.
 - [ ] Test storefront at its own address: serve a second storefront build (for example a new
   home) from the core under a signed link, kept out of search engines.
 - [ ] Tags shown and filterable in the storefront.
-- [ ] Limits against abuse on the public routes that have none yet (create cart, checkout, payment,
+- [x] Limits against abuse on the public routes that have none yet (create cart, checkout, payment,
   shipping rates, ZIP lookup, order messages, subscribe), with the values set by environment
   variables; a tighter limit on payment against card testing.
 - [ ] Optional proof of work (no cookie, no outside service) for sign-up, e-mail codes and

@@ -75,7 +75,7 @@ Todo plugin de terceiros executa dentro de um **sandbox WebAssembly do Extism** 
 - Configurações secretas (`secret: true` ou `type: password`) nunca são devolvidas pela API do Admin nem pelo MCP. O próprio plugin ainda as recebe.
 - O `AGENTS.md` é escrito pelo autor do plugin e pode ser lido por agentes de IA. Revise-o em busca de prompt injection antes de ativar o plugin.
 - A aba **Testar** do Admin chama serviços externos reais. Ela se limita a plugins de `address` e `shipping`.
-- `GET /api/v1/storefront/address/{zip}` é público e **não tem limite de requisições**. Adicione um no seu proxy reverso.
+- `GET /api/v1/storefront/address/{zip}` é público, limitado a 60 chamadas em 10 minutos por IP (`RATE_LIMIT_ADDRESS`).
 
 ### Histórico de versões {#version-history}
 - O rollback de plugin verifica os arquivos guardados contra o hash registrado.

@@ -390,7 +390,7 @@ Anotadas para não se perderem. Nenhuma delas tem data.
 - [ ] Storefront de teste em endereço próprio: servir um segundo build da storefront (por exemplo, uma nova
   home) a partir do core sob um link assinado, mantido fora dos mecanismos de busca.
 - [ ] Tags exibidas e filtráveis na storefront.
-- [ ] Limites contra abuso nas rotas públicas que ainda não têm nenhum (criar carrinho, checkout, pagamento,
+- [x] Limites contra abuso nas rotas públicas que ainda não têm nenhum (criar carrinho, checkout, pagamento,
   taxas de frete, consulta de CEP, mensagens de pedidos, inscrição), com os valores definidos por variáveis de
   ambiente; um limite mais apertado no pagamento contra teste de cartões.
 - [ ] Prova de trabalho (proof of work) opcional (sem cookie, sem serviço externo) para cadastro, códigos por e-mail e

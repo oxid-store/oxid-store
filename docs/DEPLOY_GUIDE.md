@@ -88,6 +88,17 @@ shop.yourdomain.com {
 - **Rate limits:** per address and per minute, 10 sign-ins, 5 registrations, 10 password changes and
   20 coupon attempts. An e-mail with 20 wrong passwords in 15 minutes is blocked for the rest of
   that period. Blocked calls get HTTP `429`. `RATE_LIMIT_ENABLED=false` turns the limits off.
+- **Rate limits on buying:** per address. The numbers below are the defaults; change one with its
+  variable. Customers who share an address (an office, some mobile networks) share the limit.
+
+  | Route | Default | Variable |
+  | :--- | :--- | :--- |
+  | Create a cart | 60 in 10 minutes | `RATE_LIMIT_CART` |
+  | Place an order | 15 in 15 minutes | `RATE_LIMIT_CHECKOUT` |
+  | Pay an order, subscribe (shared) | 10 in 15 minutes | `RATE_LIMIT_PAYMENT` |
+  | Shipping quote | 60 in 10 minutes | `RATE_LIMIT_SHIPPING` |
+  | ZIP code lookup | 60 in 10 minutes | `RATE_LIMIT_ADDRESS` |
+  | Message on an order | 20 in 10 minutes | `RATE_LIMIT_ORDER_MESSAGES` |
 - **Reverse proxy:** the client address is read from `X-Forwarded-For` only when the connection
   comes from a private network address, as with Caddy, Traefik or Coolify on the same server.
   Do not publish port `5150` to the internet.

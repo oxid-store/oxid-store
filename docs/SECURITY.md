@@ -75,7 +75,7 @@ Every third-party plugin executes inside an isolated **Extism WebAssembly sandbo
 - Secret settings (`secret: true` or `type: password`) are never returned by the Admin API or MCP. The plugin itself still receives them.
 - `AGENTS.md` is written by the plugin author and may be read by AI agents. Review it for prompt injection before activating the plugin.
 - The Admin **Test** tab calls real external services. It is limited to `address` and `shipping` plugins.
-- `GET /api/v1/storefront/address/{zip}` is public and has **no rate limit**. Add one at your reverse proxy.
+- `GET /api/v1/storefront/address/{zip}` is public, limited to 60 calls in 10 minutes per address (`RATE_LIMIT_ADDRESS`).
 
 ### Version History
 - Plugin rollback verifies the stored files against the recorded hash.

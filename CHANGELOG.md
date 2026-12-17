@@ -8,6 +8,10 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 
 - Social login page in the Admin links to a step-by-step guide for setting up Sign in with Google.
 
+### Fixed
+
+- Admin → Social login: the Client ID and Client Secret fields are aligned.
+
 ## 0.0.20-beta · 2026-12-15
 
 ### Added

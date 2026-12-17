@@ -87,7 +87,7 @@ onMounted(async () => {
           <FeedbackBar :error="feedback.error.value" :feedback="feedback.feedback.value" />
           <form style="display: grid; gap: 18px" @submit.prevent="save">
             <label class="ob-row" style="gap: 8px"><input v-model="form.enabled" type="checkbox" /> {{ t('social.enable') }}</label>
-            <div class="ob-grid-auto">
+            <div class="ob-grid-auto" style="align-items: start">
               <div class="field-wrap">
                 <label class="label" for="social-client-id">{{ t('social.clientId') }}</label>
                 <input id="social-client-id" v-model="form.client_id" class="field" autocomplete="off" spellcheck="false" />

@@ -151,15 +151,23 @@ A loja só pede ao Google o nome, o e-mail e o perfil básico do cliente. Nenhum
 
 ### 4. Crie o cliente OAuth
 
-Em **Clientes**, escolha **Criar cliente**:
+Abra [APIs e serviços → Credenciais](https://console.cloud.google.com/apis/credentials) e escolha
+**Criar credenciais → ID do cliente OAuth** (é o mesmo que **Clientes → Criar cliente** na Google
+Auth Platform):
+
+![Google Cloud Console, página Credenciais com o menu Criar credenciais aberto](/google-login/criar-credencial.png)
 
 1. Tipo de aplicativo: **Aplicativo da Web**.
 2. Nome: qualquer um, por exemplo `OxidStore`.
 3. **URIs de redirecionamento autorizados → Adicionar URI**: cole o endereço do passo 1, exatamente
    como copiou.
-4. **Origens JavaScript autorizadas** pode ficar vazio.
+4. **Origens JavaScript autorizadas** pode ficar vazio, ou levar o endereço da sua loja.
 5. Crie. O Google mostra o **ID do cliente** e a **Chave secreta do cliente**. Copie a chave agora:
-   o Google pode não mostrar de novo.
+   o Google não mostra de novo. Se perder, abra o cliente e escolha **Add secret**.
+
+No final, o cliente fica assim:
+
+![Cliente OAuth de aplicativo da Web, com a origem, o URI de redirecionamento, o ID do cliente e a chave mascarada](/google-login/cliente-oauth.png)
 
 ### 5. Cole os dois no Admin
 

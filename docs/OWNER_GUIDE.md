@@ -151,14 +151,22 @@ permission is requested.
 
 ### 4. Create the OAuth client
 
-Under **Clients**, choose **Create client**:
+Open [APIs & Services → Credentials](https://console.cloud.google.com/apis/credentials) and choose
+**Create credentials → OAuth client ID** (the same as **Clients → Create client** in the Google Auth
+Platform):
+
+![Google Cloud Console, Credentials page with the Create credentials menu open (in Portuguese)](/google-login/criar-credencial.png)
 
 1. Application type: **Web application**.
 2. Name: anything, for example `OxidStore`.
 3. **Authorized redirect URIs → Add URI**: paste the address from step 1, exactly as copied.
-4. **Authorized JavaScript origins** can stay empty.
+4. **Authorized JavaScript origins** can stay empty, or take your store's address.
 5. Create. Google shows the **Client ID** and the **Client secret**. Copy the secret now: Google
-   may not show it again.
+   does not show it again. If you lose it, open the client and choose **Add secret**.
+
+When it is done, the client looks like this:
+
+![OAuth client for a web application, with the origin, the redirect URI, the Client ID and the masked secret (in Portuguese)](/google-login/cliente-oauth.png)
 
 ### 5. Paste both in the Admin
 

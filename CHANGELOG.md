@@ -2,6 +2,12 @@
 
 Notable changes to OxidStore. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased
+
+### Added
+
+- Social login page in the Admin links to a step-by-step guide for setting up Sign in with Google.
+
 ## 0.0.20-beta · 2026-12-15
 
 ### Added

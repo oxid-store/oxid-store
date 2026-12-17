@@ -118,13 +118,80 @@ desfeita.
 
 ## Login com Google {#sign-in-with-google}
 
-No Admin, abra **Login social** para deixar os clientes entrarem com a conta Google. Crie um
-"ID do cliente OAuth" (tipo Aplicativo da Web) no Google Cloud Console, cole aqui o Client ID e o
-Client Secret, copie para o console do Google o URI de redirecionamento mostrado na página e ative.
-O secret é salvo criptografado e nunca é mostrado de novo. Enquanto não estiver ativo e completo, nenhum botão do Google
-aparece e os clientes continuam entrando como antes. A storefront incluída mostra o botão sozinha; um tema próprio precisa mostrá-lo também, veja
-o guia da storefront. Se o e-mail do Google pertencer a um cliente que já tem conta, as
-duas são unificadas, mas só quando o Google confirma esse e-mail.
+Os clientes ganham um botão "Entrar com Google" na loja. É grátis e leva uns dez minutos. Você
+precisa de uma conta Google e da loja já no ar no endereço definitivo, com HTTPS. Os nomes dos
+menus no Google Cloud Console mudam de tempos em tempos.
+
+### 1. Copie o URI de redirecionamento no seu Admin
+
+Abra **Admin → Login social** e copie o **URI de redirecionamento autorizado**. Ele é assim:
+`https://sua-loja.com.br/api/v1/storefront/auth/google/callback`. Se o domínio mostrado não for o
+endereço público da loja, corrija antes a URL pública (veja o [guia de deploy](/DEPLOY_GUIDE)).
+
+### 2. Crie um projeto no Google
+
+Abra [console.cloud.google.com](https://console.cloud.google.com), abra o seletor de projetos no
+topo e escolha **Novo projeto**. Dê o nome da sua loja e selecione o projeto depois de criado.
+
+### 3. Preencha a tela de consentimento
+
+Abra a [Google Auth Platform](https://console.cloud.google.com/auth/overview) e escolha
+**Começar**:
+
+1. Nome do app: o nome da sua loja. É o que o cliente lê na tela do Google.
+2. E-mail para suporte do usuário: o seu e-mail.
+3. Público-alvo: **Externo**.
+4. E-mail de contato: o seu e-mail. Aceite a política do Google e crie.
+
+Depois, em **Branding**, coloque a página inicial da loja, a política de privacidade e os termos de
+uso, e o seu domínio em **Domínios autorizados**.
+
+A loja só pede ao Google o nome, o e-mail e o perfil básico do cliente. Nenhuma permissão sensível
+é pedida.
+
+### 4. Crie o cliente OAuth
+
+Em **Clientes**, escolha **Criar cliente**:
+
+1. Tipo de aplicativo: **Aplicativo da Web**.
+2. Nome: qualquer um, por exemplo `OxidStore`.
+3. **URIs de redirecionamento autorizados → Adicionar URI**: cole o endereço do passo 1, exatamente
+   como copiou.
+4. **Origens JavaScript autorizadas** pode ficar vazio.
+5. Crie. O Google mostra o **ID do cliente** e a **Chave secreta do cliente**. Copie a chave agora:
+   o Google pode não mostrar de novo.
+
+### 5. Cole os dois no Admin
+
+De volta em **Admin → Login social**, cole o ID do cliente e a chave secreta, marque **Ativar
+"Entrar com Google"** e salve. O status tem que dizer que está ativo. A chave é salva criptografada
+e nunca é mostrada de novo. Cole só aqui, nunca em chat, issue ou print.
+
+### 6. Publique o app no Google
+
+Enquanto o app estiver em **Teste**, só entram os e-mails listados em **Público-alvo → Usuários de
+teste**. Adicione o seu para experimentar. Quando funcionar, escolha **Público-alvo → Publicar app**
+para qualquer cliente poder entrar. O Google pode pedir a verificação da marca antes de mostrar o
+seu nome e o seu logo.
+
+### 7. Teste
+
+Abra a loja em uma janela anônima, vá na tela de login e escolha **Entrar com Google**. Você deve
+voltar para a loja já logado.
+
+### Se der errado
+
+| O que aparece | O que conferir |
+|---|---|
+| Nenhum botão do Google na loja | O status no Admin não está ativo: marque a opção, preencha os dois campos e salve. Uma vitrine própria também precisa implementar o botão (veja o [guia da storefront](/STOREFRONT_GUIDE)). |
+| `Erro 400: redirect_uri_mismatch` | O endereço no Google é diferente do que está no Admin. Compare `https`, `www` e a barra no final. Mudanças no Google podem levar alguns minutos. |
+| `Erro 403: access_denied` | O app ainda está em Teste e esse e-mail não é usuário de teste. Adicione o e-mail ou publique o app. |
+| `Erro 401: invalid_client` | ID do cliente errado, ou o cliente foi apagado no Google. |
+| Volta para a loja com `social_login_error=login_failed` | Quase sempre é a chave secreta errada: cole de novo. Se a vitrine está em outro domínio, esse domínio precisa estar em `CORS_ALLOW_ORIGINS`. |
+| Volta para a loja com `social_login_error=email_not_verified` | O Google não verificou o e-mail dessa conta. O cliente pode entrar com o código por e-mail. |
+
+Se o e-mail do Google pertencer a um cliente que já tem conta, as duas são unificadas, mas só
+quando o Google confirma esse e-mail.
 
 ## Sua equipe {#your-team}
 

@@ -80,6 +80,9 @@ onMounted(async () => {
         <p v-if="adminOnly" class="muted" style="margin: 0">{{ t('social.adminOnly') }}</p>
         <template v-else>
           <p class="muted" style="margin: 0; font-size: 14px">{{ t('social.desc') }}</p>
+          <p style="margin: 0; font-size: 14px">
+            <a :href="t('social.guideUrl')" target="_blank" rel="noopener">{{ t('social.guide') }}</a>
+          </p>
           <p class="mono" style="margin: 0; font-size: 13px">{{ status }}</p>
           <FeedbackBar :error="feedback.error.value" :feedback="feedback.feedback.value" />
           <form style="display: grid; gap: 18px" @submit.prevent="save">

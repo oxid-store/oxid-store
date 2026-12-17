@@ -96,6 +96,11 @@ if [ "$ENV_NAME" != production ]; then
     || { echo "up.sh: the fake OIDC provider did not start. Log:" >&2; tail -n 10 "$DIR/oidc.log" >&2; exit 1; }
 fi
 
+# Backups call pg_dump and pg_restore. Without them on this machine, use the ones in the image.
+if ! command -v pg_dump >/dev/null; then
+  export PG_DUMP="$HERE/pg-tools/pg_dump" PG_RESTORE="$HERE/pg-tools/pg_restore"
+fi
+
 echo "starting the core on port $PORT ($ENV_NAME) ..."
 cd "$HARNESS_ROOT/core"
 # The subshell becomes the core (exec), so the recorded PID is the core's own PID.

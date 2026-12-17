@@ -265,32 +265,51 @@ UPDATE_WEBHOOK_TOKEN=your_random_updater_secret
 docker compose --profile auto-update up -d
 ```
 
-### Database Backup
+### Backups from the Admin
 
-```bash
-docker exec oxidstore_postgres pg_dump -U oxidstore oxidstore > backup_$(date +%F).sql
-```
+Open **System → Backups**, choose a password and click **Back up now**. One file holds the
+database, images, files of digital products, plugins and the theme. Turn on the daily backup to
+have one made every day; the store keeps the last 7 by default, in `storage/backups/`.
 
-### Files Backup
+Keep three things **outside the server**:
 
-```bash
-docker run --rm -v oxidstore_storage:/data:ro -v "$PWD":/backup alpine \
-  tar czf /backup/storage_$(date +%F).tar.gz -C /data .
-```
-
-With `STORAGE_DIR`, archive that folder instead. Keep a copy of `.env` too: without
-`ENCRYPTION_KEY`, saved plugin credentials cannot be read.
+- a downloaded copy of the backup, because the files on the server are lost with the server;
+- the backup password, because without it the file does not open;
+- the `ENCRYPTION_KEY` from your `.env`, which is not in the backup. Without it the saved keys of
+  plugins and of e-mail have to be typed again after a restore.
 
 ### Restore
 
-On a server with the same `.env` and `docker-compose.yml`, restore into an empty database:
+On a server with your `docker-compose.yml` and `.env`, with the store stopped:
 
 ```bash
 docker compose up -d postgres
-docker exec -i oxidstore_postgres psql -U oxidstore -d oxidstore < backup_YYYY-MM-DD.sql
-docker run --rm -v oxidstore_storage:/data -v "$PWD":/backup alpine \
-  tar xzf /backup/storage_YYYY-MM-DD.tar.gz -C /data
+docker compose run --rm -v "$PWD/backup.tar.gz.age:/tmp/backup.tar.gz.age:ro" core \
+  restore /tmp/backup.tar.gz.age
 docker compose up -d
 ```
 
-Test a restore before you need it.
+It asks for the backup password. It refuses to touch a database that already has a store in it;
+add `--force` to replace that store with the backup. The backup can come from the same version or
+an older one, not from a newer one.
+
+### Opening a backup on your own machine
+
+With Docker and a clone of this repository:
+
+```bash
+scripts/restore-local.sh ~/Downloads/oxidstore-....tar.gz.age
+# http://localhost:5160/admin, with the same e-mail and password as the original
+scripts/restore-local.sh --remove   # when you are done
+```
+
+The copy is restored with `--local`: plugins, webhooks, e-mail and social login start off, so it
+does not e-mail or charge your customers. It still contains their personal data.
+
+### Backing up by hand
+
+```bash
+docker exec oxidstore_postgres pg_dump -U oxidstore oxidstore > backup_$(date +%F).sql
+docker run --rm -v oxidstore_storage:/data:ro -v "$PWD":/backup alpine \
+  tar czf /backup/storage_$(date +%F).tar.gz -C /data .
+```

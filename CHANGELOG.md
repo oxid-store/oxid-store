@@ -4,6 +4,13 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 
 ## Unreleased
 
+### Added
+
+- Backups from the Admin (System → Backups): one password-protected file with the database, images,
+  files of digital products, plugins and theme, on demand or every day. `oxidstore restore` reads it
+  back, and `scripts/restore-local.sh` opens a copy on your own machine with plugins, webhooks and
+  e-mail off. The image now includes `pg_dump` 17.
+
 ## 0.0.21-beta · 2026-12-16
 
 ### Security

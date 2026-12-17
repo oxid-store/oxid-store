@@ -29,6 +29,7 @@ pub fn register(routes: AppRoutes) -> AppRoutes {
         .add_route(admin_social_login())
         .add_route(admin_email_templates())
         .add_route(admin_audit_logs())
+        .add_route(admin_backups())
         .add_route(admin_products())
         .add_route(admin_collections())
         .add_route(admin_manufacturers())
@@ -229,6 +230,19 @@ fn admin_status() -> Routes {
     Routes::new()
         .prefix("/api/v1/admin")
         .add("/status", get(handlers::status))
+}
+
+fn admin_backups() -> Routes {
+    use crate::controllers::admin::backups as handlers;
+
+    Routes::new()
+        .prefix("/api/v1/admin/backups")
+        .add("/", get(handlers::overview))
+        .add("/", post(handlers::create))
+        .add("/settings", put(handlers::update_settings))
+        .add("/download", get(handlers::download))
+        .add("/{name}", delete(handlers::remove))
+        .add("/{name}/link", post(handlers::link))
 }
 
 /// Rotas estritamente somente leitura para consulta de trilha de auditoria (papel `admin`).

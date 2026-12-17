@@ -6,6 +6,7 @@
 //! ├── private/  files sold with digital products. Never served directly
 //! ├── plugins/  installed Wasm plugins
 //! ├── themes/   uploaded storefront theme and its previous versions
+//! ├── backups/  encrypted backups made from the Admin
 //! └── logs/     application log files
 //! ```
 //!
@@ -87,7 +88,7 @@ pub fn prepare(ctx: &AppContext) -> io::Result<()> {
         &root,
         &media,
         &root.join(".migrated-media"),
-        &[MEDIA_DIR, PLUGINS_DIR, THEMES_DIR, LOGS_DIR, PRIVATE_DIR, "lost+found"],
+        &[MEDIA_DIR, PLUGINS_DIR, THEMES_DIR, LOGS_DIR, PRIVATE_DIR, "backups", "lost+found"],
     )?;
     migrate(
         Path::new(LEGACY_PLUGINS),

@@ -4,6 +4,8 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 
 ## Unreleased
 
+## 0.0.21-beta · 2026-12-16
+
 ### Security
 
 - Per-address rate limits on cart creation, checkout, order payment, subscriptions, shipping quotes, ZIP code lookup and order messages. The maximums can be changed with `RATE_LIMIT_*` variables; see the deploy guide.

@@ -147,7 +147,7 @@ oxid-store/
 ├── admin/                  # Admin SPA (Vue 3 + TS · Oriental Brutalismo)
 ├── storefront/             # Default Storefront SPA (Vue 3 + TS + Tailwind v4)
 ├── examples/
-│   └── plugin-s3-storage/  # Real Wasm S3/R2/MinIO storage plugin (AWS SigV4)
+│   └── plugin-hello-integration/  # Minimal integration plugin
 ├── docker/                 # Multi-stage production & dev Dockerfiles
 └── docs/                   # VitePress docs site & live MCP resources
 ```

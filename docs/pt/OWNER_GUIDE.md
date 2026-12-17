@@ -203,6 +203,7 @@ voltar para a loja já logado.
 | `Erro 403: access_denied` | O app ainda está em Teste e esse e-mail não é usuário de teste. Adicione o e-mail ou publique o app. |
 | `Erro 401: invalid_client` | ID do cliente errado, ou o cliente foi apagado no Google. |
 | Volta para a loja com `social_login_error=login_failed` | Quase sempre é a chave secreta errada: cole de novo. Se a vitrine está em outro domínio, esse domínio precisa estar em `CORS_ALLOW_ORIGINS`. |
+| Falha só com o seu próprio e-mail | E-mail de alguém da equipe da loja (admin ou staff) não entra como cliente. Teste com outra conta Google. |
 | Volta para a loja com `social_login_error=email_not_verified` | O Google não verificou o e-mail dessa conta. O cliente pode entrar com o código por e-mail. |
 
 Se o e-mail do Google pertencer a um cliente que já tem conta, as duas são unificadas, mas só

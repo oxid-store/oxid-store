@@ -202,6 +202,7 @@ should come back to the store already signed in.
 | `Error 403: access_denied` | The app is still in Testing and this e-mail is not a test user. Add it or publish the app. |
 | `Error 401: invalid_client` | Wrong Client ID, or the client was deleted at Google. |
 | Back at the store with `social_login_error=login_failed` | Most often a wrong Client secret: paste it again. If the storefront is on another domain, that domain must be in `CORS_ALLOW_ORIGINS`. |
+| It fails only with your own e-mail | An e-mail that belongs to the store team (admin or staff) cannot sign in as a customer. Test with another Google account. |
 | Back at the store with `social_login_error=email_not_verified` | Google has not verified that account's e-mail. The customer can sign in with the e-mail code instead. |
 
 If the Google e-mail belongs to a customer who already has an account, the two are joined, but only

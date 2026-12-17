@@ -3550,7 +3550,7 @@ dependencies = [
 
 [[package]]
 name = "oxidstore"
-version = "0.0.21-beta"
+version = "0.0.22-beta"
 dependencies = [
  "aes-gcm",
  "age",

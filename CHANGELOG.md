@@ -4,6 +4,8 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 
 ## Unreleased
 
+## 0.0.22-beta · 2026-12-17
+
 ### Added
 
 - Backups from the Admin (System → Backups): one password-protected file with the database, images,

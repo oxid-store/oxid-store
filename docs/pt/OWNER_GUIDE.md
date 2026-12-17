@@ -146,6 +146,11 @@ Abra a [Google Auth Platform](https://console.cloud.google.com/auth/overview) e 
 Depois, em **Branding**, coloque a página inicial da loja, a política de privacidade e os termos de
 uso, e o seu domínio em **Domínios autorizados**.
 
+![Página Branding no Google com os campos de logotipo, página inicial, política de privacidade e termos de serviço](/google-login/branding.png)
+
+O logotipo é opcional. Se você enviar um, o Google pede a verificação da marca antes de mostrá-lo
+aos clientes. Para pular isso por enquanto, deixe o logotipo vazio.
+
 A loja só pede ao Google o nome, o e-mail e o perfil básico do cliente. Nenhuma permissão sensível
 é pedida.
 
@@ -179,8 +184,10 @@ e nunca é mostrada de novo. Cole só aqui, nunca em chat, issue ou print.
 
 Enquanto o app estiver em **Teste**, só entram os e-mails listados em **Público-alvo → Usuários de
 teste**. Adicione o seu para experimentar. Quando funcionar, escolha **Público-alvo → Publicar app**
-para qualquer cliente poder entrar. O Google pode pedir a verificação da marca antes de mostrar o
-seu nome e o seu logo.
+para qualquer cliente poder entrar. O status tem que ficar **Em produção**. Se você enviou um logotipo, o Google também avisa que o app
+precisa ser verificado; envie para análise quando quiser a sua marca na tela do Google.
+
+![Página Público no Google com o status de publicação "Em produção" e o tipo de usuário "Externo"](/google-login/publicar-app.png)
 
 ### 7. Teste
 

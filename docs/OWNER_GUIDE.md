@@ -146,6 +146,11 @@ Open [Google Auth Platform](https://console.cloud.google.com/auth/overview) and 
 Then, under **Branding**, add your store's home page, privacy policy and terms of use, and your
 domain under **Authorized domains**.
 
+![Branding page at Google with the logo, home page, privacy policy and terms of service fields (in Portuguese)](/google-login/branding.png)
+
+The logo is optional. If you upload one, Google asks you to verify your brand before showing it to
+customers. To skip that for now, leave the logo empty.
+
 The store only asks Google for the customer's name, e-mail and basic profile. No sensitive
 permission is requested.
 
@@ -178,7 +183,10 @@ never shown again. Paste it only here, never in a chat, an issue or a screenshot
 
 While the app is in **Testing**, only the e-mails listed under **Audience → Test users** can sign
 in. Add your own e-mail to try it. When it works, choose **Audience → Publish app** so any
-customer can sign in. Google may ask to verify your brand before it shows your name and logo.
+customer can sign in. The status must read **In production**. If you uploaded a logo, Google also shows a warning that
+the app needs verification; send it for review when you want your brand on Google's screen.
+
+![Audience page at Google with publishing status "In production" and user type "External" (in Portuguese)](/google-login/publicar-app.png)
 
 ### 7. Test it
 

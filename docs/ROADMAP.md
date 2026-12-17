@@ -354,6 +354,13 @@ server once. The plugin can offer both ways and the owner chooses.
 
 ## Later
 
+- [ ] Errors screen in the Admin: date, area and a reason the owner understands, without opening the
+  server. Start with a payment refused or failed, a webhook that was not processed, an e-mail that
+  was not sent, a shipping quote that failed, a plugin that broke and a social sign-in that failed.
+  Never store keys, passwords, card data or a provider's raw answer.
+- [ ] Errors: group the ones that repeat, with a count, and delete them after 30 days.
+- [ ] Errors: an MCP tool, so the owner can ask the AI "why was this order not paid?".
+- [ ] Errors: an e-mail to the owner for the serious ones only, such as payments that stopped.
 - [ ] Better media library: folders, tags, moving or deleting several files at once, filters by type
   and date, and seeing where each file is used. Today it only searches by file name. Also through MCP.
 - [ ] Google Drive and other integration plugins.

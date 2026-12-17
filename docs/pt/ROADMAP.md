@@ -353,6 +353,13 @@ uma vez. O plugin pode oferecer os dois modos e o dono escolhe.
 
 ## Depois {#later}
 
+- [ ] Tela de erros no Admin: data, área e um motivo que o dono entende, sem entrar no servidor.
+  Começando por pagamento recusado ou com falha, webhook que não foi processado, e-mail que não saiu,
+  cotação de frete que falhou, plugin que quebrou e login social que falhou. Nunca guardar chaves,
+  senhas, dados de cartão ou a resposta crua de um provedor.
+- [ ] Erros: agrupar os que se repetem, com contador, e apagar depois de 30 dias.
+- [ ] Erros: uma ferramenta no MCP, para o dono perguntar à IA "por que este pedido não foi pago?".
+- [ ] Erros: e-mail para o dono só nos graves, como pagamentos parados.
 - [ ] Biblioteca de mídia melhor: pastas, etiquetas, mover ou excluir vários arquivos de uma vez,
   filtros por tipo e data, e ver onde cada arquivo é usado. Hoje só há busca pelo nome. Também pelo MCP.
 - [ ] Google Drive e outros plugins de integração.

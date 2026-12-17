@@ -1,5 +1,5 @@
-//! In-memory request limits for authentication and coupon attempts. Counters are per process and
-//! reset on restart. Set `RATE_LIMIT_ENABLED=false` to turn them off.
+//! In-memory request limits for authentication, coupon attempts and the public buying routes.
+//! Counters are per process and reset on restart. Set `RATE_LIMIT_ENABLED=false` to turn them off.
 
 use std::{
     collections::HashMap,
@@ -58,6 +58,19 @@ pub const SOCIAL_CALLBACK: Limit = Limit::new("social-callback", 30, 15 * 60);
 /// Login codes traded for a session from one address.
 pub const SOCIAL_EXCHANGE: Limit = Limit::new("social-exchange", 40, 15 * 60);
 
+/// Carts created from one address.
+pub const CART: Limit = Limit::new("cart", 60, 10 * 60);
+/// Orders placed from one address.
+pub const CHECKOUT: Limit = Limit::new("checkout", 15, 15 * 60);
+/// Payments of an existing order and new subscriptions from one address. Tight, against card testing.
+pub const PAYMENT: Limit = Limit::new("payment", 10, 15 * 60);
+/// Shipping quotes from one address. Each one may call a carrier with the owner's key.
+pub const SHIPPING: Limit = Limit::new("shipping", 60, 10 * 60);
+/// ZIP code lookups from one address.
+pub const ADDRESS: Limit = Limit::new("address", 60, 10 * 60);
+/// Messages posted on orders from one address. Each one may e-mail the owner.
+pub const ORDER_MESSAGES: Limit = Limit::new("order-messages", 20, 10 * 60);
+
 /// Above this size, expired counters are dropped before adding a new one.
 const MAX_ENTRIES: usize = 10_000;
 
@@ -68,6 +81,18 @@ impl Limit {
             max,
             window: Duration::from_secs(seconds),
         }
+    }
+
+    /// The same limit with the maximum the owner set, when it is a number above zero.
+    fn with_max(self, value: Option<&str>) -> Self {
+        match value.and_then(|v| v.trim().parse::<u32>().ok()).filter(|max| *max > 0) {
+            Some(max) => Self { max, ..self },
+            None => self,
+        }
+    }
+
+    fn from_env(self, variable: &str) -> Self {
+        self.with_max(std::env::var(variable).ok().as_deref())
     }
 }
 
@@ -233,6 +258,30 @@ pub async fn consent(request: Request, next: Next) -> Response {
     limited(CONSENT, request, next).await
 }
 
+pub async fn cart(request: Request, next: Next) -> Response {
+    limited(CART.from_env("RATE_LIMIT_CART"), request, next).await
+}
+
+pub async fn checkout(request: Request, next: Next) -> Response {
+    limited(CHECKOUT.from_env("RATE_LIMIT_CHECKOUT"), request, next).await
+}
+
+pub async fn payment(request: Request, next: Next) -> Response {
+    limited(PAYMENT.from_env("RATE_LIMIT_PAYMENT"), request, next).await
+}
+
+pub async fn shipping(request: Request, next: Next) -> Response {
+    limited(SHIPPING.from_env("RATE_LIMIT_SHIPPING"), request, next).await
+}
+
+pub async fn address(request: Request, next: Next) -> Response {
+    limited(ADDRESS.from_env("RATE_LIMIT_ADDRESS"), request, next).await
+}
+
+pub async fn order_messages(request: Request, next: Next) -> Response {
+    limited(ORDER_MESSAGES.from_env("RATE_LIMIT_ORDER_MESSAGES"), request, next).await
+}
+
 /// Product reviews written, edited or deleted from one address.
 pub const REVIEW_WRITE: Limit = Limit::new("review-write", 20, 60 * 60);
 /// Review photos uploaded from one address.
@@ -277,6 +326,14 @@ mod tests {
             counters.count(limit, "a", start + Duration::from_secs(61)),
             0
         );
+    }
+
+    #[test]
+    fn the_owner_can_change_the_maximum_but_not_to_nothing() {
+        assert_eq!(CHECKOUT.with_max(Some(" 40 ")).max, 40);
+        for value in [None, Some(""), Some("0"), Some("-1"), Some("many")] {
+            assert_eq!(CHECKOUT.with_max(value).max, CHECKOUT.max);
+        }
     }
 
     #[test]

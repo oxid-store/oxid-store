@@ -103,6 +103,7 @@ cd "$HARNESS_ROOT/core"
     DATABASE_URL="postgres://$PG_URL_USERPASS@127.0.0.1:$PG_HOST_PORT/$DB" \
     JWT_SECRET="$JWT_SECRET" ENCRYPTION_KEY="$ENCRYPTION_KEY" ADMIN_LOGIN_CODE=off \
     SOCIAL_LOGIN_TEST_OIDC_URL="$OIDC_URL" \
+    RATE_LIMIT_CART=100 RATE_LIMIT_CHECKOUT=100 \
     RUST_LOG="${RUST_LOG:-info}" "$BIN" start ) > "$DIR/core.log" 2>&1 < /dev/null &
 echo "$!" > "$DIR/core.pid"
 

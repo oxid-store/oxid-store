@@ -88,6 +88,17 @@ shop.yourdomain.com {
 - **Limites de requisições:** por endereço e por minuto, 10 logins, 5 cadastros, 10 trocas de senha e
   20 tentativas de cupom. Um e-mail com 20 senhas erradas em 15 minutos fica bloqueado pelo resto
   desse período. As chamadas bloqueadas recebem HTTP `429`. `RATE_LIMIT_ENABLED=false` desliga os limites.
+- **Limites nas rotas de compra:** por endereço IP. Os números abaixo são o padrão; mude um deles pela
+  variável. Clientes que dividem o mesmo IP (um escritório, algumas redes móveis) dividem o limite.
+
+  | Rota | Padrão | Variável |
+  | :--- | :--- | :--- |
+  | Criar carrinho | 60 em 10 minutos | `RATE_LIMIT_CART` |
+  | Fazer um pedido | 15 em 15 minutos | `RATE_LIMIT_CHECKOUT` |
+  | Pagar um pedido, assinar (somados) | 10 em 15 minutos | `RATE_LIMIT_PAYMENT` |
+  | Cotação de frete | 60 em 10 minutos | `RATE_LIMIT_SHIPPING` |
+  | Consulta de CEP | 60 em 10 minutos | `RATE_LIMIT_ADDRESS` |
+  | Mensagem em um pedido | 20 em 10 minutos | `RATE_LIMIT_ORDER_MESSAGES` |
 - **Proxy reverso:** o endereço do cliente só é lido de `X-Forwarded-For` quando a conexão
   vem de um endereço de rede privada, como acontece com Caddy, Traefik ou Coolify no mesmo servidor.
   Não publique a porta `5150` na internet.

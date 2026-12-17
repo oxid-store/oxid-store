@@ -92,7 +92,7 @@ export function friendlyMessage(err: unknown, fallback: string): string {
   if (err instanceof ApiError) {
     if (err.status === 401) return 'E-mail ou senha incorretos. Confira os dados e tente de novo.'
     if (err.status === 403) return 'Você não tem permissão para fazer isso.'
-    if (err.status === 429) return 'Muitas tentativas seguidas. Aguarde um minuto e tente de novo.'
+    if (err.status === 429) return 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.'
     if (err.status >= 500) return 'A loja não respondeu agora. Tente de novo em instantes.'
     return err.message || fallback
   }

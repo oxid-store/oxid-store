@@ -118,13 +118,94 @@ undone.
 
 ## Sign in with Google
 
-In the Admin, open **Social login** to let customers sign in with their Google account. Create an
-"OAuth client ID" (type Web application) in the Google Cloud Console, paste the Client ID and
-Client Secret here, copy the redirect URI shown on the page into the Google console, and turn it on.
-The secret is saved encrypted and is never shown again. Until it is on and complete, no Google
-button appears and customers keep signing in as before. The bundled storefront shows the button on its own; a custom theme must show it too, see
-the storefront guide. If the Google e-mail belongs to a customer who already has an account, the
-two are joined, but only when Google confirms that e-mail.
+Customers get a "Sign in with Google" button on the storefront. It is free and takes about ten
+minutes. You need a Google account and your store already running on its final address, with HTTPS.
+Menu names in the Google Cloud Console change from time to time.
+
+### 1. Copy the redirect URI from your Admin
+
+Open **Admin → Social login** and copy **Authorized redirect URI**. It looks like
+`https://your-store.com/api/v1/storefront/auth/google/callback`. If the domain shown is not your
+store's public address, fix the store's public URL first (see the [deploy guide](/DEPLOY_GUIDE)).
+
+### 2. Create a project at Google
+
+Open [console.cloud.google.com](https://console.cloud.google.com), open the project selector at the
+top and choose **New project**. Give it your store's name and select it once it is created.
+
+### 3. Fill in the consent screen
+
+Open [Google Auth Platform](https://console.cloud.google.com/auth/overview) and choose
+**Get started**:
+
+1. App name: your store's name. This is what the customer reads on Google's screen.
+2. User support e-mail: your e-mail.
+3. Audience: **External**.
+4. Contact e-mail: your e-mail. Accept Google's policy and create.
+
+Then, under **Branding**, add your store's home page, privacy policy and terms of use, and your
+domain under **Authorized domains**.
+
+![Branding page at Google with the logo, home page, privacy policy and terms of service fields (in Portuguese)](/google-login/branding.png)
+
+The logo is optional. If you upload one, Google asks you to verify your brand before showing it to
+customers. To skip that for now, leave the logo empty.
+
+The store only asks Google for the customer's name, e-mail and basic profile. No sensitive
+permission is requested.
+
+### 4. Create the OAuth client
+
+Open [APIs & Services → Credentials](https://console.cloud.google.com/apis/credentials) and choose
+**Create credentials → OAuth client ID** (the same as **Clients → Create client** in the Google Auth
+Platform):
+
+![Google Cloud Console, Credentials page with the Create credentials menu open (in Portuguese)](/google-login/criar-credencial.png)
+
+1. Application type: **Web application**.
+2. Name: anything, for example `OxidStore`.
+3. **Authorized redirect URIs → Add URI**: paste the address from step 1, exactly as copied.
+4. **Authorized JavaScript origins** can stay empty, or take your store's address.
+5. Create. Google shows the **Client ID** and the **Client secret**. Copy the secret now: Google
+   does not show it again. If you lose it, open the client and choose **Add secret**.
+
+When it is done, the client looks like this:
+
+![OAuth client for a web application, with the origin, the redirect URI, the Client ID and the masked secret (in Portuguese)](/google-login/cliente-oauth.png)
+
+### 5. Paste both in the Admin
+
+Back in **Admin → Social login**, paste the Client ID and the Client Secret, tick **Turn on "Sign
+in with Google"** and save. The status must say it is on. The secret is saved encrypted and is
+never shown again. Paste it only here, never in a chat, an issue or a screenshot.
+
+### 6. Publish the app at Google
+
+While the app is in **Testing**, only the e-mails listed under **Audience → Test users** can sign
+in. Add your own e-mail to try it. When it works, choose **Audience → Publish app** so any
+customer can sign in. The status must read **In production**. If you uploaded a logo, Google also shows a warning that
+the app needs verification; send it for review when you want your brand on Google's screen.
+
+![Audience page at Google with publishing status "In production" and user type "External" (in Portuguese)](/google-login/publicar-app.png)
+
+### 7. Test it
+
+Open the store in a private window, go to the sign-in page and choose **Sign in with Google**. You
+should come back to the store already signed in.
+
+### If something goes wrong
+
+| What you see | What to check |
+|---|---|
+| No Google button on the store | The Admin status is not "on": tick the option, fill in both fields and save. A custom storefront also has to implement the button (see the [storefront guide](/STOREFRONT_GUIDE)). |
+| `Error 400: redirect_uri_mismatch` | The address at Google differs from the one in the Admin. Compare `https`, `www` and the trailing slash. Changes at Google can take a few minutes. |
+| `Error 403: access_denied` | The app is still in Testing and this e-mail is not a test user. Add it or publish the app. |
+| `Error 401: invalid_client` | Wrong Client ID, or the client was deleted at Google. |
+| Back at the store with `social_login_error=login_failed` | Most often a wrong Client secret: paste it again. If the storefront is on another domain, that domain must be in `CORS_ALLOW_ORIGINS`. |
+| Back at the store with `social_login_error=email_not_verified` | Google has not verified that account's e-mail. The customer can sign in with the e-mail code instead. |
+
+If the Google e-mail belongs to a customer who already has an account, the two are joined, but only
+when Google confirms that e-mail.
 
 ## Your Team
 

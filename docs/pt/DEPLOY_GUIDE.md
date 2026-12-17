@@ -265,32 +265,51 @@ UPDATE_WEBHOOK_TOKEN=your_random_updater_secret
 docker compose --profile auto-update up -d
 ```
 
-### Backup do Banco de Dados {#database-backup}
+### Backups pelo Admin {#backups-from-the-admin}
 
-```bash
-docker exec oxidstore_postgres pg_dump -U oxidstore oxidstore > backup_$(date +%F).sql
-```
+Abra **Sistema → Backups**, escolha uma senha e clique em **Fazer backup agora**. Um arquivo só
+guarda o banco de dados, as imagens, os arquivos dos produtos digitais, os plugins e o tema. Ligue o
+backup automático para ter um por dia; a loja guarda os últimos 7 por padrão, em `storage/backups/`.
 
-### Backup dos Arquivos {#files-backup}
+Guarde três coisas **fora do servidor**:
 
-```bash
-docker run --rm -v oxidstore_storage:/data:ro -v "$PWD":/backup alpine \
-  tar czf /backup/storage_$(date +%F).tar.gz -C /data .
-```
-
-Com `STORAGE_DIR`, arquive essa pasta no lugar. Guarde também uma cópia do `.env`: sem a
-`ENCRYPTION_KEY`, as credenciais de plugins salvas não podem ser lidas.
+- uma cópia baixada do backup, porque os arquivos no servidor se perdem junto com o servidor;
+- a senha do backup, porque sem ela o arquivo não abre;
+- a `ENCRYPTION_KEY` do seu `.env`, que não vai no backup. Sem ela, as chaves salvas dos plugins e
+  do e-mail precisam ser digitadas de novo depois de restaurar.
 
 ### Restauração {#restore}
 
-Em um servidor com o mesmo `.env` e `docker-compose.yml`, restaure em um banco de dados vazio:
+Em um servidor com o seu `docker-compose.yml` e `.env`, com a loja parada:
 
 ```bash
 docker compose up -d postgres
-docker exec -i oxidstore_postgres psql -U oxidstore -d oxidstore < backup_YYYY-MM-DD.sql
-docker run --rm -v oxidstore_storage:/data -v "$PWD":/backup alpine \
-  tar xzf /backup/storage_YYYY-MM-DD.tar.gz -C /data
+docker compose run --rm -v "$PWD/backup.tar.gz.age:/tmp/backup.tar.gz.age:ro" core \
+  restore /tmp/backup.tar.gz.age
 docker compose up -d
 ```
 
-Teste uma restauração antes de precisar dela.
+Ele pede a senha do backup. Ele se recusa a mexer em um banco que já tem uma loja; use `--force`
+para trocar essa loja pelo backup. O backup pode ser da mesma versão ou de uma mais antiga, não de
+uma mais nova.
+
+### Abrir um backup na sua máquina {#restore-locally}
+
+Com o Docker e um clone deste repositório:
+
+```bash
+scripts/restore-local.sh ~/Downloads/oxidstore-....tar.gz.age
+# http://localhost:5160/admin, com o mesmo e-mail e senha da loja original
+scripts/restore-local.sh --remove   # quando terminar
+```
+
+A cópia é restaurada com `--local`: plugins, webhooks, e-mail e login social começam desligados,
+então ela não manda e-mail nem cobra os seus clientes. Ela continua tendo os dados pessoais deles.
+
+### Backup à mão {#manual-backup}
+
+```bash
+docker exec oxidstore_postgres pg_dump -U oxidstore oxidstore > backup_$(date +%F).sql
+docker run --rm -v oxidstore_storage:/data:ro -v "$PWD":/backup alpine \
+  tar czf /backup/storage_$(date +%F).tar.gz -C /data .
+```

@@ -107,6 +107,7 @@ const navGroups = computed(() => [
     items: [
       { to: '/storefront', icon: 'storefront' as NavIconName, label: t('nav.storefront') },
       { to: '/audit-logs', icon: 'audit' as NavIconName, label: t('nav.auditLogs') },
+      { to: '/backups', icon: 'security' as NavIconName, label: t('nav.backups') },
       { to: '/security', icon: 'security' as NavIconName, label: t('nav.security') },
       { to: '/team', icon: 'customers' as NavIconName, label: t('nav.team') },
       { to: '/privacy', icon: 'privacy' as NavIconName, label: t('nav.privacy') },

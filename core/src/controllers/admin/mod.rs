@@ -2,6 +2,7 @@ pub mod after_sales;
 pub mod ai;
 pub mod audit_logs;
 pub mod auth;
+pub mod backups;
 pub mod collections;
 pub mod customers;
 pub mod discounts;

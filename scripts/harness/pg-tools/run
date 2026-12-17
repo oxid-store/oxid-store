@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# pg_dump / pg_restore from the postgres:17 image, for machines without them. The connection comes
+# in the PG* environment variables the core sets; the program is picked by the link's name.
+exec docker run --rm -i --network host -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE \
+  postgres:17-alpine "$(basename "$0")" "$@"

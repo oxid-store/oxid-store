@@ -54,6 +54,12 @@ url = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 schemars = { version = "1", features = ["chrono04", "uuid1"] }
+# Backups: tar.gz encrypted with age
+age = "0.11"
+flate2 = "1"
+percent-encoding = "2"
+rpassword = "7"
+tar = "0.4"
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

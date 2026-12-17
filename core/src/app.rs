@@ -40,6 +40,7 @@ impl Hooks for App {
     }
 
     async fn before_run(ctx: &AppContext) -> Result<()> {
+        services::backup::spawn_scheduler(ctx.clone());
         services::storage::prepare(ctx)
             .map_err(|e| loco_rs::Error::string(&format!("failed to prepare the storage folder: {e}")))
     }

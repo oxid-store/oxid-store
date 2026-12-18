@@ -1111,12 +1111,14 @@ fn plan_gateway_refund(
 /// ends. Repeated notices change nothing, because only what is left of the order is recorded.
 pub async fn record_gateway_refund(
     ctx: &AppContext,
+    plugin_slug: &str,
     payment_external_id: &str,
     disputed: bool,
     actor: &AuditActor,
 ) -> Result<Option<refunds::Model>> {
     let found = orders::Entity::find()
         .filter(orders::Column::PaymentExternalId.eq(payment_external_id))
+        .filter(orders::Column::PaymentPluginId.eq(plugin_slug))
         .one(&ctx.db)
         .await?
         .ok_or_else(|| Error::NotFound)?;

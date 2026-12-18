@@ -809,10 +809,7 @@ pub struct PublicPaymentMethod {
 }
 
 pub(crate) fn mock_payments_enabled() -> bool {
-    let is_prod = std::env::var("LOCO_ENV")
-        .map(|v| v.eq_ignore_ascii_case("production"))
-        .unwrap_or(false);
-    if !is_prod {
+    if !crypto::is_production() {
         return true;
     }
     std::env::var("ENABLE_MOCK_PAYMENTS")

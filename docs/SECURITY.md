@@ -83,7 +83,8 @@ Every third-party plugin executes inside an isolated **Extism WebAssembly sandbo
 
 ### Rules for Payment Plugin Authors (Webhooks)
 - **Always verify webhook signatures inside `handle_webhook`!** The Core passes raw `headers` and raw `body` bytes + your encrypted `config` (containing your webhook signing secret) to your Wasm plugin. Verify HMAC-SHA256 / Stripe-Signature / MercadoPago signature before returning `WebhookAction::MarkPaid`.
-- **Never trust unauthenticated webhooks in production:** OxidStore automatically disables the built-in `pix-mock` provider whenever `LOCO_ENV=production` (unless explicitly overridden with `ENABLE_MOCK_PAYMENTS=true` for staging).
+- **Webhooks act only on the orders of their own plugin:** an `external_id` from one plugin never marks, cancels or refunds an order that another plugin charged. A cancel notice only cancels an order still awaiting payment.
+- **Never trust unauthenticated webhooks in production:** OxidStore automatically disables the built-in `pix-mock` provider whenever `LOCO_ENV=production` (unless explicitly overridden with `ENABLE_MOCK_PAYMENTS=true` for staging). An unset or empty `LOCO_ENV` counts as production.
 
 ### Outbound Webhooks Hardening
 - **Admin-Only Management:** `/api/v1/admin/webhooks` requires the `admin` role (`operator` users receive HTTP `403`).

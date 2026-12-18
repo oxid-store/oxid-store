@@ -8,10 +8,24 @@ use rand::RngCore;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+/// Decides from the raw `LOCO_ENV` value. Unset or empty counts as production: only an explicit
+/// `development` or `test` (or any other non-production name) turns the production checks off.
+pub(crate) fn is_production_env(loco_env: Option<&str>) -> bool {
+    match loco_env.map(str::trim) {
+        None | Some("") => true,
+        Some(value) => value.eq_ignore_ascii_case("production"),
+    }
+}
+
+/// Whether this process runs as production, from `LOCO_ENV`.
+pub(crate) fn is_production() -> bool {
+    is_production_env(std::env::var("LOCO_ENV").ok().as_deref())
+}
+
+static DEV_KEY_WARNING: std::sync::Once = std::sync::Once::new();
+
 fn derive_key() -> Result<[u8; 32]> {
-    let is_prod = std::env::var("LOCO_ENV")
-        .map(|v| v.eq_ignore_ascii_case("production"))
-        .unwrap_or(false);
+    let is_prod = is_production();
 
     let raw = match std::env::var("ENCRYPTION_KEY") {
         Ok(val) if val.trim().len() >= 16 => val,
@@ -25,7 +39,15 @@ fn derive_key() -> Result<[u8; 32]> {
                 "ENCRYPTION_KEY environment variable is required in production",
             ));
         }
-        _ => "dev_encryption_key_32_bytes_minimum!".to_string(),
+        _ => {
+            DEV_KEY_WARNING.call_once(|| {
+                tracing::warn!(
+                    "ENCRYPTION_KEY is not set (or too short): using the development key. \
+                     Set ENCRYPTION_KEY (16+ characters) before storing real credentials."
+                );
+            });
+            "dev_encryption_key_32_bytes_minimum!".to_string()
+        }
     };
 
     let mut hasher = Sha256::new();
@@ -138,4 +160,24 @@ pub fn decrypt_secret(encoded: &str) -> Result<String> {
 
     String::from_utf8(plaintext)
         .map_err(|e| Error::string(&format!("secret utf8 decode error: {e}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_production_env;
+
+    #[test]
+    fn a_missing_loco_env_counts_as_production() {
+        assert!(is_production_env(None));
+        assert!(is_production_env(Some("")));
+        assert!(is_production_env(Some("   ")));
+        assert!(is_production_env(Some("production")));
+        assert!(is_production_env(Some("PRODUCTION")));
+    }
+
+    #[test]
+    fn only_an_explicit_non_production_name_turns_the_checks_off() {
+        assert!(!is_production_env(Some("development")));
+        assert!(!is_production_env(Some("test")));
+    }
 }

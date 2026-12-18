@@ -487,12 +487,15 @@ fn mcp() -> Routes {
     Routes::new()
         .add(
             "/api/v1/mcp",
-            post(handlers::mcp_endpoint).layer(DefaultBodyLimit::max(handlers::MCP_BODY_LIMIT)),
+            post(handlers::mcp_endpoint)
+                .layer(DefaultBodyLimit::max(handlers::MCP_BODY_LIMIT))
+                .layer(from_fn(rate_limit::mcp)),
         )
         .add(
             "/api/v1/mcp/media",
             post(handlers::mcp_upload_media)
-                .layer(upload::body_limit(media_import::MAX_IMAGE_BYTES)),
+                .layer(upload::body_limit(media_import::MAX_IMAGE_BYTES))
+                .layer(from_fn(rate_limit::mcp)),
         )
         .add("/api/v1/admin/ai/tokens", get(handlers::list_tokens))
         .add("/api/v1/admin/ai/tokens", post(handlers::create_token))

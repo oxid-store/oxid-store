@@ -680,8 +680,8 @@ pub(crate) fn all_tools() -> Vec<(String, Value)> {
         ),
         tool_def(
             "update_store_settings",
-            "catalog",
-            "Updates general store settings (store name, support email, default locale, default currency, accepted currencies, country, timezone, measurement units, and shipping origin postal code).",
+            "system",
+            "Updates general store settings (store name, support email, default locale, default currency, accepted currencies, country, timezone, measurement units, and shipping origin postal code). Tracking scripts are Admin-only: this tool refuses them.",
             json!({
                 "type": "object",
                 "properties": {
@@ -1272,7 +1272,6 @@ pub(crate) fn required_scope_for_tool(name: &str) -> Option<&'static str> {
         | "upload_media"
         | "attach_product_image"
         | "get_store_settings"
-        | "update_store_settings"
         | "delete_product"
         | "delete_variant"
         | "reorder_product_images"
@@ -1299,7 +1298,8 @@ pub(crate) fn required_scope_for_tool(name: &str) -> Option<&'static str> {
         }
         "list_audit_logs" | "get_variant_stock_history" | "get_email_settings"
         | "update_email_settings" | "get_social_login_settings" | "set_social_login_enabled"
-        | "list_team" => Some("system"),
+        | "list_team"
+        | "update_store_settings" => Some("system"),
         _ => None,
     }
 }
@@ -1316,6 +1316,16 @@ async fn read_doc_file(filename: &str, fallback: &str) -> String {
         }
     }
     fallback.to_string()
+}
+
+/// Tracking scripts inject code into the storefront, so only the Admin may set them.
+fn reject_tracking_scripts(tracking_scripts_given: bool) -> Result<()> {
+    if tracking_scripts_given {
+        return Err(Error::BadRequest(
+            "tracking_scripts can only be changed in the Admin".into(),
+        ));
+    }
+    Ok(())
 }
 
 fn uuid_arg(args: &Value, key: &str) -> Result<Uuid> {
@@ -1490,6 +1500,7 @@ pub(crate) async fn execute_tool(
         "update_store_settings" => {
             let input: UpdateStoreSettingsInput = serde_json::from_value(args)
                 .map_err(|e| Error::BadRequest(format!("invalid args: {e}")))?;
+            reject_tracking_scripts(input.tracking_scripts.is_some())?;
             Ok(serde_json::to_value(
                 store_settings::update_settings(ctx, input, actor).await?,
             )?)
@@ -2222,6 +2233,22 @@ mod tests {
                 "unknown scope {scope} on {name}"
             );
         }
+    }
+
+    #[test]
+    fn update_store_settings_refuses_tracking_scripts_only() {
+        assert!(reject_tracking_scripts(false).is_ok());
+        let err = reject_tracking_scripts(true).expect_err("tracking scripts refused");
+        assert!(
+            matches!(&err, Error::BadRequest(msg) if msg == "tracking_scripts can only be changed in the Admin"),
+            "unexpected error: {err:?}"
+        );
+    }
+
+    #[test]
+    fn update_store_settings_is_system_scoped() {
+        assert_eq!(required_scope_for_tool("update_store_settings"), Some("system"));
+        assert_eq!(required_scope_for_tool("get_store_settings"), Some("catalog"));
     }
 
     #[test]

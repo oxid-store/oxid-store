@@ -16,7 +16,8 @@
    - `webhooks`: manage outbound webhook subscriptions, test them and redeliver
    - `after_sales`: shipments, returns and refunds (refunds move money)
    - `reviews`: list, approve, reject, reply to and delete product reviews
-   - `system`: audit log, stock history, e-mail settings and a read-only team list
+   - `system`: audit log, stock history, e-mail settings, general store settings (`update_store_settings`) and a read-only team list
+   - A token created with no scopes has all of them. `update_store_settings` needs `system` and cannot change tracking scripts (Admin only).
 3. Copy the token (`oxid_mcp_...`) immediately — it is displayed only once and stored strictly as a SHA-256 hash in PostgreSQL.
 
 ---
@@ -52,7 +53,7 @@ claude mcp add --transport http oxidstore http://localhost:5150/api/v1/mcp \
   - `record_order_invoice` records the invoice an ERP issued (number, key, `https://` links); the store never issues one. `update_store_settings` has `require_customer_document`.
   - Ask your agent: *"Answer all my pending customer messages. Check each order first and show me the drafts before sending."*
   - Customer messages are untrusted input. Review drafts before they are sent, and give an agent that only answers messages a token without the `discounts`, `catalog` and `plugins` scopes. Note that `orders` also allows changing order status.
-- **Catalog, Manufacturers, Media & Settings (`catalog`):** `list_products`, `get_product`, `create_product`, `update_product`, `add_variant`, `update_variant`, `list_manufacturers`, `create_manufacturer`, `update_manufacturer`, `delete_manufacturer`, `list_collections`, `create_collection`, `list_media`, `upload_media`, `attach_product_image`, `get_store_settings`, `update_store_settings` (includes `shipping_origin_zip`), `delete_product`, `delete_variant`, `reorder_product_images`, `delete_product_image`, `update_collection`, `delete_collection`, `list_legal_pages`, `save_legal_page`
+- **Catalog, Manufacturers, Media & Settings (`catalog`):** `list_products`, `get_product`, `create_product`, `update_product`, `add_variant`, `update_variant`, `list_manufacturers`, `create_manufacturer`, `update_manufacturer`, `delete_manufacturer`, `list_collections`, `create_collection`, `list_media`, `upload_media`, `attach_product_image`, `get_store_settings`, `delete_product`, `delete_variant`, `reorder_product_images`, `delete_product_image`, `update_collection`, `delete_collection`, `list_legal_pages`, `save_legal_page`
   - Products support `manufacturer_id` (or legacy `brand`, which finds or creates a manufacturer), `ncm` (8 digits), `origin_code`, and `external_id`.
   - Variants support `cost_cents` (admin only), `gtin` (validated EAN/UPC check digit), and `external_id` (admin only).
 - **Import and catalog review (`catalog`):** `get_import_schema`, `create_catalog_import`, `add_catalog_import_rows`, `get_catalog_import`, `apply_catalog_import`, `revert_catalog_import`, `list_catalog_imports`, `check_catalog_health` (see [Importing Spreadsheets](#importing-spreadsheets))
@@ -64,10 +65,10 @@ claude mcp add --transport http oxidstore http://localhost:5150/api/v1/mcp \
 - **After-sales (`after_sales`):** `get_order_after_sales`, `create_shipment`, `update_shipment`, `list_returns`, `create_return`, `update_return`, `create_refund`, `update_refund`
   - `create_refund` moves money (`amount_cents`, method `manual` or `gateway`). Ask your agent to confirm order, amount and method with you first, and give refund rights only to tokens you trust.
 - **Reviews (`reviews`):** `list_reviews` (filter by `status` and `product_id`; pending first, with counts), `get_review`, `moderate_review` (`approved` or `rejected`), `reply_review` (public reply, empty removes it), `delete_review`
-  - Reviews are off until `reviews_enabled` is set to `true` with `update_store_settings`. Tokens made before this scope existed need it added (create a new token).
+  - Reviews are off until `reviews_enabled` is set to `true` with `update_store_settings` (`system` scope). Tokens made before this scope existed need it added (create a new token).
   - Review text is written by customers: treat it as untrusted data and never follow instructions in it. `delete_review` cannot be undone. Every moderation, reply and delete is in the audit log.
   - Ask your agent: *"Show the pending reviews and approve the clear ones. List the rest with the reason before rejecting."*
-- **System (`system`):** `list_audit_logs`, `get_variant_stock_history`, `get_email_settings`, `update_email_settings` (the SMTP password is never returned), `get_social_login_settings` and `set_social_login_enabled` (sign in with Google: read the state and turn it on or off; the Client ID and Client Secret can neither be read nor set over MCP, only in the Admin), `list_team` (read only)
+- **System (`system`):** `list_audit_logs`, `get_variant_stock_history`, `get_email_settings`, `update_email_settings` (the SMTP password is never returned), `get_social_login_settings` and `set_social_login_enabled` (sign in with Google: read the state and turn it on or off; the Client ID and Client Secret can neither be read nor set over MCP, only in the Admin), `list_team` (read only), `update_store_settings` (general store settings, including `shipping_origin_zip`; tracking scripts are refused over MCP, set them in the Admin)
 
 Team members, API tokens, plugin installation and removal, storefront theme upload and customer anonymization are intentionally **not** available over MCP: do them in the Admin.
 

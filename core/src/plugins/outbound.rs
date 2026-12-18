@@ -7,20 +7,33 @@ use std::{
     time::{Duration, Instant},
 };
 
+use std::net::IpAddr;
+
 use extism::{CurrentPlugin, Function, UserData, Val, ValType};
 use loco_rs::{Error, Result};
 use sea_orm::{ConnectionTrait, DatabaseBackend, DatabaseConnection, Statement};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use ureq::{
+    config::Config,
+    http::Uri,
+    unversioned::{
+        resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver},
+        transport::{DefaultConnector, NextTimeout},
+    },
+    Agent,
+};
 use uuid::Uuid;
 
 use crate::plugins::manifest::PluginManifest;
+use crate::services::media_import::is_public_ip;
 
-const BLOCKED_METADATA_HOSTS: [&str; 4] = [
+const BLOCKED_METADATA_HOSTS: [&str; 5] = [
     "169.254.169.254",
     "metadata.google.internal",
     "metadata.goog",
     "100.100.100.200",
+    "fd00:ec2::254",
 ];
 const MAX_REQUESTS_PER_RUN: usize = 500;
 const MAX_REDIRECTS: usize = 5;
@@ -68,6 +81,49 @@ pub async fn approve_hosts(db: &DatabaseConnection, plugin_id: Uuid, hosts: &[St
     Ok(())
 }
 
+/// Production refuses private, loopback and link-local addresses; development allows them so
+/// local mocks and the harness can run. Same test as `mock_payments_enabled` and `derive_key`.
+fn is_production() -> bool {
+    std::env::var("LOCO_ENV")
+        .map(|v| v.eq_ignore_ascii_case("production"))
+        .unwrap_or(false)
+}
+
+/// A host written as an IP literal that is not public is refused in production.
+fn refused_literal(host: &str, production: bool) -> bool {
+    production && host.parse::<IpAddr>().is_ok_and(|ip| !is_public_ip(ip))
+}
+
+/// Checks the addresses a name resolves to, so a public name cannot point at a private address.
+#[derive(Debug)]
+struct EgressResolver {
+    inner: DefaultResolver,
+    allow_private: bool,
+}
+
+impl Resolver for EgressResolver {
+    fn resolve(
+        &self,
+        uri: &Uri,
+        config: &Config,
+        timeout: NextTimeout,
+    ) -> std::result::Result<ResolvedSocketAddrs, ureq::Error> {
+        let resolved = self.inner.resolve(uri, config, timeout)?;
+        if self.allow_private || resolved.iter().all(|addr| is_public_ip(addr.ip())) {
+            Ok(resolved)
+        } else {
+            Err(ureq::Error::HostNotFound)
+        }
+    }
+}
+
+/// Agent for one plugin request. No proxy: a proxy would resolve names on its side.
+fn agent(allow_private: bool) -> Agent {
+    let config = Agent::config_builder().proxy(None).build();
+    let resolver = EgressResolver { inner: DefaultResolver::default(), allow_private };
+    Agent::with_parts(config, DefaultConnector::default(), resolver)
+}
+
 fn hostname(entry: &str) -> String {
     entry.split(':').next().unwrap_or(entry).trim().to_ascii_lowercase()
 }
@@ -105,7 +161,11 @@ impl Egress {
     }
 
     fn allows(&self, host: &str) -> bool {
-        if BLOCKED_METADATA_HOSTS.contains(&host) {
+        self.allows_at(host, is_production())
+    }
+
+    fn allows_at(&self, host: &str, production: bool) -> bool {
+        if BLOCKED_METADATA_HOSTS.contains(&host) || refused_literal(host, production) {
             return false;
         }
         self.hosts.iter().any(|allowed| {
@@ -155,9 +215,11 @@ fn destination(raw: &str) -> Option<(String, Option<i32>)> {
     if !matches!(parsed.scheme(), "http" | "https") {
         return None;
     }
-    let host = parsed.host_str()?.to_ascii_lowercase();
+    // IPv6 literals come back in brackets; the bare address is what the blocklist and the
+    // resolver compare against.
+    let host = parsed.host_str()?.trim_matches(['[', ']']).to_ascii_lowercase();
     let sent: ureq::http::Uri = raw.parse().ok()?;
-    if !sent.host()?.eq_ignore_ascii_case(&host) {
+    if !sent.host()?.trim_matches(['[', ']']).eq_ignore_ascii_case(&host) {
         return None;
     }
     Some((host, parsed.port_or_known_default().map(i32::from)))
@@ -220,7 +282,7 @@ fn perform(state: &mut HttpState, request: Request, body: Vec<u8>) -> Result<Vec
         for (k, v) in &headers {
             builder = builder.header(k, v);
         }
-        let agent = ureq::agent();
+        let agent = agent(!is_production());
         let sent = if body.is_empty() {
             let request = agent
                 .configure_request(builder.body(())?)
@@ -470,6 +532,25 @@ mod tests {
             let found = destination(bad);
             assert!(found.is_none(), "{bad}: {found:?}");
         }
+    }
+
+    #[test]
+    fn production_refuses_private_addresses_even_with_a_wildcard() {
+        let all = egress(&["*"], false);
+        assert!(!all.allows_at("127.0.0.1", true));
+        assert!(!all.allows_at("10.0.0.5", true));
+        assert!(!all.allows_at("fd00:ec2::254", true));
+        assert!(all.allows_at("93.184.216.34", true));
+        // Development keeps local mocks working.
+        assert!(all.allows_at("127.0.0.1", false));
+        let (host, _) = destination("http://127.0.0.1/").expect("valid url");
+        assert!(!all.allows_at(&host, true));
+    }
+
+    #[test]
+    fn ipv6_literals_are_compared_without_brackets() {
+        assert_eq!(destination("http://[fd00:ec2::254]/x").map(|d| d.0), Some("fd00:ec2::254".into()));
+        assert!(!egress(&["*"], false).allows_at("fd00:ec2::254", false));
     }
 
     #[test]

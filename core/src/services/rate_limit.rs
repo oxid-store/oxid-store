@@ -282,6 +282,9 @@ pub async fn order_messages(request: Request, next: Next) -> Response {
     limited(ORDER_MESSAGES.from_env("RATE_LIMIT_ORDER_MESSAGES"), request, next).await
 }
 
+/// MCP calls (AI agents) from one address. Generous: an agent works in bursts, this only stops floods.
+pub const MCP: Limit = Limit::new("mcp", 300, 60);
+
 /// Product reviews written, edited or deleted from one address.
 pub const REVIEW_WRITE: Limit = Limit::new("review-write", 20, 60 * 60);
 /// Review photos uploaded from one address.
@@ -290,6 +293,10 @@ pub const REVIEW_IMAGE: Limit = Limit::new("review-image", 30, 60 * 60);
 pub const REVIEW_WRITE_CUSTOMER: Limit = Limit::new("review-write-customer", 10, 60 * 60);
 /// Review photos uploaded by one customer, whatever the address.
 pub const REVIEW_IMAGE_CUSTOMER: Limit = Limit::new("review-image-customer", 15, 60 * 60);
+
+pub async fn mcp(request: Request, next: Next) -> Response {
+    limited(MCP.from_env("RATE_LIMIT_MCP"), request, next).await
+}
 
 pub async fn review_write(request: Request, next: Next) -> Response {
     limited(REVIEW_WRITE, request, next).await
@@ -334,6 +341,20 @@ mod tests {
         for value in [None, Some(""), Some("0"), Some("-1"), Some("many")] {
             assert_eq!(CHECKOUT.with_max(value).max, CHECKOUT.max);
         }
+    }
+
+    #[test]
+    fn mcp_allows_a_burst_of_300_per_minute_then_refuses() {
+        let mut counters = Counters::default();
+        let start = Instant::now();
+        for _ in 0..MCP.max {
+            assert!(counters.count(MCP, "203.0.113.7", start) < MCP.max);
+            counters.add(MCP, "203.0.113.7", start);
+        }
+        assert_eq!(MCP.max, 300);
+        assert!(counters.count(MCP, "203.0.113.7", start) >= MCP.max, "the 301st call is refused");
+        assert_eq!(counters.count(MCP, "198.51.100.9", start), 0, "another address is not affected");
+        assert_eq!(counters.count(MCP, "203.0.113.7", start + Duration::from_secs(61)), 0);
     }
 
     #[test]

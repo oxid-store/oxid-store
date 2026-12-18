@@ -15,6 +15,7 @@ Boas-vindas ao hub de documentação da **OxidStore**. Todos os guias ficam junt
 ## Referências do core {#core-references}
 
 - [**Referência da API HTTP**](./API.md) — A descrição OpenAPI servida por toda loja.
+- [**Promessa de compatibilidade**](./COMPATIBILITY.md) — O que é congelado na 1.x para vitrines, plugins e temas, e como isso é conferido.
 - [**Roadmap**](./ROADMAP.md) — Trabalho planejado: fundações, SEO e GEO, privacidade, pós-venda e plugins de integração.
 - [**Arquitetura do core**](./ARCHITECTURE.md) — Design de binário único, checkout ACID, reaper de reserva de estoque, segredos de plugins em AES-256-GCM e atualizador via GitHub Releases.
 - [**Guia de segurança e hardening**](./SECURITY.md) — Proteções do `.zip` da storefront, limites do sandbox Wasm, verificação de webhooks, segurança de tokens MCP e checklist de produção.

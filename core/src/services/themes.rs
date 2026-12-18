@@ -262,4 +262,26 @@ mod tests {
         assert!(remember(&root, &manifest, &two, b"zip").is_err());
         let _ = std::fs::remove_dir_all(root);
     }
+    /// 1.x contract (docs/COMPATIBILITY.md): a theme.json that uses every documented field keeps opening,
+    /// fields the core does not know are ignored, and no path a theme could use becomes reserved.
+    #[test]
+    fn documented_theme_json_keeps_opening() {
+        let raw = include_bytes!("../../tests/fixtures/themes/theme.json");
+        let manifest = parse_manifest(raw).unwrap();
+        assert_eq!(manifest.slug, "contract-theme");
+        assert_eq!(manifest.min_oxidstore_version.as_deref(), Some("0.0.20-beta"));
+        assert!(manifest.description.is_some());
+        let pages = parse_pages(raw);
+        assert_eq!(pages.len(), 2);
+        assert_eq!(pages[0].path, "/our-story");
+        assert_eq!(pages[1].path, "/help/shipping");
+        assert_eq!(
+            RESERVED_PATHS,
+            [
+                "account", "admin", "api", "assets", "c", "cart", "checkout", "media", "orders", "p",
+                "privacy", "terms"
+            ],
+            "a reserved path may not be added in 1.x: a theme that uses it would stop working"
+        );
+    }
 }

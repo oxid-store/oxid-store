@@ -1,0 +1,733 @@
+{
+  "GET /account/addresses": [
+    {
+      "city": "string",
+      "complement": "null",
+      "created_at": "string",
+      "id": "string",
+      "is_default": "boolean",
+      "label": "null",
+      "neighborhood": "string",
+      "number": "string",
+      "phone": "null",
+      "recipient_name": "string",
+      "state": "string",
+      "street": "string",
+      "updated_at": "string",
+      "zip": "string"
+    }
+  ],
+  "GET /account/export": {
+    "addresses": [
+      {
+        "city": "string",
+        "complement": "null",
+        "created_at": "string",
+        "id": "string",
+        "is_default": "boolean",
+        "label": "null",
+        "neighborhood": "string",
+        "number": "string",
+        "phone": "null",
+        "recipient_name": "string",
+        "state": "string",
+        "street": "string",
+        "updated_at": "string",
+        "zip": "string"
+      }
+    ],
+    "consents": [],
+    "exported_at": "string",
+    "marketing_opt_in": {
+      "current": {
+        "changed_at": "null",
+        "opted_in": "boolean",
+        "origin": "null"
+      },
+      "history": []
+    },
+    "orders": [
+      {
+        "created_at": "string",
+        "discount_cents": "number",
+        "discount_code": "string",
+        "email": "string",
+        "invoice": "null",
+        "items": [
+          {
+            "created_at": "string",
+            "id": "string",
+            "order_id": "string",
+            "quantity": "number",
+            "sku_snapshot": "string",
+            "title_snapshot": "string",
+            "unit_price_cents": "number",
+            "variant_id": "string"
+          }
+        ],
+        "messages": [],
+        "order_number": "string",
+        "payer_document": "null",
+        "payer_name": "null",
+        "payment_method": "null",
+        "refunds": [],
+        "returns": [],
+        "shipments": [],
+        "shipping_address": {
+          "city": "string",
+          "country": "string",
+          "neighborhood": "string",
+          "number": "string",
+          "recipient_name": "string",
+          "state": "string",
+          "street": "string",
+          "zip": "string"
+        },
+        "shipping_cents": "number",
+        "status": "string",
+        "subtotal_cents": "number",
+        "total_cents": "number"
+      }
+    ],
+    "profile": {
+      "created_at": "string",
+      "document": "null",
+      "email": "string",
+      "id": "string",
+      "is_active": "boolean",
+      "name": "string",
+      "phone": "null",
+      "role": "string"
+    },
+    "reviews": []
+  },
+  "GET /account/marketing": {
+    "changed_at": "null",
+    "opted_in": "boolean",
+    "origin": "null"
+  },
+  "GET /auth/me": {
+    "created_at": "string",
+    "document": "null",
+    "email": "string",
+    "id": "string",
+    "is_active": "boolean",
+    "name": "string",
+    "phone": "null",
+    "role": "string"
+  },
+  "GET /carts/{id}": {
+    "created_at": "string",
+    "currency": "string",
+    "customer_id": "string",
+    "discount_cents": "number",
+    "discount_code": "string",
+    "discount_first_order_only": "boolean",
+    "discount_max_uses_per_customer": "null",
+    "expires_at": "string",
+    "id": "string",
+    "items": [
+      {
+        "available_stock": "number",
+        "id": "string",
+        "image_url": "string",
+        "is_affiliate": "boolean",
+        "is_digital": "boolean",
+        "line_total_cents": "number",
+        "product_id": "string",
+        "product_slug": "string",
+        "product_title": "string",
+        "quantity": "number",
+        "requires_shipping": "boolean",
+        "sku": "string",
+        "unit_price_cents": "number",
+        "variant_id": "string",
+        "variant_title": "string",
+        "weight_grams": "number"
+      }
+    ],
+    "items_count": "number",
+    "subtotal_cents": "number",
+    "total_cents": "number",
+    "updated_at": "string"
+  },
+  "GET /collections": [
+    {
+      "created_at": "string",
+      "description": "string",
+      "id": "string",
+      "image_url": "null",
+      "name": "string",
+      "parent_id": "null",
+      "position": "number",
+      "slug": "string",
+      "updated_at": "string"
+    }
+  ],
+  "GET /installments": [
+    {
+      "fee_cents": "number",
+      "fee_percent": "number",
+      "installment_cents": "number",
+      "installments": "number",
+      "interest_free": "boolean",
+      "last_installment_cents": "number",
+      "total_cents": "number"
+    }
+  ],
+  "GET /manufacturers": [
+    {
+      "id": "string",
+      "logo_url": "null",
+      "name": "string",
+      "slug": "string",
+      "website": "string"
+    }
+  ],
+  "GET /orders": {
+    "items": [
+      {
+        "awaiting_reply": "boolean",
+        "created_at": "string",
+        "customer_email": "string",
+        "customer_id": "string",
+        "customer_name": "string",
+        "discount_cents": "number",
+        "discount_code": "string",
+        "id": "string",
+        "installment_fee_cents": "number",
+        "installments": "number",
+        "invoice": "null",
+        "items": [
+          {
+            "created_at": "string",
+            "id": "string",
+            "image_url": "null",
+            "order_id": "string",
+            "product_slug": "null",
+            "quantity": "number",
+            "sku_snapshot": "string",
+            "title_snapshot": "string",
+            "unit_price_cents": "number",
+            "variant_id": "string"
+          }
+        ],
+        "license_keys": [],
+        "order_number": "string",
+        "payment_external_id": "string",
+        "payment_payload": {
+          "amount_cents": "number",
+          "copy_paste": "string",
+          "external_id": "string",
+          "method": "string",
+          "provider": "string",
+          "qr_code_text": "string",
+          "webhook_hint": {
+            "example_body": {
+              "event": "string",
+              "external_id": "string"
+            },
+            "url": "string"
+          }
+        },
+        "payment_plugin_id": "string",
+        "reservation_expires_at": "string",
+        "shipping_address": {
+          "city": "string",
+          "country": "string",
+          "neighborhood": "string",
+          "number": "string",
+          "recipient_name": "string",
+          "state": "string",
+          "street": "string",
+          "zip": "string"
+        },
+        "shipping_cents": "number",
+        "status": "string",
+        "subtotal_cents": "number",
+        "total_cents": "number",
+        "unread_from_staff": "number",
+        "updated_at": "string"
+      }
+    ],
+    "page": "number",
+    "per_page": "number",
+    "total": "number"
+  },
+  "GET /orders/{id}": {
+    "awaiting_reply": "boolean",
+    "created_at": "string",
+    "customer_email": "string",
+    "customer_id": "string",
+    "customer_name": "string",
+    "discount_cents": "number",
+    "discount_code": "string",
+    "id": "string",
+    "installment_fee_cents": "number",
+    "installments": "number",
+    "invoice": "null",
+    "items": [
+      {
+        "created_at": "string",
+        "id": "string",
+        "image_url": "string",
+        "order_id": "string",
+        "product_slug": "string",
+        "quantity": "number",
+        "sku_snapshot": "string",
+        "title_snapshot": "string",
+        "unit_price_cents": "number",
+        "variant_id": "string"
+      }
+    ],
+    "license_keys": [],
+    "order_number": "string",
+    "payment_external_id": "string",
+    "payment_payload": {
+      "amount_cents": "number",
+      "copy_paste": "string",
+      "external_id": "string",
+      "method": "string",
+      "provider": "string",
+      "qr_code_text": "string",
+      "webhook_hint": {
+        "example_body": {
+          "event": "string",
+          "external_id": "string"
+        },
+        "url": "string"
+      }
+    },
+    "payment_plugin_id": "string",
+    "reservation_expires_at": "string",
+    "shipping_address": {
+      "city": "string",
+      "country": "string",
+      "neighborhood": "string",
+      "number": "string",
+      "recipient_name": "string",
+      "state": "string",
+      "street": "string",
+      "zip": "string"
+    },
+    "shipping_cents": "number",
+    "status": "string",
+    "subtotal_cents": "number",
+    "total_cents": "number",
+    "unread_from_staff": "number",
+    "updated_at": "string"
+  },
+  "GET /orders/{id}/after-sales": {
+    "refunded_cents": "number",
+    "refunds": [],
+    "returns": [],
+    "shipments": []
+  },
+  "GET /payment-methods": [
+    {
+      "card_form": "boolean",
+      "is_native": "boolean",
+      "methods": [],
+      "name": "string",
+      "requires_document": "boolean",
+      "slug": "string",
+      "supports_installments": "boolean"
+    }
+  ],
+  "GET /products": {
+    "items": [
+      {
+        "affiliate_url": "null",
+        "avg_rating": "null",
+        "brand": "string",
+        "collection_ids": [
+          "string"
+        ],
+        "collections": [
+          {
+            "created_at": "string",
+            "description": "string",
+            "id": "string",
+            "image_url": "null",
+            "name": "string",
+            "parent_id": "null",
+            "position": "number",
+            "slug": "string",
+            "updated_at": "string"
+          }
+        ],
+        "created_at": "string",
+        "description": "string",
+        "id": "string",
+        "images": [
+          {
+            "created_at": "string",
+            "id": "string",
+            "position": "number",
+            "product_id": "string",
+            "url": "string"
+          }
+        ],
+        "license_mode": "string",
+        "manufacturer": "mixed",
+        "manufacturer_id": "string",
+        "metadata": {},
+        "price_on_request": "boolean",
+        "product_type": "string",
+        "review_count": "number",
+        "seo_description": "string",
+        "seo_title": "string",
+        "slug": "string",
+        "status": "string",
+        "subscription_only": "boolean",
+        "tags": [
+          {
+            "name": "string",
+            "slug": "string"
+          }
+        ],
+        "title": "string",
+        "updated_at": "string",
+        "variants": [
+          {
+            "attributes": {},
+            "available_stock": "number",
+            "compare_at_price_cents": "number",
+            "created_at": "string",
+            "gtin": "null",
+            "height_cm": "number",
+            "id": "string",
+            "image_url": "null",
+            "length_cm": "number",
+            "price_cents": "number",
+            "product_id": "string",
+            "reserved_quantity": "number",
+            "sku": "string",
+            "stock_quantity": "number",
+            "title": "string",
+            "updated_at": "string",
+            "weight_grams": "number",
+            "width_cm": "number"
+          }
+        ]
+      }
+    ],
+    "page": "number",
+    "per_page": "number",
+    "total": "number"
+  },
+  "GET /products/{slug}": {
+    "affiliate_url": "null",
+    "avg_rating": "null",
+    "brand": "string",
+    "collection_ids": [
+      "string"
+    ],
+    "collections": [
+      {
+        "created_at": "string",
+        "description": "string",
+        "id": "string",
+        "image_url": "null",
+        "name": "string",
+        "parent_id": "null",
+        "position": "number",
+        "slug": "string",
+        "updated_at": "string"
+      }
+    ],
+    "created_at": "string",
+    "description": "string",
+    "id": "string",
+    "images": [
+      {
+        "created_at": "string",
+        "id": "string",
+        "position": "number",
+        "product_id": "string",
+        "url": "string"
+      }
+    ],
+    "license_mode": "string",
+    "manufacturer": {
+      "id": "string",
+      "logo_url": "null",
+      "name": "string",
+      "slug": "string",
+      "website": "string"
+    },
+    "manufacturer_id": "string",
+    "metadata": {},
+    "price_on_request": "boolean",
+    "product_type": "string",
+    "review_count": "number",
+    "seo_description": "string",
+    "seo_title": "string",
+    "slug": "string",
+    "status": "string",
+    "subscription_only": "boolean",
+    "tags": [
+      {
+        "name": "string",
+        "slug": "string"
+      }
+    ],
+    "title": "string",
+    "updated_at": "string",
+    "variants": [
+      {
+        "attributes": {},
+        "available_stock": "number",
+        "compare_at_price_cents": "number",
+        "created_at": "string",
+        "gtin": "null",
+        "height_cm": "number",
+        "id": "string",
+        "image_url": "null",
+        "length_cm": "number",
+        "price_cents": "number",
+        "product_id": "string",
+        "reserved_quantity": "number",
+        "sku": "string",
+        "stock_quantity": "number",
+        "title": "string",
+        "updated_at": "string",
+        "weight_grams": "number",
+        "width_cm": "number"
+      }
+    ]
+  },
+  "GET /settings": {
+    "accepted_currencies": [
+      "string"
+    ],
+    "alert_digest_enabled": "boolean",
+    "allow_ai_crawlers": "boolean",
+    "brand_color": "null",
+    "country_code": "string",
+    "customer_login_mode": "string",
+    "customer_messages_enabled": "boolean",
+    "default_currency": "string",
+    "default_locale": "string",
+    "dimension_unit": "string",
+    "installment_rules": [],
+    "logo_url": "null",
+    "merchant_feed_enabled": "boolean",
+    "min_installment_cents": "number",
+    "min_installments_order_cents": "number",
+    "price_request_url": "string",
+    "require_customer_document": "boolean",
+    "reviews_enabled": "boolean",
+    "shipping_origin_zip": "string",
+    "show_cookie_notice": "boolean",
+    "social_logins": [],
+    "store_description": "null",
+    "store_name": "string",
+    "support_email": "null",
+    "timezone": "string",
+    "tracking_scripts": [],
+    "updated_at": "string",
+    "weight_unit": "string",
+    "whatsapp_number": "null"
+  },
+  "GET /status": {
+    "api": "string",
+    "service": "string",
+    "status": "string"
+  },
+  "POST /account/addresses": {
+    "city": "string",
+    "complement": "null",
+    "created_at": "string",
+    "id": "string",
+    "is_default": "boolean",
+    "label": "null",
+    "neighborhood": "string",
+    "number": "string",
+    "phone": "null",
+    "recipient_name": "string",
+    "state": "string",
+    "street": "string",
+    "updated_at": "string",
+    "zip": "string"
+  },
+  "POST /auth/login": {
+    "expires_in": "number",
+    "token": "string",
+    "token_type": "string",
+    "user": {
+      "created_at": "string",
+      "document": "null",
+      "email": "string",
+      "id": "string",
+      "is_active": "boolean",
+      "name": "string",
+      "phone": "null",
+      "role": "string"
+    }
+  },
+  "POST /auth/register": {
+    "expires_in": "number",
+    "token": "string",
+    "token_type": "string",
+    "user": {
+      "created_at": "string",
+      "document": "null",
+      "email": "string",
+      "id": "string",
+      "is_active": "boolean",
+      "name": "string",
+      "phone": "null",
+      "role": "string"
+    }
+  },
+  "POST /carts": {
+    "created_at": "string",
+    "currency": "string",
+    "customer_id": "string",
+    "discount_cents": "number",
+    "discount_code": "null",
+    "discount_first_order_only": "boolean",
+    "discount_max_uses_per_customer": "null",
+    "expires_at": "string",
+    "id": "string",
+    "items": [],
+    "items_count": "number",
+    "subtotal_cents": "number",
+    "total_cents": "number",
+    "updated_at": "string"
+  },
+  "POST /carts/{id}/coupon": {
+    "created_at": "string",
+    "currency": "string",
+    "customer_id": "string",
+    "discount_cents": "number",
+    "discount_code": "string",
+    "discount_first_order_only": "boolean",
+    "discount_max_uses_per_customer": "null",
+    "expires_at": "string",
+    "id": "string",
+    "items": [
+      {
+        "available_stock": "number",
+        "id": "string",
+        "image_url": "string",
+        "is_affiliate": "boolean",
+        "is_digital": "boolean",
+        "line_total_cents": "number",
+        "product_id": "string",
+        "product_slug": "string",
+        "product_title": "string",
+        "quantity": "number",
+        "requires_shipping": "boolean",
+        "sku": "string",
+        "unit_price_cents": "number",
+        "variant_id": "string",
+        "variant_title": "string",
+        "weight_grams": "number"
+      }
+    ],
+    "items_count": "number",
+    "subtotal_cents": "number",
+    "total_cents": "number",
+    "updated_at": "string"
+  },
+  "POST /carts/{id}/items": {
+    "created_at": "string",
+    "currency": "string",
+    "customer_id": "string",
+    "discount_cents": "number",
+    "discount_code": "null",
+    "discount_first_order_only": "boolean",
+    "discount_max_uses_per_customer": "null",
+    "expires_at": "string",
+    "id": "string",
+    "items": [
+      {
+        "available_stock": "number",
+        "id": "string",
+        "image_url": "string",
+        "is_affiliate": "boolean",
+        "is_digital": "boolean",
+        "line_total_cents": "number",
+        "product_id": "string",
+        "product_slug": "string",
+        "product_title": "string",
+        "quantity": "number",
+        "requires_shipping": "boolean",
+        "sku": "string",
+        "unit_price_cents": "number",
+        "variant_id": "string",
+        "variant_title": "string",
+        "weight_grams": "number"
+      }
+    ],
+    "items_count": "number",
+    "subtotal_cents": "number",
+    "total_cents": "number",
+    "updated_at": "string"
+  },
+  "POST /checkout": {
+    "awaiting_reply": "boolean",
+    "created_at": "string",
+    "customer_email": "string",
+    "customer_id": "string",
+    "customer_name": "string",
+    "discount_cents": "number",
+    "discount_code": "string",
+    "id": "string",
+    "installment_fee_cents": "number",
+    "installments": "number",
+    "invoice": "null",
+    "items": [
+      {
+        "created_at": "string",
+        "id": "string",
+        "image_url": "string",
+        "order_id": "string",
+        "product_slug": "string",
+        "quantity": "number",
+        "sku_snapshot": "string",
+        "title_snapshot": "string",
+        "unit_price_cents": "number",
+        "variant_id": "string"
+      }
+    ],
+    "license_keys": [],
+    "order_number": "string",
+    "payment_external_id": "string",
+    "payment_payload": {
+      "amount_cents": "number",
+      "copy_paste": "string",
+      "external_id": "string",
+      "method": "string",
+      "provider": "string",
+      "qr_code_text": "string",
+      "webhook_hint": {
+        "example_body": {
+          "event": "string",
+          "external_id": "string"
+        },
+        "url": "string"
+      }
+    },
+    "payment_plugin_id": "string",
+    "reservation_expires_at": "string",
+    "shipping_address": {
+      "city": "string",
+      "country": "string",
+      "neighborhood": "string",
+      "number": "string",
+      "recipient_name": "string",
+      "state": "string",
+      "street": "string",
+      "zip": "string"
+    },
+    "shipping_cents": "number",
+    "status": "string",
+    "subtotal_cents": "number",
+    "total_cents": "number",
+    "unread_from_staff": "number",
+    "updated_at": "string"
+  }
+}

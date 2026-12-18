@@ -1,0 +1,12 @@
+{
+  "slug": "viacep",
+  "name": "ViaCEP (consulta de CEP)",
+  "version": "0.2.0",
+  "author": "OxidStore",
+  "type": "address",
+  "category": "address",
+  "min_oxidstore_version": "0.0.3-alpha",
+  "description": "Preenche o endereço do cliente a partir do CEP usando o ViaCEP.",
+  "permissions": ["viacep.com.br"],
+  "config_schema": []
+}

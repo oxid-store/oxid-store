@@ -9,6 +9,10 @@ for f in harness-reader harness-reader-carts harness-reader-denied; do
   [ -f "$BUILD/$f.oxid" ] || skip_scenario "$f.oxid not built (scripts/harness/plugins/build.sh)"
 done
 
+# The scenario places orders with the built-in pix-mock, which only exists in development mode.
+api_as "" GET /api/v1/storefront/payment-methods
+printf '%s' "$BODY" | grep -q 'pix-mock' || skip_scenario "no payment method: start the harness with HARNESS_ENV=development"
+
 remove_all_plugins
 
 api_upload /api/v1/admin/plugins/upload "$BUILD/harness-reader-denied.oxid" || true

@@ -409,7 +409,7 @@ Anotadas para não se perderem. Nenhuma delas tem data.
   Os ingressos podem ter um código que o dono confere na porta. Precisa de um plano para lojas que não têm
   plugin de pagamento (uma reserva pode ser "solicitar um horário", pago depois).
 - [ ] Harness, próximos passos nesta ordem: saída curta (uma linha por cenário) e um guia curto para
-  agentes; executar o harness nos checks do GitHub; um cenário de migração (versão antiga para a nova, com dados);
+  agentes;
   cenários de limites contra abuso; um servidor Asaas falso para que o plugin real do Asaas possa ser testado sem
   uma conta; um modo que sobe a imagem publicada para que autores de plugins e temas precisem apenas do Docker;
   teste no navegador do tema de exemplo.

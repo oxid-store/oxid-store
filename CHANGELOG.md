@@ -4,6 +4,10 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 
 ## Unreleased
 
+### Added
+
+- An upgrade test (`scripts/upgrade-test.sh`) and the harness scenarios, in development and production mode, now run in CI for every release pull request (and by hand). The test starts the previous release with data, swaps it for the code under review on the same database and storage, and checks that nothing the old version showed has changed.
+
 ## 0.0.23-beta · 2026-12-17
 
 ### Fixed

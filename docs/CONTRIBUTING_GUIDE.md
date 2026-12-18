@@ -125,9 +125,10 @@ scripts/harness/down.sh                                   # stops the core, drop
 ```
 
 Without the plugin packages the scenarios that need them print `SKIP` with the reason. See
-`scripts/harness/README.md` for the helpers, the scenarios and how to add one. It is not part of
-the GitHub workflows yet; to run it in CI, start the Postgres service, then call `up.sh`,
-`scenarios/run-all.sh` and `down.sh` in one job (the exit code is non-zero when a scenario fails).
+`scripts/harness/README.md` for the helpers, the scenarios and how to add one. It runs in the
+`harness` job of the GitHub workflow for release pull requests (and by hand), together with `scripts/upgrade-test.sh`,
+which starts the previous release with data, swaps it for your code on the same database and checks
+that nothing the old version showed has changed.
 
 ### Optional: code knowledge graph
 

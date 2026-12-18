@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:   # the harness job can also be started by hand (Actions tab)
 
 permissions:
   contents: read
@@ -82,6 +83,83 @@ jobs:
           done
           cat server.log
           exit 1
+
+  harness:
+    name: Upgrade test and harness scenarios
+    # Long (about 15 minutes), so it runs for release pull requests (branch release/X) and when started by hand.
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # The runner's pg_dump is older than Postgres 17: use the one from the image, as the harness does.
+      PG_DUMP: ${{ github.workspace }}/scripts/harness/pg-tools/pg_dump
+      PG_RESTORE: ${{ github.workspace }}/scripts/harness/pg-tools/pg_restore
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the upgrade test starts from the newest release tag
+
+      - name: Start Postgres (the container name the harness expects)
+        run: |
+          docker run -d --name oxidstore_postgres_dev -p 5432:5432 \
+            -e POSTGRES_USER=oxidstore -e POSTGRES_PASSWORD=oxidstore_ci postgres:17-alpine
+          for _ in $(seq 1 30); do
+            docker exec oxidstore_postgres_dev pg_isready -U oxidstore && exit 0
+            sleep 2
+          done
+          exit 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            admin/package-lock.json
+            storefront/package-lock.json
+
+      - name: Build the Admin
+        run: npm ci && npm run build
+        working-directory: admin
+
+      - name: Build the storefront
+        run: npm ci && npm run build
+        working-directory: storefront
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+
+      - name: Build the fake plugins
+        run: scripts/harness/plugins/build.sh
+
+      # The previous release runs on a new database with data, then this checkout takes over the
+      # same database and storage, as an owner does when they change the version and run compose up.
+      - name: Upgrade test (previous release to this checkout)
+        run: scripts/upgrade-test.sh
+
+      # Development mode has the built-in pix-mock payment; production mode is a store with no plugin.
+      # Some scenarios need one mode and skip in the other, so every scenario runs in both.
+      - name: Start the harness store (development mode)
+        run: HARNESS_ENV=development scripts/harness/up.sh && scripts/harness/seed.sh
+
+      - name: Harness scenarios (development mode)
+        run: scripts/harness/scenarios/run-all.sh
+
+      - name: Stop the harness store (development mode)
+        if: always()
+        run: scripts/harness/down.sh
+
+      - name: Start the harness store (production mode)
+        run: scripts/harness/up.sh && scripts/harness/seed.sh
+
+      - name: Harness scenarios (production mode)
+        run: scripts/harness/scenarios/run-all.sh
+
+      - name: Stop the harness store (production mode)
+        if: always()
+        run: scripts/harness/down.sh
 
   docs-and-compose:
     name: Docs and compose files

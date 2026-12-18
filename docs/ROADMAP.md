@@ -410,7 +410,7 @@ Written down so they are not lost. None of them has a date.
   rules. Tickets can carry a code the owner checks at the door. Needs a plan for stores that have no
   payment plugin (a booking can be "request a time", paid later).
 - [ ] Harness, next steps in this order: short output (one line per scenario) and a short guide for
-  agents; run the harness in the GitHub checks; a migration scenario (old version to new, with data);
+  agents;
   abuse-limit scenarios; a fake Asaas server so the real Asaas plugin can be tested without an
   account; a mode that starts the published image so plugin and theme authors need only Docker;
   browser test of the sample theme.

@@ -100,7 +100,7 @@ Each prints `PASS:`/`FAIL:`/`SKIP:` lines and exits non-zero on a failure. They 
 | `plugin-outbound.sh` | A plugin that reads store data reaches only the approved hosts; a host added by an update waits for approval; blocked and sent requests are logged without path or body; a failing `self_test` keeps the running version; a host pattern is refused. |
 | `uploads.sh` | Upload size limits: files of 3 MB are accepted (theme, library and product images, plugin package) and files over the limit of each route get 413 with the maximum size. |
 | `order-invoices.sh` | Invoices: the CPF/CNPJ setting at checkout, no document to a gateway that did not ask, `invoice_data` as its own approval, no plugin / plugin off / not approved, `record_invoice` (https only, idempotent, audit), Admin and customer views, e-mail, OAuth return, data export and account deletion (needs `harness-erp`). Needs `HARNESS_ENV=development`. |
-| `plugin-read.sh` | Plugin reads: a module that imports a function it did not ask for is refused; the approval lists one grant per kind; paginated `read_orders` and `read_products` without personal data or cost; bad input; one audit entry per run; a new kind turns the plugin off until approved. |
+| `plugin-read.sh` | Plugin reads: a module that imports a function it did not ask for is refused; the approval lists one grant per kind; paginated `read_orders` and `read_products` without personal data or cost; bad input; one audit entry per run; a new kind turns the plugin off until approved. Needs `HARNESS_ENV=development` (it places orders with pix-mock). |
 | `shipping-plugin.sh` | Fixed rates at checkout; a failing shipping plugin must leave the checkout usable. |
 
 A scenario that needs a feature this checkout lacks, or a plugin package that was not built, skips with the reason.
@@ -110,8 +110,27 @@ A scenario that needs a feature this checkout lacks, or a plugin package that wa
 Copy a small one, keep `. "$(dirname "${BASH_SOURCE[0]}")/_init.sh"` at the top, end with `finish`, and add
 the name to `run-all.sh`.
 
-## In CI (not wired yet)
+## In CI
 
-The harness is not part of the GitHub workflows. To run it there: start a Postgres service container
-named like `PG_CONTAINER` (with `POSTGRES_USER`/`POSTGRES_PASSWORD` set and port 5432 published),
-build the SPAs, then run `up.sh`, `scenarios/run-all.sh` and `down.sh` (use `if: always()` for `down.sh`).
+The `harness` job of `.github/workflows/ci.yml` takes about 15 minutes, so it runs only for release pull
+requests (branch `release/X`) and when started by hand (Actions tab, "Run workflow"). It starts a
+Postgres container named `oxidstore_postgres_dev`, builds the SPAs, the core and the fake plugins, runs the
+upgrade test (below), then `up.sh`, `seed.sh`, `scenarios/run-all.sh` and `down.sh` (`if: always()`), once in
+`HARNESS_ENV=development` and once in production mode, because some scenarios need one mode and skip in the other. The runner's `pg_dump` is older than Postgres 17, so the job sets `PG_DUMP` and
+`PG_RESTORE` to the wrappers in `pg-tools/`.
+
+## Upgrade test
+
+`scripts/upgrade-test.sh` does what an owner does when they change the version and run `docker compose up`:
+
+1. Starts the published image of the previous release (the newest git tag, or `OLD_VERSION=0.0.22-beta`)
+   on a new `upgrade_<random>` database, with the sample data, a customer and an order.
+2. Stops it and starts the core built from this checkout on the same database and storage folder
+   (migrations run on start).
+3. Checks that every value the old version showed is unchanged (products, customers, orders, coupons,
+   collections, settings, the public product list; a field the new version adds is fine, `updated_at` is
+   ignored), that the admin and the customer sign in with the same passwords, that a new order can be
+   placed and that a backup of the upgraded store is made.
+
+It needs the same tools as the harness plus network access to pull the old image, and it removes its
+database and temp folder at the end. A release that would break an owner's data fails here, before the tag.

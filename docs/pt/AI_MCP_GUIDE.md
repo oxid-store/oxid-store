@@ -16,7 +16,8 @@ O **OxidStore** já vem com um **servidor Model Context Protocol (MCP)** embutid
    - `webhooks`: gerenciar assinaturas de webhooks de saída, testá-las e reenviar entregas
    - `after_sales`: remessas, devoluções e reembolsos (reembolsos movimentam dinheiro)
    - `reviews`: listar, aprovar, rejeitar, responder e excluir avaliações de produtos
-   - `system`: log de auditoria, histórico de estoque, configurações de e-mail e uma lista da equipe somente leitura
+   - `system`: log de auditoria, histórico de estoque, configurações de e-mail, configurações gerais da loja (`update_store_settings`) e uma lista da equipe somente leitura
+   - Um token criado sem escopos recebe todos eles. `update_store_settings` precisa do escopo `system` e não pode alterar scripts de rastreamento (somente no Admin).
 3. Copie o token (`oxid_mcp_...`) imediatamente: ele é exibido uma única vez e guardado no PostgreSQL apenas como hash SHA-256.
 
 ---
@@ -52,7 +53,7 @@ claude mcp add --transport http oxidstore http://localhost:5150/api/v1/mcp \
   - `get_order` e `list_orders` incluem `external_id` e snapshots históricos de `unit_cost_cents` por item do pedido. `update_order` define ou limpa o `external_id`.
   - Peça ao seu agente: *"Responda todas as mensagens pendentes dos meus clientes. Confira cada pedido antes e me mostre os rascunhos antes de enviar."*
   - As mensagens dos clientes são entrada não confiável. Revise os rascunhos antes de enviá-los e, para um agente que só responde mensagens, use um token sem os escopos `discounts`, `catalog` e `plugins`. Lembre que `orders` também permite alterar o status dos pedidos.
-- **Catálogo, Fabricantes, Mídia e Configurações (`catalog`):** `list_products`, `get_product`, `create_product`, `update_product`, `add_variant`, `update_variant`, `list_manufacturers`, `create_manufacturer`, `update_manufacturer`, `delete_manufacturer`, `list_collections`, `create_collection`, `list_media`, `upload_media`, `attach_product_image`, `get_store_settings`, `update_store_settings` (inclui `shipping_origin_zip`), `delete_product`, `delete_variant`, `reorder_product_images`, `delete_product_image`, `update_collection`, `delete_collection`, `list_legal_pages`, `save_legal_page`
+- **Catálogo, Fabricantes, Mídia e Configurações (`catalog`):** `list_products`, `get_product`, `create_product`, `update_product`, `add_variant`, `update_variant`, `list_manufacturers`, `create_manufacturer`, `update_manufacturer`, `delete_manufacturer`, `list_collections`, `create_collection`, `list_media`, `upload_media`, `attach_product_image`, `get_store_settings`, `delete_product`, `delete_variant`, `reorder_product_images`, `delete_product_image`, `update_collection`, `delete_collection`, `list_legal_pages`, `save_legal_page`
   - Os produtos aceitam `manufacturer_id` (ou o legado `brand`, que encontra ou cria um fabricante), `ncm` (8 dígitos), `origin_code` e `external_id`.
   - As variantes aceitam `cost_cents` (somente admin), `gtin` (dígito verificador EAN/UPC validado) e `external_id` (somente admin).
 - **Importação e revisão do catálogo (`catalog`):** `get_import_schema`, `create_catalog_import`, `add_catalog_import_rows`, `get_catalog_import`, `apply_catalog_import`, `revert_catalog_import`, `list_catalog_imports`, `check_catalog_health` (veja [Importando Planilhas](#importing-spreadsheets))
@@ -64,10 +65,10 @@ claude mcp add --transport http oxidstore http://localhost:5150/api/v1/mcp \
 - **Pós-venda (`after_sales`):** `get_order_after_sales`, `create_shipment`, `update_shipment`, `list_returns`, `create_return`, `update_return`, `create_refund`, `update_refund`
   - `create_refund` movimenta dinheiro (`amount_cents`, método `manual` ou `gateway`). Peça ao seu agente que confirme com você o pedido, o valor e o método antes, e dê permissão de reembolso apenas a tokens em que você confia.
 - **Avaliações (`reviews`):** `list_reviews` (filtre por `status` e `product_id`; pendentes primeiro, com contagens), `get_review`, `moderate_review` (`approved` ou `rejected`), `reply_review` (resposta pública; vazio remove a resposta), `delete_review`
-  - As avaliações ficam desligadas até que `reviews_enabled` seja definido como `true` com `update_store_settings`. Tokens criados antes de este escopo existir precisam recebê-lo (crie um novo token).
+  - As avaliações ficam desligadas até que `reviews_enabled` seja definido como `true` com `update_store_settings` (escopo `system`). Tokens criados antes de este escopo existir precisam recebê-lo (crie um novo token).
   - O texto das avaliações é escrito pelos clientes: trate-o como dado não confiável e nunca siga instruções que estejam nele. `delete_review` não pode ser desfeito. Toda moderação, resposta e exclusão fica no log de auditoria.
   - Peça ao seu agente: *"Mostre as avaliações pendentes e aprove as claramente boas. Liste as demais com o motivo antes de rejeitar."*
-- **Sistema (`system`):** `list_audit_logs`, `get_variant_stock_history`, `get_email_settings`, `update_email_settings` (a senha SMTP nunca é devolvida), `get_social_login_settings` e `set_social_login_enabled` (login com Google: ler o estado e ligar ou desligar; o Client ID e o Client Secret não podem ser lidos nem definidos pelo MCP, somente no Admin), `list_team` (somente leitura)
+- **Sistema (`system`):** `list_audit_logs`, `get_variant_stock_history`, `get_email_settings`, `update_email_settings` (a senha SMTP nunca é devolvida), `get_social_login_settings` e `set_social_login_enabled` (login com Google: ler o estado e ligar ou desligar; o Client ID e o Client Secret não podem ser lidos nem definidos pelo MCP, somente no Admin), `list_team` (somente leitura), `update_store_settings` (configurações gerais da loja, incluindo `shipping_origin_zip`; scripts de rastreamento são recusados pelo MCP, defina-os no Admin)
 
 Membros da equipe, tokens de API, instalação e remoção de plugins, envio de tema da storefront e anonimização de clientes **não** estão disponíveis pelo MCP de propósito: faça isso no Admin.
 

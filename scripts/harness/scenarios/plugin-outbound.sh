@@ -12,6 +12,15 @@ for p in harness-outbound harness-outbound-v2 harness-outbound-v3 harness-outbou
 done
 PORT="${BASE_URL##*:}"
 A="/api/v1/admin/plugins/harness-outbound"
+# Production refuses private and loopback addresses even for an approved host, so the local
+# "outside host" is only reachable in development mode.
+if [ "${ENV_NAME:-production}" = production ]; then
+  reach() { expect_status "$1: refused, production refuses private addresses" 4?? 5??; }
+  LOG_LOOPBACK='.blocked >= 1'
+else
+  reach() { expect_status "$1: reached" 200; }
+  LOG_LOOPBACK='.requests >= 2 and .request_bytes > 0 and .blocked == 0 and .failed == 0'
+fi
 call_out() { # HOST
   api_as "" POST /api/v1/webhooks/plugins/harness-outbound \
     "$(jq -nc --arg u "http://$1:$PORT/_health?token=harness-secret-query" '{url:$u}')"
@@ -32,7 +41,7 @@ api PATCH "$A/toggle" '{"is_active":true}'
 expect_status "turning it on approves its hosts" 2??
 
 call_out 127.0.0.1
-expect_status "an approved host is reached" 200
+reach "an approved host"
 call_out localhost
 expect_status "a host outside the list is refused" 4?? 5??
 
@@ -44,7 +53,7 @@ expect_status "before the approval nothing runs" 4??
 api PATCH "$A/toggle" '{"is_active":true}'
 expect_status "the owner approves the new host" 2??
 call_out localhost
-expect_status "the new host is reached after the approval" 200
+reach "the new host, after the approval"
 
 api PUT "$A/config" '{"fail_self_test":"yes"}'
 expect_status "the next self_test is set to fail" 2??
@@ -53,7 +62,7 @@ expect_status "a version whose self_test fails is refused" 400
 api GET "$A"
 expect_jq "the running version stays, still on" '.version == "0.2.0" and .is_active == true'
 call_out 127.0.0.1
-expect_status "and keeps working" 200
+reach "the running version, after the failed update"
 api PUT "$A/config" '{"fail_self_test":"no"}'
 api_upload /api/v1/admin/plugins/upload "$B/harness-outbound-v3.oxid"
 expect_jq "a version whose self_test passes replaces it, without a new approval" '.version == "0.3.0" and .is_active == true'
@@ -61,7 +70,7 @@ expect_jq "a version whose self_test passes replaces it, without a new approval"
 api GET "$A/outbound"
 expect_status "the log is readable" 200
 expect_jq "sent requests are logged by destination and size" \
-  '.destinations | map(select(.host=="127.0.0.1")) | .[0] | .requests >= 2 and .request_bytes > 0 and .blocked == 0 and .failed == 0'
+  ".destinations | map(select(.host==\"127.0.0.1\")) | .[0] | $LOG_LOOPBACK"
 expect_jq "the refused request is in the log as blocked" '.destinations | map(select(.host=="localhost")) | .[0].blocked >= 1'
 expect_jq "no path, query or body in the log" '(tostring | (contains("harness-secret") or contains("_health"))) | not'
 api_as "" GET "$A/outbound"

@@ -15,6 +15,13 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 - Payment webhooks only act on orders charged by the plugin that received them, so one plugin's notice cannot mark another plugin's order paid, canceled or refunded.
 - A missing `LOCO_ENV` is treated as production: the production checks apply, and the development encryption key is only used when `LOCO_ENV` is set to a non-production value.
 
+### Security
+
+- MCP `update_store_settings` now needs the `system` scope (it was under `catalog`), and it no longer changes tracking scripts: those are Admin-only, and the tool refuses them.
+- Plugin outbound calls refuse private, loopback and link-local addresses after DNS resolution, in production. The metadata address `fd00:ec2::254` is blocked too.
+- Plugin packages are size-capped when read: `manifest.json` at 1 MB and `plugin.wasm` at 50 MB, whatever they compress to.
+- The MCP routes (`/api/v1/mcp` and `/api/v1/mcp/media`) have a per-address limit of 300 calls per minute.
+
 ## 0.0.23-beta · 2026-12-17
 
 ### Fixed

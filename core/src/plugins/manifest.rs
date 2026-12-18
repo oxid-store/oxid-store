@@ -42,6 +42,10 @@ pub fn default_category(plugin_type: &str) -> &'static str {
 }
 
 const MAX_AGENTS_MD_BYTES: u64 = 64 * 1024;
+/// Uncompressed caps: a small deflated entry can expand a lot, so the reader stops at the limit.
+const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
+/// Same size as the upload limit for a whole package (`MAX_PACKAGE_BYTES` in the admin plugins).
+const MAX_WASM_BYTES: u64 = 50 * 1024 * 1024;
 const WASM_MAGIC: [u8; 4] = [0x00, 0x61, 0x73, 0x6d]; // \0asm
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -614,6 +618,19 @@ fn validate_slug(slug: &str) -> Result<()> {
     Ok(())
 }
 
+/// Reads one archive entry, failing once it is larger than `limit` bytes.
+fn read_capped<R: Read>(reader: R, limit: u64, what: &str) -> Result<Vec<u8>> {
+    let mut buf = Vec::new();
+    reader
+        .take(limit + 1)
+        .read_to_end(&mut buf)
+        .map_err(|e| Error::BadRequest(format!("failed to read {what}: {e}")))?;
+    if buf.len() as u64 > limit {
+        return Err(Error::BadRequest(format!("{what} exceeds {limit} bytes")));
+    }
+    Ok(buf)
+}
+
 /// Valida e extrai `manifest.json` e `plugin.wasm` de um pacote `.zip` / `.oxid`.
 pub fn parse_plugin_zip(bytes: Vec<u8>) -> Result<ExtractedPluginPackage> {
     let cursor = Cursor::new(bytes);
@@ -638,15 +655,9 @@ pub fn parse_plugin_zip(bytes: Vec<u8>) -> Result<ExtractedPluginPackage> {
         }
 
         if name == "manifest.json" || name.ends_with("/manifest.json") {
-            let mut buf = Vec::new();
-            file.read_to_end(&mut buf)
-                .map_err(|e| Error::BadRequest(format!("failed to read manifest.json: {e}")))?;
-            manifest_raw = Some(buf);
+            manifest_raw = Some(read_capped(&mut file, MAX_MANIFEST_BYTES, "manifest.json")?);
         } else if name == "plugin.wasm" || name.ends_with("/plugin.wasm") {
-            let mut buf = Vec::new();
-            file.read_to_end(&mut buf)
-                .map_err(|e| Error::BadRequest(format!("failed to read plugin.wasm: {e}")))?;
-            wasm_bytes = Some(buf);
+            wasm_bytes = Some(read_capped(&mut file, MAX_WASM_BYTES, "plugin.wasm")?);
         } else if name == "AGENTS.md" || name.ends_with("/AGENTS.md") {
             let mut text = String::new();
             file.take(MAX_AGENTS_MD_BYTES + 1)
@@ -1019,6 +1030,54 @@ mod tests {
         m.data_version = 2;
         assert!(m.required_exports().contains(&"migrate"));
         assert_eq!(serde_json::to_value(&m).unwrap()["data_version"], 2);
+    }
+
+    #[test]
+    fn oversized_plugin_wasm_is_refused_even_when_it_compresses() {
+        // The module header followed by zeros: valid start, far past the cap once expanded.
+        let mut wasm = vec![0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00];
+        wasm.resize(MAX_WASM_BYTES as usize + 1, 0);
+        let mut buf = Cursor::new(Vec::new());
+        {
+            use std::io::Write;
+            let mut zip = zip::ZipWriter::new(&mut buf);
+            let options = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated);
+            zip.start_file("manifest.json", options).unwrap();
+            zip.write_all(br#"{"slug":"x","name":"X","version":"1","type":"payment"}"#).unwrap();
+            zip.start_file("plugin.wasm", options).unwrap();
+            zip.write_all(&wasm).unwrap();
+            zip.finish().unwrap();
+        }
+        let compressed = buf.into_inner();
+        assert!(compressed.len() < 1024 * 1024, "the test archive must be small");
+
+        match parse_plugin_zip(compressed) {
+            Err(Error::BadRequest(msg)) => assert!(msg.contains("plugin.wasm exceeds"), "{msg}"),
+            other => panic!("expected the size refusal, got {:?}", other.map(|_| ())),
+        }
+    }
+
+    #[test]
+    fn oversized_manifest_is_refused() {
+        let raw = format!(r#"{{"slug":"x","name":"{}"}}"#, "a".repeat(MAX_MANIFEST_BYTES as usize));
+        let big = {
+            let mut buf = Cursor::new(Vec::new());
+            {
+                use std::io::Write;
+                let mut zip = zip::ZipWriter::new(&mut buf);
+                let options = zip::write::SimpleFileOptions::default()
+                    .compression_method(zip::CompressionMethod::Deflated);
+                zip.start_file("manifest.json", options).unwrap();
+                zip.write_all(raw.as_bytes()).unwrap();
+                zip.finish().unwrap();
+            }
+            buf.into_inner()
+        };
+        match parse_plugin_zip(big) {
+            Err(Error::BadRequest(msg)) => assert!(msg.contains("manifest.json exceeds"), "{msg}"),
+            other => panic!("expected the size refusal, got {:?}", other.map(|_| ())),
+        }
     }
 
     #[test]

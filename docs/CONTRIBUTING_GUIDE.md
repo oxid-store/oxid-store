@@ -126,7 +126,7 @@ scripts/harness/down.sh                                   # stops the core, drop
 
 Without the plugin packages the scenarios that need them print `SKIP` with the reason. See
 `scripts/harness/README.md` for the helpers, the scenarios and how to add one. It runs in the
-`harness` job of the GitHub workflow on every pull request, together with `scripts/upgrade-test.sh`,
+`harness` job of the GitHub workflow for release pull requests (and by hand), together with `scripts/upgrade-test.sh`,
 which starts the previous release with data, swaps it for your code on the same database and checks
 that nothing the old version showed has changed.
 

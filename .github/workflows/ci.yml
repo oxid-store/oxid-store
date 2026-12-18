@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:   # the harness job can also be started by hand (Actions tab)
 
 permissions:
   contents: read
@@ -85,6 +86,8 @@ jobs:
 
   harness:
     name: Upgrade test and harness scenarios
+    # Long (about 15 minutes), so it runs for release pull requests (branch release/X) and when started by hand.
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -136,13 +139,25 @@ jobs:
       - name: Upgrade test (previous release to this checkout)
         run: scripts/upgrade-test.sh
 
-      - name: Start the harness store
+      # Development mode has the built-in pix-mock payment; production mode is a store with no plugin.
+      # Some scenarios need one mode and skip in the other, so every scenario runs in both.
+      - name: Start the harness store (development mode)
         run: HARNESS_ENV=development scripts/harness/up.sh && scripts/harness/seed.sh
 
-      - name: Harness scenarios
+      - name: Harness scenarios (development mode)
         run: scripts/harness/scenarios/run-all.sh
 
-      - name: Stop the harness store
+      - name: Stop the harness store (development mode)
+        if: always()
+        run: scripts/harness/down.sh
+
+      - name: Start the harness store (production mode)
+        run: scripts/harness/up.sh && scripts/harness/seed.sh
+
+      - name: Harness scenarios (production mode)
+        run: scripts/harness/scenarios/run-all.sh
+
+      - name: Stop the harness store (production mode)
         if: always()
         run: scripts/harness/down.sh
 

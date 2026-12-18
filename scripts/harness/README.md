@@ -112,10 +112,11 @@ the name to `run-all.sh`.
 
 ## In CI
 
-The `harness` job of `.github/workflows/ci.yml` runs on every pull request: it starts a Postgres container
-named `oxidstore_postgres_dev`, builds the SPAs, the core and the fake plugins, runs the upgrade test
-(below), then `up.sh` with `HARNESS_ENV=development`, `seed.sh`, `scenarios/run-all.sh` and `down.sh`
-(`if: always()`). The runner's `pg_dump` is older than Postgres 17, so the job sets `PG_DUMP` and
+The `harness` job of `.github/workflows/ci.yml` takes about 15 minutes, so it runs only for release pull
+requests (branch `release/X`) and when started by hand (Actions tab, "Run workflow"). It starts a
+Postgres container named `oxidstore_postgres_dev`, builds the SPAs, the core and the fake plugins, runs the
+upgrade test (below), then `up.sh`, `seed.sh`, `scenarios/run-all.sh` and `down.sh` (`if: always()`), once in
+`HARNESS_ENV=development` and once in production mode, because some scenarios need one mode and skip in the other. The runner's `pg_dump` is older than Postgres 17, so the job sets `PG_DUMP` and
 `PG_RESTORE` to the wrappers in `pg-tools/`.
 
 ## Upgrade test

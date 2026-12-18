@@ -110,8 +110,26 @@ A scenario that needs a feature this checkout lacks, or a plugin package that wa
 Copy a small one, keep `. "$(dirname "${BASH_SOURCE[0]}")/_init.sh"` at the top, end with `finish`, and add
 the name to `run-all.sh`.
 
-## In CI (not wired yet)
+## In CI
 
-The harness is not part of the GitHub workflows. To run it there: start a Postgres service container
-named like `PG_CONTAINER` (with `POSTGRES_USER`/`POSTGRES_PASSWORD` set and port 5432 published),
-build the SPAs, then run `up.sh`, `scenarios/run-all.sh` and `down.sh` (use `if: always()` for `down.sh`).
+The `harness` job of `.github/workflows/ci.yml` runs on every pull request: it starts a Postgres container
+named `oxidstore_postgres_dev`, builds the SPAs, the core and the fake plugins, runs the upgrade test
+(below), then `up.sh` with `HARNESS_ENV=development`, `seed.sh`, `scenarios/run-all.sh` and `down.sh`
+(`if: always()`). The runner's `pg_dump` is older than Postgres 17, so the job sets `PG_DUMP` and
+`PG_RESTORE` to the wrappers in `pg-tools/`.
+
+## Upgrade test
+
+`scripts/upgrade-test.sh` does what an owner does when they change the version and run `docker compose up`:
+
+1. Starts the published image of the previous release (the newest git tag, or `OLD_VERSION=0.0.22-beta`)
+   on a new `upgrade_<random>` database, with the sample data, a customer and an order.
+2. Stops it and starts the core built from this checkout on the same database and storage folder
+   (migrations run on start).
+3. Checks that every value the old version showed is unchanged (products, customers, orders, coupons,
+   collections, settings, the public product list; a field the new version adds is fine, `updated_at` is
+   ignored), that the admin and the customer sign in with the same passwords, that a new order can be
+   placed and that a backup of the upgraded store is made.
+
+It needs the same tools as the harness plus network access to pull the old image, and it removes its
+database and temp folder at the end. A release that would break an owner's data fails here, before the tag.

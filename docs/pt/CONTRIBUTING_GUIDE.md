@@ -125,9 +125,10 @@ scripts/harness/down.sh                                   # stops the core, drop
 ```
 
 Sem os pacotes de plugin, os cenários que dependem deles imprimem `SKIP` com o motivo. Veja
-`scripts/harness/README.md` para os helpers, os cenários e como adicionar um. Ele ainda não faz parte
-dos workflows do GitHub; para rodá-lo no CI, inicie o serviço Postgres e depois chame `up.sh`,
-`scenarios/run-all.sh` e `down.sh` em um único job (o código de saída é diferente de zero quando um cenário falha).
+`scripts/harness/README.md` para os helpers, os cenários e como adicionar um. Ele roda no job
+`harness` do workflow do GitHub em todo pull request, junto com `scripts/upgrade-test.sh`, que sobe a
+versão anterior com dados, troca pelo seu código no mesmo banco e confere que nada do que a versão antiga
+mostrava mudou.
 
 ### Opcional: grafo do código
 

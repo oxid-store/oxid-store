@@ -99,6 +99,7 @@ pub(crate) async fn handle_plugin_webhook(
         WebhookAction::MarkPaid => {
             let order = checkout::confirm_payment_by_external_id(
                 &ctx,
+                &canonical_slug,
                 &result.external_id,
                 &plugin_actor,
             )
@@ -113,6 +114,7 @@ pub(crate) async fn handle_plugin_webhook(
         WebhookAction::MarkCanceled => {
             let order = checkout::cancel_order_by_external_id(
                 &ctx,
+                &canonical_slug,
                 &result.external_id,
                 &plugin_actor,
             )
@@ -128,6 +130,7 @@ pub(crate) async fn handle_plugin_webhook(
             let disputed = result.action == WebhookAction::ChargebackOpened;
             let refund = after_sales::record_gateway_refund(
                 &ctx,
+                &canonical_slug,
                 &result.external_id,
                 disputed,
                 &plugin_actor,

@@ -1575,8 +1575,11 @@ pub async fn charge_saved_card(
 }
 
 /// Confirma pagamento via webhook: baixa definitivamente o estoque físico e limpa a reserva.
+/// `plugin_slug` is the plugin that received the notice: an external id only counts for the orders
+/// that plugin charged, so another plugin's notice cannot mark them paid.
 pub async fn confirm_payment_by_external_id(
     ctx: &AppContext,
+    plugin_slug: &str,
     external_id: &str,
     actor: &AuditActor,
 ) -> Result<OrderDetail> {
@@ -1584,6 +1587,7 @@ pub async fn confirm_payment_by_external_id(
 
     let order = orders::Entity::find()
         .filter(orders::Column::PaymentExternalId.eq(external_id))
+        .filter(orders::Column::PaymentPluginId.eq(plugin_slug))
         .lock_exclusive()
         .one(&txn)
         .await?
@@ -2004,18 +2008,30 @@ async fn cancel_order(
     Ok((get_order_by_id(ctx, order_id).await?, previous_status))
 }
 
+/// A gateway's "canceled" or "expired" notice. Only an order still awaiting payment is canceled:
+/// anything already paid or further on is returned unchanged, so the gateway stops retrying.
 pub async fn cancel_order_by_external_id(
     ctx: &AppContext,
+    plugin_slug: &str,
     external_id: &str,
     actor: &AuditActor,
 ) -> Result<OrderDetail> {
     let order = orders::Entity::find()
         .filter(orders::Column::PaymentExternalId.eq(external_id))
+        .filter(orders::Column::PaymentPluginId.eq(plugin_slug))
         .one(&ctx.db)
         .await?
         .ok_or_else(|| Error::NotFound)?;
 
-    cancel_order_by_id(ctx, order.id, actor).await
+    if !gateway_cancel_applies(&order.status) {
+        return get_order_by_id(ctx, order.id).await;
+    }
+    cancel_pending_order(ctx, order.id, "order_canceled", actor).await
+}
+
+/// Only an order awaiting payment can be canceled by a gateway notice.
+fn gateway_cancel_applies(status: &str) -> bool {
+    status == "pending_payment"
 }
 
 /// Libera reservas de estoque de pedidos `pending_payment` expirados.
@@ -2191,8 +2207,12 @@ pub async fn update_order_status(
 
     if new_status == "paid" && order.status == "pending_payment" {
         if let Some(ext_id) = order.payment_external_id.clone() {
+            let plugin_slug = order
+                .payment_plugin_id
+                .clone()
+                .unwrap_or_else(|| "pix-mock".to_string());
             drop(txn);
-            return confirm_payment_by_external_id(ctx, &ext_id, actor).await;
+            return confirm_payment_by_external_id(ctx, &plugin_slug, &ext_id, actor).await;
         }
     }
 
@@ -2455,6 +2475,14 @@ pub async fn get_dashboard_stats(ctx: &AppContext) -> Result<DashboardStats> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_gateway_cancel_notice_touches_only_orders_awaiting_payment() {
+        assert!(gateway_cancel_applies("pending_payment"));
+        for status in ["paid", "processing", "shipped", "delivered", "canceled"] {
+            assert!(!gateway_cancel_applies(status), "{status} must not be canceled by a notice");
+        }
+    }
 
     #[test]
     fn the_payer_is_checked_only_when_the_plugin_asks_for_it() {

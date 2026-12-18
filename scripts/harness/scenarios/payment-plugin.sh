@@ -32,6 +32,11 @@ expect_status "the plugin webhook is accepted" 2??
 api GET "/api/v1/admin/orders/$ORDER_ID"
 expect_jq "the order is paid after the webhook" '.status == "paid"'
 
+# A late cancel notice from the gateway (expired or canceled) must not undo a paid order.
+api_as "" POST /api/v1/webhooks/plugins/harness-payment "$(jq -nc --arg e "$EXT" '{external_id:$e,status:"canceled"}')"
+api GET "/api/v1/admin/orders/$ORDER_ID"
+expect_jq "a late gateway cancel notice leaves the paid order paid" '.status == "paid"'
+
 # A decline never leaves an order marked as paid.
 mk_cart "$VARIANT_ID" 1 "$CUSTOMER_TOKEN"
 api_as "$CUSTOMER_TOKEN" POST /api/v1/storefront/checkout \

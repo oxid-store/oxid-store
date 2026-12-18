@@ -1,2 +1,6 @@
 [alias]
 loco = "run --bin oxidstore-cli --"
+
+# cargo run and cargo test are development; the shipped binary and Docker set LOCO_ENV themselves.
+[env]
+LOCO_ENV = { value = "development", force = false }

@@ -9,6 +9,12 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 - An upgrade test (`scripts/upgrade-test.sh`) and the harness scenarios, in development and production mode, now run in CI for every release pull request (and by hand). The test starts the previous release with data, swaps it for the code under review on the same database and storage, and checks that nothing the old version showed has changed.
 - A compatibility promise for 1.x (`docs/COMPATIBILITY.md`): the storefront API, the plugin packages and the themes are frozen, and only a 2.0 may break them. It is checked on every release pull request: a harness scenario freezes the keys and types of the storefront answers, and tests keep the manifests of the published plugins, the plugin functions and a documented `theme.json` opening.
 
+### Fixed
+
+- A gateway "canceled" or "expired" notice no longer cancels a paid, shipped or delivered order: it only cancels an order still awaiting payment.
+- Payment webhooks only act on orders charged by the plugin that received them, so one plugin's notice cannot mark another plugin's order paid, canceled or refunded.
+- A missing `LOCO_ENV` is treated as production: the production checks apply, and the development encryption key is only used when `LOCO_ENV` is set to a non-production value.
+
 ## 0.0.23-beta · 2026-12-17
 
 ### Fixed

@@ -35,6 +35,10 @@ Short list of what the code does not tell you. Setup, commands and conventions l
 - **Public storefront API is public by design** (anyone can call it with `curl`). Protect with
   server-side checks and per-IP limits (`core/src/services/rate_limit.rs`), not with the front end.
 - **Stock and coupons**: change them inside a transaction with `SELECT ... FOR UPDATE`.
+- **Frozen contracts (1.x)**: never remove or rename a key of a storefront response, a field of
+  `manifest.json` or `theme.json`, a plugin export or a function offered to plugins; adding is fine.
+  See `docs/COMPATIBILITY.md`. `scenarios/contract.sh` and the manifest and theme tests catch a break; when
+  you add a key a client will use, run the scenario with `CONTRACT_UPDATE=1` and commit the diff.
 - **New route**: handler, route, `openapi.rs` entry, and the MCP tool when an owner would manage it.
 - **New setting**: migration, DTOs, public settings if the storefront needs it, MCP schema, Admin
   form, i18n in pt, en and es, docs, `CHANGELOG.md`.

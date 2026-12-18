@@ -15,6 +15,7 @@ Welcome to the **OxidStore** documentation hub. Every guide lives alongside the 
 ## Core References
 
 - [**HTTP API Reference**](./API.md) — The OpenAPI description served by every store.
+- [**Compatibility Promise**](./COMPATIBILITY.md) — What is frozen in 1.x for storefronts, plugins and themes, and how it is checked.
 - [**Roadmap**](./ROADMAP.md) — Planned work: foundations, SEO and GEO, privacy, after-sales and integration plugins.
 - [**Core Architecture**](./ARCHITECTURE.md) — Single-binary design, ACID checkout, stock reservation reaper, AES-256-GCM plugin secrets, and GitHub Releases updater.
 - [**Security & Hardening Guide**](./SECURITY.md) — Storefront `.zip` protections, Wasm sandbox limits, webhook verification, MCP token security, and production checklist.

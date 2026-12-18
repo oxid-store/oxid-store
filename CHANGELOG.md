@@ -7,6 +7,7 @@ Notable changes to OxidStore. The format follows [Keep a Changelog](https://keep
 ### Added
 
 - An upgrade test (`scripts/upgrade-test.sh`) and the harness scenarios, in development and production mode, now run in CI for every release pull request (and by hand). The test starts the previous release with data, swaps it for the code under review on the same database and storage, and checks that nothing the old version showed has changed.
+- A compatibility promise for 1.x (`docs/COMPATIBILITY.md`): the storefront API, the plugin packages and the themes are frozen, and only a 2.0 may break them. It is checked on every release pull request: a harness scenario freezes the keys and types of the storefront answers, and tests keep the manifests of the published plugins, the plugin functions and a documented `theme.json` opening.
 
 ## 0.0.23-beta · 2026-12-17
 

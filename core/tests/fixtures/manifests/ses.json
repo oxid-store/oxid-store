@@ -1,0 +1,52 @@
+{
+  "slug": "ses",
+  "name": "Amazon SES E-mail",
+  "version": "0.3.0",
+  "author": "OxidStore",
+  "type": "email",
+  "category": "other",
+  "min_oxidstore_version": "0.0.3-alpha",
+  "description": "Sends the store's e-mail (orders, account, password recovery) through Amazon SES.",
+  "permissions": [
+    "email.*.amazonaws.com"
+  ],
+  "config_schema": [
+    {
+      "key": "region",
+      "label": "AWS region",
+      "type": "text",
+      "required": true,
+      "default": "us-east-1",
+      "description": "The region where the sender address or domain is verified in SES. Example: us-east-1, sa-east-1."
+    },
+    {
+      "key": "access_key_id",
+      "label": "Access key ID",
+      "type": "text",
+      "required": true,
+      "description": "Of an IAM user that may only send e-mail (ses:SendEmail)."
+    },
+    {
+      "key": "secret_access_key",
+      "label": "Secret access key",
+      "type": "password",
+      "required": true,
+      "secret": true,
+      "description": "Stored encrypted."
+    },
+    {
+      "key": "from_email",
+      "label": "Sender e-mail",
+      "type": "text",
+      "required": false,
+      "description": "The address that sends the store's e-mail. Leave empty to use the sender set in the store's e-mail settings."
+    },
+    {
+      "key": "from_name",
+      "label": "Sender name",
+      "type": "text",
+      "required": false,
+      "description": "The name shown next to the address. Used with the sender e-mail above."
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "slug": "mercadopago",
+  "name": "Mercado Pago",
+  "version": "0.1.0",
+  "author": "OxidStore",
+  "type": "payment",
+  "category": "payments",
+  "min_oxidstore_version": "0.0.19-beta",
+  "description": "Charges the store's orders through Mercado Pago: Pix, boleto and credit card with installments, typed in the store's checkout on Mercado Pago's own fields.",
+  "permissions": ["api.mercadopago.com"],
+  "payment_methods": ["pix", "boleto", "credit_card"],
+  "requires_document": true,
+  "requires_address": true,
+  "supports_installments": true,
+  "card_token_form": { "provider": "mercadopago", "public_key_setting": "public_key" },
+  "config_schema": [
+    {
+      "key": "public_key",
+      "label": "Public Key",
+      "type": "string",
+      "required": true,
+      "description": "Your application's Public Key (mercadopago.com.br/developers). Test keys charge nothing; production keys charge real money. Use a Public Key and an Access Token of the same kind."
+    },
+    {
+      "key": "access_token",
+      "label": "Access Token",
+      "type": "password",
+      "required": true,
+      "secret": true,
+      "description": "The Access Token of the same application. In your Mercado Pago application, also set a webhook for the 'order' topic pointing to https://YOUR-STORE/api/v1/webhooks/plugins/mercadopago."
+    }
+  ]
+}

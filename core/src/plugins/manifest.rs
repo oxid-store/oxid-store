@@ -1082,4 +1082,68 @@ mod tests {
         other["card_token_form"]["provider"] = json!("evil");
         assert!(check_card_token_form(&serde_json::from_value(other).unwrap()).is_err());
     }
+    /// 1.x contract (docs/COMPATIBILITY.md): the manifest of every plugin published so far keeps opening.
+    /// The files in tests/fixtures/manifests are those manifests. Add one when a plugin is published;
+    /// never edit one to make this test pass.
+    #[test]
+    fn published_plugin_manifests_still_open() {
+        use std::io::Write;
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/manifests");
+        let mut opened = 0;
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            let raw = std::fs::read(&path).unwrap();
+            let mut buf = Cursor::new(Vec::new());
+            {
+                let mut zip = zip::ZipWriter::new(&mut buf);
+                let options = zip::write::SimpleFileOptions::default();
+                zip.start_file("manifest.json", options).unwrap();
+                zip.write_all(&raw).unwrap();
+                zip.start_file("plugin.wasm", options).unwrap();
+                zip.write_all(&[0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]).unwrap();
+                zip.finish().unwrap();
+            }
+            let pkg = parse_plugin_zip(buf.into_inner())
+                .unwrap_or_else(|e| panic!("{} no longer opens: {e}", path.display()));
+            assert!(!pkg.manifest.slug.is_empty());
+            opened += 1;
+        }
+        assert!(opened >= 10, "only {opened} manifests found in {}", dir.display());
+    }
+
+    /// 1.x contract: the plugin types, the functions a plugin must export and the functions the core
+    /// offers a plugin can grow, never shrink or change a name.
+    #[test]
+    fn plugin_types_exports_and_host_functions_are_frozen() {
+        for ty in ["payment", "shipping", "storage", "address", "email", "ai", "integration", "event_hook"] {
+            assert!(ALLOWED_TYPES.contains(&ty), "plugin type {ty} was removed");
+        }
+        for (ty, exports) in [
+            ("payment", &["create_payment", "handle_webhook"][..]),
+            ("shipping", &["calculate_rates"]),
+            ("storage", &["upload_object", "delete_object"]),
+            ("address", &["lookup_address"]),
+            ("email", &["send_email"]),
+            ("ai", &["chat"]),
+        ] {
+            for export in exports {
+                assert!(required_exports(ty).contains(export), "{ty} plugins no longer export {export}");
+            }
+        }
+        let asks_all = integration_with(json!({
+            "storage": { "max_kb": 64 },
+            "read": ["orders", "products", "carts"],
+            "read_hosts": ["example.com"]
+        }));
+        let offered = asks_all.host_function_names();
+        for name in [
+            "store_get", "store_set", "store_delete", "store_list",
+            "read_carts", "read_customer_cart", "read_orders", "read_products",
+        ] {
+            assert!(offered.contains(&name), "the core no longer offers {name} to plugins");
+        }
+    }
 }

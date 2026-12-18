@@ -1,0 +1,40 @@
+{
+  "slug": "abandoned-carts",
+  "name": "Abandoned Carts",
+  "version": "0.1.1",
+  "author": "OxidStore",
+  "type": "integration",
+  "category": "marketing",
+  "min_oxidstore_version": "0.0.3-alpha",
+  "description": "Finds carts left idle by customers who accepted marketing, keeps a recovery queue, and lets a CRM pull it.",
+  "permissions": [],
+  "integration": {
+    "events": ["customer.deleted"],
+    "webhooks": true,
+    "schedule_minutes": 30,
+    "actions": []
+  },
+  "capabilities": {
+    "storage": { "max_kb": 1024 },
+    "read": ["carts"],
+    "admin_panels": [{ "slot": "customer.detail", "title": "Cart recovery" }]
+  },
+  "config_schema": [
+    {
+      "key": "webhook_secret",
+      "label": "Webhook secret",
+      "type": "password",
+      "required": true,
+      "secret": true,
+      "description": "The caller sends it in the x-abandoned-secret header."
+    },
+    {
+      "key": "idle_minutes",
+      "label": "Minutes idle before a cart counts as abandoned",
+      "type": "number",
+      "required": false,
+      "default": 60,
+      "description": "Between 1 and 43200. Default 60."
+    }
+  ]
+}

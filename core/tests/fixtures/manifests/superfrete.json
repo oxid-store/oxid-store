@@ -1,0 +1,115 @@
+{
+  "slug": "superfrete",
+  "name": "SuperFrete",
+  "version": "0.1.0",
+  "author": "OxidStore",
+  "type": "shipping",
+  "category": "shipping",
+  "min_oxidstore_version": "0.0.3-alpha",
+  "description": "Cota o frete no checkout pela SuperFrete: Correios (PAC, SEDEX, Mini Envios), Jadlog, Loggi e J&T. Se a API falhar, usa o frete fixo configurado.",
+  "permissions": [
+    "api.superfrete.com",
+    "sandbox.superfrete.com"
+  ],
+  "config_schema": [
+    {
+      "key": "environment",
+      "label": "Ambiente",
+      "type": "select",
+      "required": true,
+      "default": "sandbox",
+      "options": ["sandbox", "production"],
+      "description": "Sandbox é para testes, com conta e token próprios. Use production só depois de validar tudo no sandbox. Cada token só funciona no seu ambiente."
+    },
+    {
+      "key": "api_token",
+      "label": "Token da SuperFrete",
+      "type": "password",
+      "required": true,
+      "secret": true,
+      "description": "Gere na SuperFrete, em Integrações. O token não expira e tem acesso total à conta: guarde com cuidado."
+    },
+    {
+      "key": "contact_email",
+      "label": "E-mail de contato técnico",
+      "type": "text",
+      "required": true,
+      "description": "Enviado à SuperFrete no cabeçalho User-Agent, como ela exige."
+    },
+    {
+      "key": "store_name",
+      "label": "Nome da loja",
+      "type": "text",
+      "required": false,
+      "default": "OxidStore",
+      "description": "Aparece no User-Agent enviado à SuperFrete (ex.: Minha Loja/1.0 (contato))."
+    },
+    {
+      "key": "services",
+      "label": "Serviços cotados (códigos)",
+      "type": "text",
+      "required": true,
+      "default": "1,2,17",
+      "description": "Códigos separados por vírgula: 1 PAC, 2 SEDEX, 17 Mini Envios, 3 Jadlog, 31 Loggi, 33 J&T. Jadlog, Loggi e J&T só aparecem se houver ponto de postagem perto do CEP de origem."
+    },
+    {
+      "key": "package_length_cm",
+      "label": "Caixa padrão: comprimento (cm)",
+      "type": "number",
+      "required": true,
+      "default": 16
+    },
+    {
+      "key": "package_width_cm",
+      "label": "Caixa padrão: largura (cm)",
+      "type": "number",
+      "required": true,
+      "default": 11
+    },
+    {
+      "key": "package_height_cm",
+      "label": "Caixa padrão: altura (cm)",
+      "type": "number",
+      "required": true,
+      "default": 6
+    },
+    {
+      "key": "packaging_weight_grams",
+      "label": "Peso da embalagem (g)",
+      "type": "number",
+      "required": false,
+      "default": 0,
+      "description": "Somado ao peso dos itens."
+    },
+    {
+      "key": "fallback_services",
+      "label": "Frete fixo de reserva",
+      "type": "text",
+      "required": false,
+      "default": "Frete padrão|2500|10",
+      "description": "Usado se a SuperFrete falhar. Formato: Nome|preço em centavos|dias, separando opções com ponto e vírgula. Ex.: PAC fixo|2500|10; SEDEX fixo|4500|4"
+    },
+    {
+      "key": "long_lead_sku_prefixes",
+      "label": "Prefixos de SKU com prazo longo",
+      "type": "text",
+      "required": false,
+      "description": "Separados por vírgula. Se algum item do carrinho começar com um deles, o prazo de todas as opções vira o prazo longo. Ex.: DROP-"
+    },
+    {
+      "key": "long_lead_days",
+      "label": "Prazo longo (dias)",
+      "type": "number",
+      "required": false,
+      "default": 25
+    },
+    {
+      "key": "markup_cents",
+      "label": "Acréscimo por cotação (centavos)",
+      "type": "number",
+      "required": false,
+      "default": 0,
+      "description": "Somado ao preço de cada opção."
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "slug": "resend",
+  "name": "Resend E-mail",
+  "version": "0.3.0",
+  "author": "OxidStore",
+  "type": "email",
+  "category": "other",
+  "min_oxidstore_version": "0.0.3-alpha",
+  "description": "Sends the store's e-mail (orders, account, password recovery) through Resend.",
+  "permissions": [
+    "api.resend.com"
+  ],
+  "config_schema": [
+    {
+      "key": "api_key",
+      "label": "Resend API key",
+      "type": "password",
+      "required": true,
+      "secret": true,
+      "description": "Create it at resend.com/api-keys with the \"Sending access\" permission. The sender domain must be verified in Resend."
+    },
+    {
+      "key": "from_email",
+      "label": "Sender e-mail",
+      "type": "text",
+      "required": false,
+      "description": "The address that sends the store's e-mail. Leave empty to use the sender set in the store's e-mail settings."
+    },
+    {
+      "key": "from_name",
+      "label": "Sender name",
+      "type": "text",
+      "required": false,
+      "description": "The name shown next to the address. Used with the sender e-mail above."
+    }
+  ]
+}

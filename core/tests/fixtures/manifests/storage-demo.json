@@ -1,0 +1,31 @@
+{
+  "slug": "storage-demo",
+  "name": "Storage Demo (exemplo de armazenamento)",
+  "version": "0.1.0",
+  "author": "OxidStore",
+  "type": "integration",
+  "category": "other",
+  "min_oxidstore_version": "0.0.3-alpha",
+  "description": "Mostra o armazenamento de plugin: guardar, ler, listar e apagar dados, e o que acontece nos limites.",
+  "permissions": [],
+  "integration": {
+    "events": [],
+    "webhooks": true,
+    "actions": []
+  },
+  "capabilities": {
+    "storage": {
+      "max_kb": 256
+    }
+  },
+  "config_schema": [
+    {
+      "key": "webhook_secret",
+      "label": "Webhook secret",
+      "type": "password",
+      "required": true,
+      "secret": true,
+      "description": "Sent by the caller in the x-demo-secret header"
+    }
+  ]
+}

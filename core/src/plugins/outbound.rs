@@ -291,7 +291,7 @@ fn perform(state: &mut HttpState, request: Request, body: Vec<u8>) -> Result<Vec
                 .max_redirects_will_error(false)
                 .timeout_global(Some(remaining))
                 .build();
-            ureq::run(request)
+            agent.run(request)
         } else {
             let request = agent
                 .configure_request(builder.body(body.as_slice())?)
@@ -300,7 +300,7 @@ fn perform(state: &mut HttpState, request: Request, body: Vec<u8>) -> Result<Vec
                 .max_redirects_will_error(false)
                 .timeout_global(Some(remaining))
                 .build();
-            ureq::run(request)
+            agent.run(request)
         };
         let response = match sent {
             Ok(response) => response,

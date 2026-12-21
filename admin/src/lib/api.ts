@@ -151,6 +151,7 @@ export interface VariantDto {
   width_cm: number
   height_cm: number
   image_url: string | null
+  affiliate_url: string | null
   attributes: Record<string, unknown>
 }
 

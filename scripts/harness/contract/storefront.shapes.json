@@ -337,7 +337,7 @@
   "GET /products": {
     "items": [
       {
-        "affiliate_url": "null",
+        "affiliate_url": "string",
         "avg_rating": "null",
         "brand": "string",
         "collection_ids": [
@@ -390,6 +390,7 @@
         "updated_at": "string",
         "variants": [
           {
+            "affiliate_url": "string",
             "attributes": {},
             "available_stock": "number",
             "compare_at_price_cents": "number",
@@ -476,6 +477,7 @@
     "updated_at": "string",
     "variants": [
       {
+        "affiliate_url": "null",
         "attributes": {},
         "available_stock": "number",
         "compare_at_price_cents": "number",
@@ -515,7 +517,7 @@
     "merchant_feed_enabled": "boolean",
     "min_installment_cents": "number",
     "min_installments_order_cents": "number",
-    "price_request_url": "string",
+    "price_request_url": "null",
     "require_customer_document": "boolean",
     "reviews_enabled": "boolean",
     "shipping_origin_zip": "string",

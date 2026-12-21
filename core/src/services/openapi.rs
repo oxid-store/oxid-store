@@ -63,7 +63,7 @@ const ENDPOINTS: &[(&str, &str, Auth, Body, &str)] = &[
     ("GET", "/api/v1/storefront/collections", Auth::Public, Body::None, "List collections"),
     ("GET", "/api/v1/storefront/manufacturers", Auth::Public, Body::None, "List manufacturers"),
     ("GET", "/api/v1/storefront/products", Auth::Public, Body::Query(schema::<crate::services::catalog::ListProductsFilter>), "Search active products"),
-    ("GET", "/api/v1/storefront/products/{slug}", Auth::Public, Body::None, "Product by slug (a `preview` token from the Admin shows a draft)"),
+    ("GET", "/api/v1/storefront/products/{slug}", Auth::Public, Body::None, "Product by slug (a `preview` token from the Admin shows a draft); affiliate products expose read-only variants with visible prices and per-variant affiliate_url falling back to the product link"),
     ("POST", "/api/v1/storefront/carts", Auth::Optional, Body::None, "Create a cart"),
     ("GET", "/api/v1/storefront/carts/{id}", Auth::Public, Body::None, "Get a cart"),
     ("POST", "/api/v1/storefront/carts/{id}/items", Auth::Public, Body::Json(schema::<crate::services::cart::AddCartItemInput>), "Add an item"),

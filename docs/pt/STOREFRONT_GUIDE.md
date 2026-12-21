@@ -41,11 +41,13 @@ Um produto com `"subscription_only": true` não é vendido avulso: esconda o pre
 botão de compra, e ofereça apenas os planos dele (`GET /subscription-plans`, relacionados por `variant_id`). O carrinho e
 o checkout o recusam.
 
-Um produto com `"product_type": "affiliate"` traz `affiliate_url` e uma lista `variants` vazia.
+Um produto com `"product_type": "affiliate"` traz `affiliate_url` e uma lista `variants`
+só de leitura. Cada variação mostra seu preço visível e seu próprio `affiliate_url`, com fallback
+para o link do produto quando a variação não tem um; `cost_cents` e `external_id` nunca são expostos.
 Mantenha o layout, as fotos e a descrição do tema. Na área de compra, substitua o seletor de
-quantidade e o botão de carrinho por **Comprar**, apontando para `affiliate_url` com
-`rel="sponsored nofollow noopener"`. Use o tipo do produto para escolher essa ação.
-Preserve os parâmetros de rastreamento do link. A compra é feita no marketplace.
+quantidade e o botão de carrinho por **Comprar**, apontando para o `affiliate_url` da variação (ou
+o link do produto como fallback) com `rel="sponsored nofollow noopener"`. Use o tipo do produto
+para escolher essa ação. Preserve os parâmetros de rastreamento do link. A compra é feita no marketplace.
 
 ### Carrinho e cupons {#cart-coupons}
 - `POST /api/v1/storefront/carts`

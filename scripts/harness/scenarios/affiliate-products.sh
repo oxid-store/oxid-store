@@ -15,12 +15,16 @@ expect_status "create an affiliate listing without SKUs" 2??
 affiliate_id="$(jqb '.id // empty')"
 affiliate_slug="$(jqb '.slug // empty')"
 
+api POST "/api/v1/admin/products/$affiliate_id/variants" '{"sku":"AFFILIATE","title":"Default","price_cents":1000,"affiliate_url":"javascript:alert(1)"}'
+expect_status "a variant with an unsafe link is refused" 400
 api POST "/api/v1/admin/products/$affiliate_id/variants" '{"sku":"AFFILIATE","title":"Default","price_cents":1000}'
-expect_status "an affiliate listing cannot receive a new SKU" 400
+expect_status "an affiliate listing receives a priced SKU" 2??
+api POST "/api/v1/admin/products/$affiliate_id/variants" '{"sku":"AFFILIATE-BLUE","title":"Blue","price_cents":2000,"affiliate_url":"https://marketplace.example/item/42/blue?ref=shop%2F42"}'
+expect_status "a variant can carry its own marketplace link" 2??
 api_as "" GET "/api/v1/storefront/products/$affiliate_slug"
 expect_status "the listing is public" 200
-expect_jq "the public listing keeps the full link and description" \
-  ".product_type == \"affiliate\" and .affiliate_url == \"$affiliate_url\" and .description == \"A marketplace listing\" and .variants == []"
+expect_jq "the public listing keeps the full link and description with read-only priced variants" \
+  ".product_type == \"affiliate\" and .affiliate_url == \"$affiliate_url\" and .description == \"A marketplace listing\" and (.variants | length == 2) and .variants[0].price_cents == 1000 and .variants[0].affiliate_url == \"$affiliate_url\" and .variants[1].price_cents == 2000 and .variants[1].affiliate_url == \"https://marketplace.example/item/42/blue?ref=shop%2F42\" and ([.variants[] | has(\"cost_cents\")] | any | not) and ([.variants[] | has(\"external_id\")] | any | not)"
 api_as "" GET "/p/$affiliate_slug"
 structured_product="$(printf '%s' "$BODY" | python3 -c '
 import json, re, sys
@@ -58,7 +62,8 @@ expect_jq "converted SKU is excluded from inventory value and alerts" \
 api PUT "/api/v1/admin/products/$PRODUCT_ID/variants/$VARIANT_ID" '{"stock_quantity":8}'
 expect_status "converted SKU cannot receive a local stock adjustment" 400
 api_as "" GET "/api/v1/storefront/products/$PRODUCT_SLUG"
-expect_jq "converted products no longer advertise their former SKUs" '.product_type == "affiliate" and .variants == []'
+expect_jq "converted products advertise their former SKUs read-only with link fallback" \
+  ".product_type == \"affiliate\" and (.variants | length == 1) and .variants[0].price_cents == 1000 and .variants[0].affiliate_url == \"$affiliate_url\" and (.variants[0] | has(\"cost_cents\") | not)"
 
 api_as "" POST "/api/v1/storefront/carts/$CART_ID/items" "$(jq -nc --arg variant "$VARIANT_ID" '{variant_id:$variant, quantity:1}')"
 expect_status "block cart additions for the former SKU" 400

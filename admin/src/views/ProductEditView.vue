@@ -32,6 +32,7 @@ interface VariantForm {
   cost: number | null
   gtin: string
   external_id: string
+  affiliate_url: string
   stock: number
   weight_grams: number
   length_cm: number
@@ -96,6 +97,7 @@ function blankVariant(): VariantForm {
     cost: null,
     gtin: '',
     external_id: '',
+    affiliate_url: '',
     stock: 10,
     weight_grams: 300,
     length_cm: 20,
@@ -125,7 +127,7 @@ function variantDirty(id: string): boolean {
   return Boolean(edit) && JSON.stringify(edit) !== variantSnapshots[id]
 }
 
-const newVariantDirty = computed(() => Boolean(newVariant.sku || newVariant.title))
+const newVariantDirty = computed(() => Boolean(newVariant.sku || newVariant.title || newVariant.affiliate_url.trim()))
 
 const variantsDirty = computed(
   () => newVariantDirty.value || Object.keys(variantEdits).some((id) => variantDirty(id)),
@@ -140,8 +142,8 @@ function selectTab(tab: Tab) {
 
 const tabs = computed<{ key: Tab; label: string; dirty?: boolean }[]>(() => [
   { key: 'general', label: t('pe.tabGeneral'), dirty: tabDirty('general') },
+  { key: 'variants' as const, label: t('pe.tabVariants', { count: product.value?.variants.length ?? 0 }), dirty: variantsDirty.value },
   ...(product.value?.product_type === 'affiliate' ? [] : [
-    { key: 'variants' as const, label: t('pe.tabVariants', { count: product.value?.variants.length ?? 0 }), dirty: variantsDirty.value },
     { key: 'fiscal' as const, label: t('pe.tabFiscal'), dirty: tabDirty('fiscal') },
   ]),
   { key: 'media', label: t('pe.tabMedia', { count: product.value?.images.length ?? 0 }) },
@@ -225,6 +227,7 @@ function hydrateVariant(v: VariantDto) {
     cost: v.cost_cents ?? null,
     gtin: v.gtin || '',
     external_id: v.external_id || '',
+    affiliate_url: v.affiliate_url || '',
     stock: v.stock_quantity,
     weight_grams: v.weight_grams,
     length_cm: v.length_cm,
@@ -362,11 +365,6 @@ async function saveProduct(): Promise<boolean> {
       showError(t('pe.affiliateUrlRequired'))
       return false
     }
-    if (newVariantDirty.value) {
-      activeTab.value = 'variants'
-      showError(t('pe.affiliatePendingSku'))
-      return false
-    }
   }
   saving.value = true
   try {
@@ -406,7 +404,11 @@ async function saveProduct(): Promise<boolean> {
   }
 }
 
-function variantPayload(v: VariantForm) {
+function variantAffiliateLink(v: VariantForm): string {
+  return v.affiliate_url.trim()
+}
+
+function variantPayload(v: VariantForm, affiliateUrl?: string | null) {
   return {
     sku: v.sku,
     title: v.title,
@@ -414,6 +416,7 @@ function variantPayload(v: VariantForm) {
     cost_cents: v.cost,
     gtin: v.gtin,
     external_id: v.external_id,
+    ...(affiliateUrl === undefined ? {} : { affiliate_url: affiliateUrl }),
     stock_quantity: Number(v.stock),
     weight_grams: Number(v.weight_grams),
     length_cm: Number(v.length_cm),
@@ -439,10 +442,17 @@ async function saveVariant(variantId: string): Promise<boolean> {
     showError(t('pe.fixErrors'))
     return false
   }
+  const variantLink = form.product_type === 'affiliate' ? variantAffiliateLink(v) : null
+  if (variantLink && !/^https?:\/\/\S+$/.test(variantLink)) {
+    activeTab.value = 'variants'
+    showError(t('pe.affiliateUrlRequired'))
+    return false
+  }
   try {
     await apiRequest(`/api/v1/admin/products/${product.value.id}/variants/${variantId}`, {
       method: 'PUT',
-      body: JSON.stringify({ ...variantPayload(v), compare_at_price_cents: v.compare ?? 0 }),
+      // Empty keeps falling back to the product link; the backend clears a saved per-variant link.
+      body: JSON.stringify({ ...variantPayload(v, variantLink === null ? undefined : (variantLink || '')), compare_at_price_cents: v.compare ?? 0 }),
     })
     await refreshProduct([variantId])
     historyRef.value?.reload()
@@ -466,10 +476,15 @@ async function addVariant(): Promise<boolean> {
     showError(t('pe.fixErrors'))
     return false
   }
+  const newLink = form.product_type === 'affiliate' ? variantAffiliateLink(newVariant) : null
+  if (newLink && !/^https?:\/\/\S+$/.test(newLink)) {
+    showError(t('pe.affiliateUrlRequired'))
+    return false
+  }
   try {
     await apiRequest(`/api/v1/admin/products/${product.value.id}/variants`, {
       method: 'POST',
-      body: JSON.stringify({ ...variantPayload(newVariant), compare_at_price_cents: newVariant.compare }),
+      body: JSON.stringify({ ...variantPayload(newVariant, newLink === null ? undefined : (newLink || null)), compare_at_price_cents: newVariant.compare }),
     })
     newVariant.sku = ''
     newVariant.title = ''
@@ -477,6 +492,7 @@ async function addVariant(): Promise<boolean> {
     newVariant.cost = null
     newVariant.gtin = ''
     newVariant.external_id = ''
+    newVariant.affiliate_url = ''
     await refreshProduct()
     historyRef.value?.reload()
     showSuccess(t('pe.skuCreated'))
@@ -986,6 +1002,12 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
               </div>
             </div>
 
+            <div v-if="form.product_type === 'affiliate'" class="field-wrap">
+              <label class="label" :for="`v-${v.id}-affiliate`">{{ t('pe.affiliateUrl') }}</label>
+              <input :id="`v-${v.id}-affiliate`" v-model.trim="variantEdits[v.id].affiliate_url" type="url" maxlength="2048" :placeholder="t('pe.optional')" class="field" :aria-describedby="`v-${v.id}-affiliate-hint`" />
+              <span :id="`v-${v.id}-affiliate-hint`" class="muted">{{ t('pe.variantAffiliateUrlHint') }}</span>
+            </div>
+
             <div class="ob-grid-5" style="align-items: end">
               <div class="field-wrap">
                 <label class="label" :for="`v-${v.id}-weight`">{{ t('pe.fWeight') }}</label>
@@ -1056,6 +1078,11 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
                 <label class="label" for="nv-ext">{{ t('pe.fExternalId') }}</label>
                 <input id="nv-ext" v-model="newVariant.external_id" :placeholder="t('pe.optional')" maxlength="120" class="field mono" />
               </div>
+            </div>
+            <div v-if="form.product_type === 'affiliate'" class="field-wrap">
+              <label class="label" for="nv-affiliate">{{ t('pe.affiliateUrl') }}</label>
+              <input id="nv-affiliate" v-model.trim="newVariant.affiliate_url" type="url" maxlength="2048" :placeholder="t('pe.optional')" class="field" aria-describedby="nv-affiliate-hint" />
+              <span id="nv-affiliate-hint" class="muted">{{ t('pe.variantAffiliateUrlHint') }}</span>
             </div>
             <div class="ob-grid-5" style="align-items: end">
               <div class="field-wrap">

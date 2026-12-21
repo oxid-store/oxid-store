@@ -22,6 +22,7 @@ pub struct Model {
     pub width_cm: i32,
     pub height_cm: i32,
     pub image_url: Option<String>,
+    pub affiliate_url: Option<String>,
     #[sea_orm(column_type = "JsonBinary")]
     pub attributes: Json,
     pub created_at: DateTimeWithTimeZone,

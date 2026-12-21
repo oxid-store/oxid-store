@@ -41,11 +41,13 @@ A product with `"subscription_only": true` is not sold on its own: hide its pric
 button, and offer only its plans (`GET /subscription-plans`, matched by `variant_id`). The cart and
 the checkout refuse it.
 
-A product with `"product_type": "affiliate"` carries an `affiliate_url` and an empty `variants` list.
+A product with `"product_type": "affiliate"` carries an `affiliate_url` and a read-only
+`variants` list. Each variant shows its visible price and its own `affiliate_url`, falling back to
+the product link when the variant has none; `cost_cents` and `external_id` are never exposed.
 Keep the theme's product layout, photos and description. In the purchase area, replace the
-quantity selector and cart button with a **Comprar** link to `affiliate_url` with
-`rel="sponsored nofollow noopener"`. Use the product type to select this action.
-Keep the URL's tracking parameters intact. The marketplace handles the purchase.
+quantity selector and cart button with a **Comprar** link to the variant's `affiliate_url` (or the
+product link as fallback) with `rel="sponsored nofollow noopener"`. Use the product type to select
+this action. Keep the URL's tracking parameters intact. The marketplace handles the purchase.
 
 ### Cart & Coupons
 - `POST /api/v1/storefront/carts`

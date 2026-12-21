@@ -101,6 +101,12 @@ Use the returned `id` as `product_id` in `upload_media` to add photos, or use
 marketplace handles the purchase, so a title and link are enough to create it without a SKU. When
 the listing is ready, call `update_product` with its `id` and `"status": "active"`.
 
+An affiliate listing can also carry variants (one SKU per marketplace variation) with a visible
+price: call `create_variant` with the product `id`, `sku`, `title` and `price_cents`. A variant can
+have its own `affiliate_url` when the marketplace gives a distinct link per variation; empty or
+omitted means the storefront falls back to the product link. Carts and checkout keep refusing
+affiliate lines.
+
 To convert an existing product, call `update_product` with its `id`, `"product_type": "affiliate"`
 and `affiliate_url`.
 

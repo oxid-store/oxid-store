@@ -64,6 +64,7 @@ mod m20250222_000410_order_invoices;
 mod m20250223_000420_collection_tree;
 mod m20250224_000430_affiliate_products;
 mod m20250225_000440_backups;
+mod m20260201_000450_affiliate_variant_url;
 
 pub struct Migrator;
 
@@ -135,6 +136,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20250223_000420_collection_tree::Migration),
             Box::new(m20250224_000430_affiliate_products::Migration),
             Box::new(m20250225_000440_backups::Migration),
+            Box::new(m20260201_000450_affiliate_variant_url::Migration),
         ]
     }
 }

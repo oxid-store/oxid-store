@@ -102,6 +102,12 @@ para criar o produto afiliado. As fotos ficam na galeria do produto e a compra a
 marketplace. Quando o cadastro estiver pronto, chame `update_product` com o `id` e
 `"status": "active"` para publicar.
 
+Um produto afiliado também pode ter variações (um SKU por variação do marketplace) com preço
+visível: chame `create_variant` com o `id` do produto, `sku`, `title` e `price_cents`. A variação
+pode ter seu próprio `affiliate_url` quando o marketplace dá um link distinto por variação; vazio
+ou omitido significa que o storefront usa o link do produto. Carrinho e checkout seguem recusando
+linhas de afiliado.
+
 Para converter um produto existente, chame `update_product` com o `id`,
 `"product_type": "affiliate"` e `affiliate_url`.
 

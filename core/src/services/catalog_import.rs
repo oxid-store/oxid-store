@@ -1483,6 +1483,7 @@ mod tests {
             width_cm: 0,
             height_cm: 0,
             image_url: None,
+            affiliate_url: None,
             attributes: json!({}),
             created_at: now,
             updated_at: now,

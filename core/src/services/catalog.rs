@@ -137,6 +137,7 @@ pub struct VariantDto {
     pub width_cm: i32,
     pub height_cm: i32,
     pub image_url: Option<String>,
+    pub affiliate_url: Option<String>,
     pub attributes: Value,
     pub created_at: chrono::DateTime<chrono::FixedOffset>,
     pub updated_at: chrono::DateTime<chrono::FixedOffset>,
@@ -163,6 +164,7 @@ impl From<product_variants::Model> for VariantDto {
             width_cm: v.width_cm,
             height_cm: v.height_cm,
             image_url: v.image_url,
+            affiliate_url: v.affiliate_url,
             attributes: v.attributes,
             created_at: v.created_at,
             updated_at: v.updated_at,
@@ -188,6 +190,7 @@ pub struct StorefrontVariantDto {
     pub width_cm: i32,
     pub height_cm: i32,
     pub image_url: Option<String>,
+    pub affiliate_url: Option<String>,
     pub attributes: Value,
     pub created_at: chrono::DateTime<chrono::FixedOffset>,
     pub updated_at: chrono::DateTime<chrono::FixedOffset>,
@@ -211,6 +214,7 @@ impl From<VariantDto> for StorefrontVariantDto {
             width_cm: v.width_cm,
             height_cm: v.height_cm,
             image_url: v.image_url,
+            affiliate_url: v.affiliate_url,
             attributes: v.attributes,
             created_at: v.created_at,
             updated_at: v.updated_at,
@@ -336,7 +340,8 @@ pub struct StorefrontProductDetail {
 
 impl From<ProductDetail> for StorefrontProductDetail {
     fn from(p: ProductDetail) -> Self {
-        let affiliate = p.product_type == AFFILIATE_PRODUCT_TYPE;
+        let is_affiliate = p.product_type == AFFILIATE_PRODUCT_TYPE;
+        let product_url = p.affiliate_url.clone();
         Self {
             id: p.id,
             title: p.title,
@@ -360,9 +365,13 @@ impl From<ProductDetail> for StorefrontProductDetail {
             variants: p
                 .variants
                 .into_iter()
-                .filter(|_| !affiliate)
                 .map(|v| {
                     let mut dto = StorefrontVariantDto::from(v);
+                    // Each variant of an affiliate product carries its own
+                    // marketplace link, falling back to the product link.
+                    if is_affiliate && dto.affiliate_url.is_none() {
+                        dto.affiliate_url = product_url.clone();
+                    }
                     // The price of a product sold on request never leaves the server.
                     if p.price_on_request {
                         dto.price_cents = 0;
@@ -493,6 +502,10 @@ pub struct CreateVariantInput {
     pub width_cm: Option<i32>,
     pub height_cm: Option<i32>,
     pub image_url: Option<String>,
+    /// Optional marketplace link for this variant of an affiliate product.
+    /// Empty means no per-variant link (falls back to the product link).
+    #[serde(default)]
+    pub affiliate_url: Option<String>,
     pub attributes: Option<Value>,
 }
 
@@ -512,6 +525,10 @@ pub struct UpdateVariantInput {
     pub width_cm: Option<i32>,
     pub height_cm: Option<i32>,
     pub image_url: Option<String>,
+    /// Optional marketplace link for this variant of an affiliate product.
+    /// Missing or null keeps the current link; empty clears it.
+    #[serde(default)]
+    pub affiliate_url: Option<String>,
     pub attributes: Option<Value>,
     /// Optional reason for the stock change (default `manual_adjustment`).
     pub stock_reason: Option<String>,
@@ -608,6 +625,16 @@ fn validate_affiliate_url(value: Option<&str>) -> Result<String> {
         ));
     }
     Ok(value.to_string())
+}
+
+/// Validates the optional per-variant marketplace link: missing or empty means
+/// no per-variant link (the storefront falls back to the product link).
+fn validate_optional_variant_affiliate_url(value: Option<&str>) -> Result<Option<String>> {
+    let trimmed = value.map(str::trim).filter(|value| !value.is_empty());
+    match trimmed {
+        None => Ok(None),
+        Some(link) => validate_affiliate_url(Some(link)).map(Some),
+    }
 }
 
 fn validate_status(status: &str) -> Result<()> {
@@ -1081,6 +1108,7 @@ fn variant_audit_snapshot(v: &product_variants::Model) -> Value {
         "width_cm": v.width_cm,
         "height_cm": v.height_cm,
         "image_url": v.image_url,
+        "affiliate_url": v.affiliate_url,
         "attributes": v.attributes,
     })
 }
@@ -1621,16 +1649,12 @@ pub async fn create_variant(
     }
 
     let txn = ctx.db.begin().await?;
-    let product = products::Entity::find_by_id(product_id)
+    products::Entity::find_by_id(product_id)
         .lock_shared()
         .one(&txn)
         .await?
         .ok_or_else(|| Error::NotFound)?;
-    if product.product_type == AFFILIATE_PRODUCT_TYPE {
-        return Err(Error::BadRequest(
-            "affiliate products are sold by a marketplace and do not need variants".to_string(),
-        ));
-    }
+    let affiliate_url = validate_optional_variant_affiliate_url(input.affiliate_url.as_deref())?;
     let now = Utc::now().fixed_offset();
     let variant = product_variants::ActiveModel {
         id: Set(Uuid::new_v4()),
@@ -1649,6 +1673,7 @@ pub async fn create_variant(
         width_cm: Set(input.width_cm.unwrap_or(0).max(0)),
         height_cm: Set(input.height_cm.unwrap_or(0).max(0)),
         image_url: Set(input.image_url.filter(|s| !s.trim().is_empty())),
+        affiliate_url: Set(affiliate_url),
         attributes: Set(input.attributes.unwrap_or_else(|| serde_json::json!({}))),
         created_at: Set(now),
         updated_at: Set(now),
@@ -1839,6 +1864,11 @@ pub async fn update_variant(
     }
     if let Some(img) = input.image_url {
         active.image_url = Set(if img.trim().is_empty() { None } else { Some(img) });
+    }
+
+    if let Some(raw_url) = input.affiliate_url {
+        active.affiliate_url =
+            Set(validate_optional_variant_affiliate_url(Some(&raw_url))?);
     }
 
     if let Some(attributes) = input.attributes {
@@ -2297,6 +2327,7 @@ mod tests {
                 width_cm: 10,
                 height_cm: 10,
                 image_url: None,
+                affiliate_url: None,
                 attributes: json!({}),
                 created_at: now,
                 updated_at: now,

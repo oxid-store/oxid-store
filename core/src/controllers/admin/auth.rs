@@ -9,14 +9,14 @@ use crate::{
     models::users::PublicUser,
     services::{
         admin_login::{self, AdminLoginInput, Origin, VerifyCodeInput},
-        audit,
         auth::AuthAdmin,
+        rate_limit::{self, Peer},
     },
 };
 
-fn origin(headers: &HeaderMap) -> Origin {
+fn origin(peer: Option<std::net::IpAddr>, headers: &HeaderMap) -> Origin {
     Origin {
-        ip: audit::extract_ip(headers),
+        ip: rate_limit::customer_ip(peer, headers),
         user_agent: headers
             .get(USER_AGENT)
             .and_then(|v| v.to_str().ok())
@@ -27,18 +27,20 @@ fn origin(headers: &HeaderMap) -> Origin {
 
 pub(crate) async fn login(
     State(ctx): State<AppContext>,
+    Peer(peer): Peer,
     headers: HeaderMap,
     Json(input): Json<AdminLoginInput>,
 ) -> Result<Response> {
-    format::json(admin_login::login(&ctx, input, origin(&headers)).await?)
+    format::json(admin_login::login(&ctx, input, origin(peer, &headers)).await?)
 }
 
 pub(crate) async fn verify(
     State(ctx): State<AppContext>,
+    Peer(peer): Peer,
     headers: HeaderMap,
     Json(input): Json<VerifyCodeInput>,
 ) -> Result<Response> {
-    format::json(admin_login::verify(&ctx, input, origin(&headers)).await?)
+    format::json(admin_login::verify(&ctx, input, origin(peer, &headers)).await?)
 }
 
 pub(crate) async fn me(admin: AuthAdmin) -> Result<Response> {

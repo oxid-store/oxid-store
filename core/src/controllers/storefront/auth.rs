@@ -7,10 +7,10 @@ use loco_rs::prelude::*;
 use crate::{
     models::users::PublicUser,
     services::{
-        audit,
         auth::{self, AuthUser, LoginInput, RegisterInput},
         customer_login::{self, RequestCodeInput, VerifyCodeInput},
         password_reset::{self, ForgotPasswordInput, ResetPasswordInput},
+        rate_limit::{self, Peer},
         social_login::{self, CallbackParams, ExchangeInput},
     },
 };
@@ -25,27 +25,31 @@ pub(crate) async fn register(
 
 pub(crate) async fn login(
     State(ctx): State<AppContext>,
+    Peer(peer): Peer,
+    headers: HeaderMap,
     Json(input): Json<LoginInput>,
 ) -> Result<Response> {
-    let response = auth::login(&ctx, input).await?;
+    let response = auth::login(&ctx, input, rate_limit::customer_ip(peer, &headers)).await?;
     format::json(response)
 }
 
 pub(crate) async fn request_code(
     State(ctx): State<AppContext>,
+    Peer(peer): Peer,
     headers: HeaderMap,
     Json(input): Json<RequestCodeInput>,
 ) -> Result<Response> {
-    let answer = customer_login::request(&ctx, input, audit::extract_ip(&headers)).await?;
+    let answer = customer_login::request(&ctx, input, rate_limit::customer_ip(peer, &headers)).await?;
     format::json(answer)
 }
 
 pub(crate) async fn verify_code(
     State(ctx): State<AppContext>,
+    Peer(peer): Peer,
     headers: HeaderMap,
     Json(input): Json<VerifyCodeInput>,
 ) -> Result<Response> {
-    let response = customer_login::verify(&ctx, input, audit::extract_ip(&headers)).await?;
+    let response = customer_login::verify(&ctx, input, rate_limit::customer_ip(peer, &headers)).await?;
     format::json(response)
 }
 
@@ -56,19 +60,21 @@ pub(crate) async fn me(auth: AuthUser) -> Result<Response> {
 
 pub(crate) async fn forgot_password(
     State(ctx): State<AppContext>,
+    Peer(peer): Peer,
     headers: HeaderMap,
     Json(input): Json<ForgotPasswordInput>,
 ) -> Result<Response> {
-    password_reset::request(&ctx, input, audit::extract_ip(&headers)).await?;
+    password_reset::request(&ctx, input, rate_limit::customer_ip(peer, &headers)).await?;
     format::json(serde_json::json!({ "ok": true }))
 }
 
 pub(crate) async fn reset_password(
     State(ctx): State<AppContext>,
+    Peer(peer): Peer,
     headers: HeaderMap,
     Json(input): Json<ResetPasswordInput>,
 ) -> Result<Response> {
-    password_reset::reset(&ctx, input, audit::extract_ip(&headers)).await?;
+    password_reset::reset(&ctx, input, rate_limit::customer_ip(peer, &headers)).await?;
     format::json(serde_json::json!({ "ok": true }))
 }
 
@@ -98,20 +104,22 @@ pub(crate) async fn google_start(
 
 pub(crate) async fn google_callback(
     State(ctx): State<AppContext>,
+    Peer(peer): Peer,
     headers: HeaderMap,
     Query(params): Query<CallbackParams>,
 ) -> Result<Response> {
     let target =
-        social_login::callback(&ctx, social_login::GOOGLE, params, audit::extract_ip(&headers)).await?;
+        social_login::callback(&ctx, social_login::GOOGLE, params, rate_limit::customer_ip(peer, &headers)).await?;
     redirect_to(&target)
 }
 
 pub(crate) async fn social_exchange(
     State(ctx): State<AppContext>,
+    Peer(peer): Peer,
     headers: HeaderMap,
     Json(input): Json<ExchangeInput>,
 ) -> Result<Response> {
-    let response = social_login::exchange(&ctx, input, audit::extract_ip(&headers)).await?;
+    let response = social_login::exchange(&ctx, input, rate_limit::customer_ip(peer, &headers)).await?;
     format::json(response)
 }
 

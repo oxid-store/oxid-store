@@ -13,7 +13,7 @@ use crate::{
     models::users::{self, PublicUser},
     services::{
         account,
-        audit::{self, AuditActor},
+        audit::AuditActor,
         events::{self, DomainEventInput},
         marketing,
         rate_limit,
@@ -219,39 +219,68 @@ pub async fn register_customer(ctx: &AppContext, input: RegisterInput) -> Result
     })
 }
 
-/// Checks e-mail and password, counting failures per e-mail.
-pub async fn verify_credentials(ctx: &AppContext, input: &LoginInput) -> Result<users::Model> {
+/// Key of the failed-sign-in counter. Admin-panel accounts count per e-mail and address, so an
+/// attacker elsewhere cannot lock the owner out; every other e-mail counts for all addresses.
+pub fn failed_login_key(email: &str, admin_panel: bool, ip: Option<&str>) -> String {
+    if admin_panel {
+        format!("{email}|{}", ip.unwrap_or("unknown"))
+    } else {
+        email.to_string()
+    }
+}
+
+/// Dummy hash of a password nobody knows, checked for unknown e-mails so they take as long as real ones.
+static DUMMY_HASH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+fn dummy_hash() -> &'static str {
+    DUMMY_HASH.get_or_init(|| hash::hash_password(&Uuid::new_v4().to_string()).unwrap_or_default())
+}
+
+/// Checks e-mail and password. Failures are counted per `failed_login_key`.
+pub async fn verify_credentials(
+    ctx: &AppContext,
+    input: &LoginInput,
+    ip: Option<String>,
+) -> Result<users::Model> {
     let account_key = input.email.trim().to_lowercase();
-    if rate_limit::is_blocked(rate_limit::FAILED_LOGIN, &account_key) {
+    let user = users::find_by_email(&ctx.db, &input.email).await?;
+    let admin_panel = user.as_ref().is_some_and(|u| u.is_admin_panel_user());
+    let key = failed_login_key(&account_key, admin_panel, ip.as_deref());
+    if rate_limit::is_blocked(rate_limit::FAILED_LOGIN, &key) {
         return Err(rate_limit::too_many_requests());
     }
     let wrong_credentials = || {
-        rate_limit::record(rate_limit::FAILED_LOGIN, &account_key);
+        rate_limit::record(rate_limit::FAILED_LOGIN, &key);
         Error::Unauthorized("invalid credentials".to_string())
     };
 
-    let user = users::find_by_email(&ctx.db, &input.email)
-        .await?
-        .ok_or_else(wrong_credentials)?;
-
+    // The password is checked before the status, so an inactive account answers like a wrong password.
+    let password_hash: &str = match &user {
+        Some(found) => &found.password_hash,
+        None => dummy_hash(),
+    };
+    let password_ok = hash::verify_password(&input.password, password_hash);
+    let user = user.ok_or_else(wrong_credentials)?;
+    if !password_ok {
+        return Err(wrong_credentials());
+    }
     if !user.is_active {
         return Err(Error::Unauthorized("account is inactive".to_string()));
-    }
-
-    if !hash::verify_password(&input.password, &user.password_hash) {
-        return Err(wrong_credentials());
     }
     Ok(user)
 }
 
-/// Storefront sign-in. Its token is refused by the Admin API.
-pub async fn login(ctx: &AppContext, input: LoginInput) -> Result<AuthResponse> {
+/// Storefront sign-in. Its token is refused by the Admin API, and staff accounts cannot use it.
+pub async fn login(ctx: &AppContext, input: LoginInput, ip: Option<String>) -> Result<AuthResponse> {
     if !super::customer_login::passwords_allowed(ctx).await? {
         return Err(Error::BadRequest(
             "sign in with the code sent to your e-mail".to_string(),
         ));
     }
-    let user = verify_credentials(ctx, &input).await?;
+    let user = verify_credentials(ctx, &input, ip).await?;
+    if user.is_admin_panel_user() {
+        return Err(Error::Unauthorized("invalid credentials".to_string()));
+    }
     let (token, expires_in) = issue_token(ctx, &user)?;
 
     Ok(AuthResponse {
@@ -353,7 +382,7 @@ where
     ) -> std::result::Result<Self, Self::Rejection> {
         let ctx = AppContext::from_ref(state);
         let user = extract_authenticated_user(parts, &ctx).await?;
-        let ip = audit::extract_ip(&parts.headers);
+        let ip = rate_limit::customer_ip(rate_limit::peer_of(parts), &parts.headers);
         Ok(Self { user, ip })
     }
 }
@@ -391,7 +420,7 @@ where
             ));
         }
 
-        let ip = audit::extract_ip(&parts.headers);
+        let ip = rate_limit::customer_ip(rate_limit::peer_of(parts), &parts.headers);
         Ok(Self { user, ip })
     }
 }
@@ -430,7 +459,7 @@ where
             ));
         }
 
-        let ip = audit::extract_ip(&parts.headers);
+        let ip = rate_limit::customer_ip(rate_limit::peer_of(parts), &parts.headers);
         Ok(Self { user, ip })
     }
 }
@@ -488,5 +517,24 @@ where
         let ctx = AppContext::from_ref(state);
         let user = extract_authenticated_user(parts, &ctx).await?;
         Ok(Self(Some(user)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn admin_panel_failures_count_per_address_and_others_per_email() {
+        let owner = "owner@example.test";
+        assert_ne!(
+            failed_login_key(owner, true, Some("198.51.100.1")),
+            failed_login_key(owner, true, Some("203.0.113.5")),
+            "an attacker elsewhere must not share the owner's counter"
+        );
+        assert_eq!(
+            failed_login_key("customer@example.test", false, Some("198.51.100.1")),
+            failed_login_key("customer@example.test", false, Some("203.0.113.5")),
+        );
     }
 }

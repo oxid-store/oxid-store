@@ -351,6 +351,8 @@ arredondamento. `total_cents` é o total do pedido mais `fee_cents`. Todos os va
   `total_cents`. Quando `installment_fee_cents > 0`, mostre uma linha "Juros do parcelamento" no resumo
   do pedido (checkout e página do pedido).
 
+Um tema roda na mesma origem do Admin e tem todo o poder do Admin: pode ler e alterar tudo o que o Admin pode. Instale apenas temas em que você confia.
+
 ### Sem opções, ou sem suporte do plugin {#no-options-or-no-plugin-support}
 
 Quando a lista tem só 1x, ou o método não tem `supports_installments`, esconda o seletor e cobre

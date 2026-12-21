@@ -16,6 +16,7 @@ use crate::{
     services::{
         api_tokens::{self, CreateApiTokenInput},
         audit::{self, AuditActor, ListAuditLogsFilter, StockHistoryFilter},
+        rate_limit::{self, Peer},
         auth::AuthAdminOnly,
         after_sales::{
             self, RefundInput, ReturnInput, ShipmentInput, UpdateRefundInput, UpdateReturnInput,
@@ -1941,6 +1942,7 @@ fn bearer_token(headers: &HeaderMap) -> Result<&str> {
 /// O token é validado antes de o corpo ser lido.
 pub(crate) async fn mcp_upload_media(
     State(ctx): State<AppContext>,
+    Peer(peer): Peer,
     headers: HeaderMap,
     mut multipart: Multipart,
 ) -> Result<Response> {
@@ -1988,13 +1990,14 @@ pub(crate) async fn mcp_upload_media(
     let target: ImportTarget = serde_json::from_value(Value::Object(fields))
         .map_err(|e| Error::BadRequest(format!("invalid fields: {e}")))?;
 
-    let actor = AuditActor::api_token(&token, audit::extract_ip(&headers));
+    let actor = AuditActor::api_token(&token, rate_limit::customer_ip(peer, &headers));
     format::json(media_import::import_bytes(&ctx, file_name.as_deref(), bytes, target, &actor).await?)
 }
 
 /// Endpoint MCP Streamable HTTP (JSON-RPC 2.0): `POST /api/v1/mcp`
 pub(crate) async fn mcp_endpoint(
     State(ctx): State<AppContext>,
+    Peer(peer): Peer,
     headers: HeaderMap,
     Json(req): Json<JsonRpcRequest>,
 ) -> Result<Response> {
@@ -2045,7 +2048,7 @@ pub(crate) async fn mcp_endpoint(
                 .cloned()
                 .unwrap_or_else(|| json!({}));
 
-            let actor = AuditActor::api_token(&token_meta, audit::extract_ip(&headers));
+            let actor = AuditActor::api_token(&token_meta, rate_limit::customer_ip(peer, &headers));
             match execute_tool(&ctx, name, args, &actor).await {
                 Ok(data) => {
                     let pretty = serde_json::to_string_pretty(&data).unwrap_or_default();

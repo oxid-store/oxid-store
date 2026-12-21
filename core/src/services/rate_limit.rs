@@ -182,6 +182,11 @@ fn client_key(peer: Option<IpAddr>, headers: &HeaderMap) -> String {
 /// The address of the connection, when the server knows it.
 pub struct Peer(pub Option<IpAddr>);
 
+/// The address of the connection a request arrived on, when the server recorded it.
+pub fn peer_of(parts: &axum::http::request::Parts) -> Option<IpAddr> {
+    parts.extensions.get::<ConnectInfo<SocketAddr>>().map(|info| info.0.ip())
+}
+
 impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Peer {
     type Rejection = std::convert::Infallible;
 
@@ -189,7 +194,7 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Peer {
         parts: &mut axum::http::request::Parts,
         _state: &S,
     ) -> Result<Self, Self::Rejection> {
-        Ok(Peer(parts.extensions.get::<ConnectInfo<SocketAddr>>().map(|info| info.0.ip())))
+        Ok(Peer(peer_of(parts)))
     }
 }
 

@@ -352,6 +352,8 @@ difference. `total_cents` is the order total plus `fee_cents`. All amounts are i
   `total_cents`. When `installment_fee_cents > 0`, show an "Installment fee" line in the order
   summary (checkout and order page).
 
+A theme runs on the same origin as the Admin and has full Admin power: it can read and change anything the Admin can. Install only themes you trust.
+
 ### No options, or no plugin support
 
 When the list has only 1x, or the method has no `supports_installments`, hide the picker and charge

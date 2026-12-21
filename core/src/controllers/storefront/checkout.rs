@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::{
     plugins::manager::{self as plugin_manager, ShippingRatesInput},
     services::{
-        audit::{self, AuditActor},
+        audit::AuditActor,
         auth::{AuthUser, OptionalAuthUser},
         checkout::{
             self, CheckoutInput, ListOrdersFilter, OrderDetail, PaginatedStorefrontOrders,
@@ -29,8 +29,8 @@ pub(crate) async fn create_order(
     if input.customer_email.is_none() {
         input.customer_email = user.as_ref().map(|u| u.email.clone());
     }
-    let ip = audit::extract_ip(&headers);
-    input.remote_ip = rate_limit::customer_ip(peer, &headers);
+    let ip = rate_limit::customer_ip(peer, &headers);
+    input.remote_ip = ip.clone();
     let actor = match &user {
         Some(u) => AuditActor::customer(u, ip),
         None => AuditActor::guest_customer(input.customer_email.as_deref(), ip),

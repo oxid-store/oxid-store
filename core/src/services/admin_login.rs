@@ -214,6 +214,7 @@ pub async fn login(
             email: input.email,
             password: input.password,
         },
+        origin.ip.clone(),
     )
     .await?;
     if !user.is_admin_panel_user() {

@@ -2,6 +2,16 @@
 
 Notable changes to OxidStore. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased
+
+### Security
+
+- Failed Admin sign-ins are counted per e-mail and address, so someone failing from elsewhere can no longer lock the owner out of the Admin. Other accounts keep the per-e-mail block.
+- Sign-in answers the same way for a wrong password, an unknown e-mail and an inactive account: the password is checked first, and an unknown e-mail takes as long as a real one.
+- Staff accounts (admin and operator) can no longer sign in to the storefront; they get the usual invalid-credentials answer. Admin sign-in is unchanged.
+- The client address in audit logs, Admin sign-ins, checkout and customer requests comes from the connection. `X-Forwarded-For` is read only when the connection comes from a private proxy, and only its last entry; `X-Real-IP` is no longer read.
+- A theme file answers 404 to a request carrying `Service-Worker: script`, so a theme cannot register a service worker on the store's origin.
+
 ## 0.0.24-beta · 2026-12-21
 
 ### Added

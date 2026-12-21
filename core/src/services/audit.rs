@@ -2,7 +2,6 @@
 
 use std::collections::{BTreeSet, HashSet};
 
-use axum::http::HeaderMap;
 use chrono::{DateTime, FixedOffset, NaiveDate, TimeZone, Utc};
 use loco_rs::prelude::*;
 use sea_orm::{
@@ -89,26 +88,6 @@ impl AuditActor {
             ip: None,
         }
     }
-}
-
-/// Extrai o IP de origem a partir de headers de proxy (`X-Forwarded-For` / `X-Real-IP`).
-pub fn extract_ip(headers: &HeaderMap) -> Option<String> {
-    let forwarded = headers
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|raw| raw.split(',').next())
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-
-    let real_ip = headers
-        .get("x-real-ip")
-        .and_then(|v| v.to_str().ok())
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-
-    forwarded
-        .or(real_ip)
-        .map(|s| s.chars().take(64).collect::<String>())
 }
 
 fn is_sensitive_key(key: &str) -> bool {

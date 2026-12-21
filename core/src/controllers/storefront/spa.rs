@@ -2,7 +2,7 @@ use std::path::{Component, PathBuf};
 
 use axum::{
     extract::Path,
-    http::{header, StatusCode},
+    http::{header, HeaderMap, StatusCode},
     response::IntoResponse,
 };
 use loco_rs::prelude::*;
@@ -154,7 +154,7 @@ async fn serve_page(ctx: &AppContext, path: &str) -> Response {
     response
 }
 
-async fn serve_asset(ctx: &AppContext, path: &str) -> Response {
+async fn serve_asset(ctx: &AppContext, path: &str, headers: &HeaderMap) -> Response {
     let trimmed = path.trim_start_matches('/');
 
     // Never shadow API, Admin, Media, or health routes
@@ -170,21 +170,26 @@ async fn serve_asset(ctx: &AppContext, path: &str) -> Response {
 
     if !trimmed.is_empty() && trimmed != "index.html" {
         if let Some(response) = serve_file(trimmed) {
+            // Only the browser sends this header, and only for a service worker a theme must not provide.
+            if headers.get("service-worker").is_some_and(|v| v == "script") {
+                return (StatusCode::NOT_FOUND, "Not Found").into_response();
+            }
             return response;
         }
     }
     serve_page(ctx, trimmed).await
 }
 
-pub(crate) async fn store_index(State(ctx): State<AppContext>) -> Response {
-    serve_asset(&ctx, "").await
+pub(crate) async fn store_index(State(ctx): State<AppContext>, headers: HeaderMap) -> Response {
+    serve_asset(&ctx, "", &headers).await
 }
 
 pub(crate) async fn store_wildcard(
     State(ctx): State<AppContext>,
     Path(path): Path<String>,
+    headers: HeaderMap,
 ) -> Response {
-    serve_asset(&ctx, &path).await
+    serve_asset(&ctx, &path, &headers).await
 }
 
 fn document(content_type: &str, body: String) -> Response {

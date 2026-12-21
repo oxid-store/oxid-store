@@ -17,7 +17,7 @@ Segurança em uma plataforma de e-commerce é inegociável. Este documento expli
   - `X-Frame-Options: SAMEORIGIN` nas respostas HTML (bloqueia clickjacking)
 
 ### Limite de confiança importante para storefronts personalizadas {#important-trust-boundary-for-custom-storefronts}
-> **Aviso:** um `.zip` de Storefront servido na **mesma origem** que `/admin` executa JavaScript na mesma origem do navegador. **Nunca envie um tema `.zip` de terceiros não confiável** sem antes revisar o código-fonte. Se você quer isolamento estrito de origem entre a Storefront e o `/admin`, hospede a Storefront em um domínio separado (por exemplo, `shop.seudominio.com`) apontando para `api.seudominio.com`.
+> **Aviso:** um `.zip` de Storefront servido na **mesma origem** que `/admin` executa JavaScript na mesma origem do navegador. **Nunca envie um tema `.zip` de terceiros não confiável** sem antes revisar o código-fonte. Se você quer isolamento estrito de origem entre a Storefront e o `/admin`, hospede a Storefront em um domínio separado (por exemplo, `shop.seudominio.com`) apontando para `api.seudominio.com`. O token de sessão do Admin fica no `localStorage` do navegador, então um script do tema consegue lê-lo. O núcleo se recusa a servir um arquivo do tema como service worker, mas só um domínio separado elimina o risco.
 
 ### Entrar com Google (clientes) {#sign-in-with-google-customers}
 
@@ -136,7 +136,11 @@ Todo plugin de terceiros executa dentro de um **sandbox WebAssembly do Extism** 
 ### Login do Admin e recuperação de senha {#admin-sign-in-and-password-recovery}
 
 - A API do Admin aceita apenas tokens emitidos pelo login do Admin; um token de storefront de um usuário admin
-  é recusado.
+  é recusado. Contas da equipe também não entram com senha na storefront.
+- As senhas erradas do Admin são contadas por e-mail e endereço, então um desconhecido que sabe o e-mail do dono não
+  consegue travar o login dele. Contas de clientes são contadas por e-mail.
+- O endereço no log de auditoria só vem do proxy quando a conexão parte de um endereço privado (o seu proxy
+  reverso); um cabeçalho enviado pelo cliente é ignorado.
 - Os códigos de login são guardados com hash (Argon2id), expiram em 10 minutos, aceitam 5 tentativas e são
   limitados a 5 por admin a cada 15 minutos.
 - Dispositivos lembrados e links de redefinição são guardados apenas como hashes SHA-256. Uma redefinição de senha aumenta a

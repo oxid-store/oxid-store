@@ -17,7 +17,7 @@ Security in an e-commerce platform is non-negotiable. This document explains how
   - `X-Frame-Options: SAMEORIGIN` on HTML responses (blocks clickjacking)
 
 ### Important Trust Boundary for Custom Storefronts
-> **Warning:** A Storefront `.zip` served on the **same origin** as `/admin` runs JavaScript in the same browser origin. **Never upload an untrusted third-party `.zip` theme** without reviewing its source code first. If you want strict origin isolation between your Storefront and `/admin`, host your Storefront on a separate domain (e.g., `shop.yourdomain.com`) pointing to `api.yourdomain.com`.
+> **Warning:** A Storefront `.zip` served on the **same origin** as `/admin` runs JavaScript in the same browser origin. **Never upload an untrusted third-party `.zip` theme** without reviewing its source code first. If you want strict origin isolation between your Storefront and `/admin`, host your Storefront on a separate domain (e.g., `shop.yourdomain.com`) pointing to `api.yourdomain.com`. The Admin session token lives in the browser's `localStorage`, so a theme script can read it. The core refuses to serve a theme file as a service worker, but only a separate domain removes the risk.
 
 ### Sign in with Google (Customers)
 
@@ -135,7 +135,11 @@ Every third-party plugin executes inside an isolated **Extism WebAssembly sandbo
 ### Admin Sign-in and Password Recovery
 
 - The Admin API accepts only tokens issued by the Admin sign-in; a storefront token of an admin user
-  is refused.
+  is refused. Staff accounts cannot sign in with a password on the storefront either.
+- Failed password attempts are counted per e-mail and address for Admin accounts, so a stranger who
+  knows the owner's e-mail cannot lock the owner out. Customer accounts are counted per e-mail.
+- The address in the audit log comes from the proxy only when the connection is from a private
+  address (your reverse proxy); a header sent by a client is ignored.
 - Sign-in codes are stored hashed (Argon2id), expire in 10 minutes, accept 5 attempts, and are
   limited to 5 per admin every 15 minutes.
 - Remembered devices and reset links are stored only as SHA-256 hashes. A password reset raises the

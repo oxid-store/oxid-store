@@ -1203,7 +1203,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
 <style scoped>
 .tab-dot { display: inline-block; width: 7px; height: 7px; margin-left: 8px; border-radius: 50%; background: var(--color-primary); }
 .save-bar { position: sticky; bottom: 16px; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; background: var(--color-surface2); border: 1px solid var(--color-primary); border-radius: var(--radius-control); box-shadow: 0 8px 24px rgba(0, 0, 0, .45); }
-@media (max-width: 640px) { .save-bar { bottom: 80px; } }
+@media (max-width: 768px) { .save-bar { bottom: calc(68px + env(safe-area-inset-bottom)); } }
 .mfg-select-row { display: flex; gap: 8px; align-items: center; }
 .mfg-select-row .field { flex: 1; }
 .mfg-inline-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }

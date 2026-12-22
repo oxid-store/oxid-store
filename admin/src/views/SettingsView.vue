@@ -774,5 +774,9 @@ onMounted(async () => {
   background: var(--color-canvas);
   border-top: 1px solid var(--color-hairline);
 }
+@media (max-width: 768px) {
+  .settings-tabs { flex-wrap: wrap; overflow-x: visible; }
+  .settings-savebar { bottom: calc(58px + env(safe-area-inset-bottom)); }
+}
 [role='tabpanel']:focus-visible { outline: 1px dashed var(--color-primary); outline-offset: 4px; }
 </style>

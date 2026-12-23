@@ -2,6 +2,17 @@
 
 Notable changes to OxidStore. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## 0.0.25-beta · 2026-12-22
+
+### Changed
+
+- The Admin mobile layout (`<= 768px`) now uses a sticky topbar, a slide-out navigation drawer (keeping menu search, store link, language switcher and sign out accessible), a compact bottom bar with quick shortcuts, wrapped chip-style tabs so multi-tab pages stay readable, and safe-area padding with mobile touch/input ergonomics.
+
+### Fixed
+
+- Screen-reader labels inside horizontally scrollable Admin tables no longer escape the table wrapper and inflate the mobile viewport width (which previously broke fixed bottom navigation and sticky headers).
+- Sticky save bars in the product editor and settings pages now sit cleanly above the mobile bottom navigation bar.
+
 ## 0.0.24-beta · 2026-12-21
 
 ### Added

@@ -24,6 +24,8 @@ const PATHS = {
   settings: 'M4 6h10M18 6h2M4 12h2M10 12h10M4 18h12M20 18h0M16 4v4M8 10v4M18 16v4',
   search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16M21 21l-4.3-4.3',
   logout: 'M9 21H4V3h5M16 17l5-5-5-5M21 12H9',
+  menu: 'M3 6h18M3 12h18M3 18h18',
+  close: 'M18 6L6 18M6 6l12 12',
 } as const
 
 export type NavIconName = keyof typeof PATHS

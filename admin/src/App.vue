@@ -20,6 +20,16 @@ const isPublic = computed(() => Boolean(route.meta.public))
 const storeUrl = import.meta.env.VITE_STOREFRONT_URL || '/'
 
 const railCollapsed = ref(localStorage.getItem(RAIL_COLLAPSED_KEY) === '1')
+const MOBILE_QUERY = '(max-width: 768px)'
+const isMobile = ref(typeof window !== 'undefined' ? window.matchMedia(MOBILE_QUERY).matches : false)
+const drawerOpen = ref(false)
+const isCompactRail = computed(() => railCollapsed.value && !isMobile.value)
+
+let mediaQuery: MediaQueryList | null = null
+function onMediaChange(event: MediaQueryListEvent) {
+  isMobile.value = event.matches
+  if (!event.matches) drawerOpen.value = false
+}
 
 function loadCollapsedGroups(): Record<string, boolean> {
   try {
@@ -40,14 +50,27 @@ function pollInbox() {
 }
 watch(() => route.path, pollInbox)
 watch(() => route.path, () => isPublic.value || loadCurrentUser())
+watch(() => route.path, () => {
+  drawerOpen.value = false
+})
+watch(drawerOpen, (open) => {
+  document.body.style.overflow = open && isMobile.value ? 'hidden' : ''
+})
 // Opening the panel on `/` doesn't change `route.path`, so the watcher above never fires then.
 router.isReady().then(() => {
   if (!isPublic.value) loadCurrentUser()
 })
 onMounted(() => {
   inboxTimer = setInterval(pollInbox, 30000)
+  mediaQuery = window.matchMedia(MOBILE_QUERY)
+  isMobile.value = mediaQuery.matches
+  mediaQuery.addEventListener('change', onMediaChange)
 })
-onBeforeUnmount(() => clearInterval(inboxTimer))
+onBeforeUnmount(() => {
+  clearInterval(inboxTimer)
+  mediaQuery?.removeEventListener('change', onMediaChange)
+  document.body.style.overflow = ''
+})
 
 function toggleRail() {
   railCollapsed.value = !railCollapsed.value
@@ -153,6 +176,7 @@ function openHighlighted() {
   if (!item) return
   router.push(item.to)
   clearSearch()
+  drawerOpen.value = false
 }
 
 function clearSearch() {
@@ -161,12 +185,17 @@ function clearSearch() {
 }
 
 async function focusSearch() {
-  if (railCollapsed.value) toggleRail()
+  if (isMobile.value) drawerOpen.value = true
+  else if (railCollapsed.value) toggleRail()
   await nextTick()
   searchInput.value?.focus()
 }
 
 function onShortcut(event: KeyboardEvent) {
+  if (event.key === 'Escape' && drawerOpen.value) {
+    drawerOpen.value = false
+    return
+  }
   if (isPublic.value || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k') return
   event.preventDefault()
   focusSearch()
@@ -179,7 +208,24 @@ function isActive(to: string): boolean {
   return route.path === to || route.path.startsWith(`${to}/`)
 }
 
+const mobileQuickItems = computed(() =>
+  [
+    { to: '/', icon: 'dashboard' as NavIconName, label: t('nav.dashboard') },
+    { to: '/orders', icon: 'orders' as NavIconName, label: t('nav.orders') },
+    { to: '/products', icon: 'products' as NavIconName, label: t('nav.products') },
+    { to: '/messages', icon: 'messages' as NavIconName, label: t('nav.messages'), badge: awaitingCount.value },
+  ].filter((item) => isOwner.value || !router.resolve(item.to).meta.owner),
+)
+
+const currentPageLabel = computed(() => {
+  const activeItem = allowedGroups.value.flatMap((g) => g.items).find((item) => isActive(item.to))
+  return activeItem?.label ?? 'OxidStore'
+})
+
+const isMoreActive = computed(() => drawerOpen.value || !mobileQuickItems.value.some((item) => isActive(item.to)))
+
 function logout() {
+  drawerOpen.value = false
   clearToken()
   router.push('/login')
 }
@@ -190,27 +236,61 @@ function logout() {
     <router-view />
   </div>
 
-  <div v-else class="ob-shell" :class="{ 'ob-shell--collapsed': railCollapsed }">
-    <aside class="ob-rail">
+  <div v-else class="ob-shell" :class="{ 'ob-shell--collapsed': isCompactRail }">
+    <header class="ob-topbar">
+      <button
+        type="button"
+        class="ob-topbar__btn"
+        :aria-label="drawerOpen ? t('nav.closeMenu') : t('nav.openMenu')"
+        :aria-expanded="drawerOpen"
+        aria-controls="admin-nav-drawer"
+        @click="drawerOpen = !drawerOpen"
+      >
+        <NavIcon :name="drawerOpen ? 'close' : 'menu'" />
+      </button>
+      <div class="ob-topbar__title">
+        <span class="ob-topbar__brand dot-end">OX</span>
+        <span class="ob-topbar__page">{{ currentPageLabel }}</span>
+      </div>
+    </header>
+
+    <div
+      v-if="drawerOpen"
+      class="ob-drawer-backdrop"
+      aria-hidden="true"
+      @click="drawerOpen = false"
+    />
+
+    <aside id="admin-nav-drawer" class="ob-rail" :class="{ 'ob-rail--open': drawerOpen }">
       <div class="ob-rail__top">
         <div class="ob-brand">
           <div class="ob-row ob-brand__row">
             <div class="ob-brand__title dot-end">
-              {{ railCollapsed ? 'OX' : 'OxidStore' }}
+              {{ isCompactRail ? 'OX' : 'OxidStore' }}
             </div>
             <button
+              v-if="!isMobile"
               type="button"
               class="ob-collapse-btn"
-              :title="railCollapsed ? t('nav.expand') : t('nav.collapse')"
-              :aria-label="railCollapsed ? t('nav.expand') : t('nav.collapse')"
-              :aria-expanded="!railCollapsed"
+              :title="isCompactRail ? t('nav.expand') : t('nav.collapse')"
+              :aria-label="isCompactRail ? t('nav.expand') : t('nav.collapse')"
+              :aria-expanded="!isCompactRail"
               @click="toggleRail"
             >
-              <span aria-hidden="true">{{ railCollapsed ? '»' : '«' }}</span>
+              <span aria-hidden="true">{{ isCompactRail ? '»' : '«' }}</span>
+            </button>
+            <button
+              v-else
+              type="button"
+              class="ob-drawer-close"
+              :aria-label="t('nav.closeMenu')"
+              @click="drawerOpen = false"
+            >
+              <NavIcon name="close" />
             </button>
           </div>
           <a
-            v-if="!railCollapsed"
+            v-if="!isCompactRail"
             :href="storeUrl"
             target="_blank"
             rel="noopener noreferrer"
@@ -221,7 +301,7 @@ function logout() {
         </div>
 
         <button
-          v-if="railCollapsed"
+          v-if="isCompactRail"
           type="button"
           class="nav-search-btn"
           :title="t('nav.search')"
@@ -251,7 +331,7 @@ function logout() {
         <nav class="ob-nav" :aria-label="t('nav.aria')">
           <div v-for="group in visibleGroups" :key="group.key" class="ob-nav__group">
             <button
-              v-if="!railCollapsed"
+              v-if="!isCompactRail"
               type="button"
               class="ob-nav__group-title"
               :aria-expanded="!collapsedGroups[group.key]"
@@ -261,20 +341,21 @@ function logout() {
               <span aria-hidden="true">{{ collapsedGroups[group.key] ? '[+]' : '[-]' }}</span>
             </button>
 
-            <template v-if="railCollapsed || query.trim() || !collapsedGroups[group.key]">
+            <template v-if="isCompactRail || query.trim() || !collapsedGroups[group.key]">
               <router-link
                 v-for="item in group.items"
                 :key="item.to"
                 :to="item.to"
                 :title="item.label"
-                :aria-label="railCollapsed ? item.label : undefined"
+                :aria-label="isCompactRail ? item.label : undefined"
                 class="ob-nav__item"
                 :class="{ 'ob-nav__item--active': isActive(item.to), 'ob-nav__item--match': matches[highlighted]?.to === item.to }"
-                :style="railCollapsed ? 'justify-content: center; padding: 0' : ''"
+                :style="isCompactRail ? 'justify-content: center; padding: 0' : ''"
+                @click="drawerOpen = false"
               >
                 <NavIcon :name="item.icon" />
-                <span v-if="!railCollapsed">{{ item.label }}</span>
-                <span v-if="'badge' in item && item.badge" class="nav-badge" :class="{ 'nav-badge--rail': railCollapsed }">
+                <span v-if="!isCompactRail">{{ item.label }}</span>
+                <span v-if="'badge' in item && item.badge" class="nav-badge" :class="{ 'nav-badge--rail': isCompactRail }">
                   {{ item.badge }}
                 </span>
               </router-link>
@@ -285,7 +366,7 @@ function logout() {
       </div>
 
       <button
-        v-if="railCollapsed"
+        v-if="isCompactRail"
         type="button"
         class="nav-search-btn nav-logout-btn"
         :title="t('nav.logout')"
@@ -329,6 +410,38 @@ function logout() {
     <main class="ob-main">
       <router-view />
     </main>
+
+    <nav class="ob-bottom-nav" :aria-label="t('nav.aria')">
+      <router-link
+        v-for="item in mobileQuickItems"
+        :key="item.to"
+        :to="item.to"
+        class="ob-bottom-nav__item"
+        :class="{ 'ob-bottom-nav__item--active': isActive(item.to) && !drawerOpen }"
+        @click="drawerOpen = false"
+      >
+        <span class="ob-bottom-nav__icon">
+          <NavIcon :name="item.icon" />
+          <span v-if="'badge' in item && item.badge" class="ob-bottom-nav__badge">
+            {{ item.badge > 99 ? '99+' : item.badge }}
+          </span>
+        </span>
+        <span class="ob-bottom-nav__label">{{ item.label }}</span>
+      </router-link>
+      <button
+        type="button"
+        class="ob-bottom-nav__item"
+        :class="{ 'ob-bottom-nav__item--active': isMoreActive }"
+        :aria-expanded="drawerOpen"
+        aria-controls="admin-nav-drawer"
+        @click="drawerOpen = !drawerOpen"
+      >
+        <span class="ob-bottom-nav__icon">
+          <NavIcon name="menu" />
+        </span>
+        <span class="ob-bottom-nav__label">{{ t('nav.menu') }}</span>
+      </button>
+    </nav>
   </div>
 
   <ConfirmHost />
@@ -346,7 +459,7 @@ function logout() {
 .ob-brand__row { justify-content: space-between; flex-wrap: nowrap; }
 .ob-shell--collapsed .ob-brand__row { flex-direction: column; gap: 8px; }
 .nav-logout-btn { margin-top: 8px; }
-@media (max-width: 640px) { .nav-search, .nav-search-btn { display: none; } }
+@media (max-width: 768px) { .nav-search__key { display: none; } .nav-search { height: 42px; } }
 .nav-badge { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--color-primary); color: var(--color-on-primary); font: 11px/20px var(--font-mono); text-align: center; }
 .nav-badge--rail { margin-left: 4px; }
 </style>

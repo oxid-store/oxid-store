@@ -317,7 +317,7 @@ Actions (at most 50 per call; each is validated and written to the audit log):
 | `update_return` | `return_id`, `return_code?`, `return_url?`, `status?` | Adds reverse logistics data. The only status a plugin can set is `received`. |
 | `set_order_external_id` | `order_id`, `external_id` | Stores the id of the order in your system. |
 | `set_variant_stock` | `sku`, `stock_quantity` | Sets the physical stock. |
-| `upsert_product` | `sku`, `title?`, `parent_sku?`, `variant_title?`, `price_cents?`, `cost_cents?`, `ncm?`, `gtin?`, `weight_grams?`, `length_cm?`, `width_cm?`, `height_cm?` | Known SKU: updates price, cost, GTIN, weight, size and the product's NCM; titles, description and status stay as the store has them. Unknown SKU (needs `price_cents`): joins the product of its `parent_sku`, with no stock yet; otherwise creates a **draft** product (needs `title`). A price of zero is refused; a measure of zero is ignored. |
+| `upsert_product` | `sku`, `title?`, `parent_sku?`, `product_id?`, `variant_title?`, `price_cents?`, `cost_cents?`, `ncm?`, `gtin?`, `weight_grams?`, `length_cm?`, `width_cm?`, `height_cm?` | Known SKU: updates price, cost, GTIN, weight, size and the product's NCM; titles, description and status stay as the store has them. Unknown SKU (needs `price_cents`): joins the product of its `product_id` when sent (which takes priority over `parent_sku` and never creates a product; an unknown id is refused), or of its `parent_sku`, with no stock yet; otherwise creates a **draft** product (needs `title`). A known SKU sent with another product's `product_id` is refused. A price of zero is refused; a measure of zero is ignored. |
 | `record_invoice` | `order_id`, `status`, `number?`, `series?`, `access_key?`, `danfe_url?`, `xml_url?` | Records the invoice of the order (see below). |
 
 There is no action that moves money, approves a return or publishes a product. A new variant of a
@@ -476,8 +476,11 @@ Both take `{"limit": 50, "cursor": "..."}` (both optional; 1 to 100 records) and
   document, coupon code or payment data. If you need the address for an order you are told about, use
   `order_details` on events, which the owner approves on its own.
 - A product has `product_id`, `title`, `slug`, `brand`, `status`, `product_type`, `price_on_request`,
-  `created_at`, `updated_at`, `variant_count` and `variants` (at most 200: `variant_id`, `sku`,
-  `title`, `gtin`, `price_cents`, `compare_at_price_cents`, `stock_quantity`). Cost is never included.
+  `affiliate_url`, `created_at`, `updated_at`, `variant_count` and `variants` (at most 200: `variant_id`,
+  `sku`, `title`, `gtin`, `price_cents`, `compare_at_price_cents`, `stock_quantity`, `affiliate_url`).
+  Cost is never included. `affiliate_url` is the marketplace link: on a product it is null outside
+  affiliate listings; on a variant it is the raw value (null means the variant uses the product link).
+  The stock of an affiliate variant carries no meaning.
 - All amounts are integer cents.
 
 ```rust
@@ -519,8 +522,10 @@ changes in your code) and applies these rules:
 
 - Only hosts in `permissions` (and, for `storage`, `email` and `ai` plugins, the host of
   `config.endpoint`). Cloud metadata addresses are always refused.
-- A redirect is followed only to an allowed host. A `307` or `308` of a request with a body is not
-  followed: your plugin receives that response.
+- A redirect is followed only to an allowed host. When the destination is not allowed, the redirect
+  is not followed and it is not an error: your plugin receives the `3xx` response itself (status and
+  body), and the refused destination is logged as blocked. A `307` or `308` of a request with a body
+  is not followed either: your plugin receives that response.
 - A plugin with `capabilities.read` reaches only hosts the owner approved. Turning the plugin on
   approves the hosts in its manifest, and an update that adds a host turns it off until the owner
   turns it on again. Such a plugin must name each host: patterns like `*.example.com` are refused.

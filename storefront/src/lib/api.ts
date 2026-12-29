@@ -30,6 +30,7 @@ export interface VariantDto {
   title: string
   price_cents: number
   compare_at_price_cents?: number | null
+  affiliate_url?: string | null
   gtin?: string | null
   stock_quantity: number
   reserved_quantity: number
@@ -778,14 +779,23 @@ export async function initStorefront() {
 
 export function cheapestVariant(product: ProductDetail): VariantDto | null {
   if (!product.variants.length) return null
+  if (product.product_type === 'affiliate') {
+    const priced = product.variants.filter((v) => v.price_cents > 0)
+    return [...priced].sort((a, b) => a.price_cents - b.price_cents)[0] ?? null
+  }
   const inStock = product.variants.filter((v) => v.available_stock > 0)
   const pool = inStock.length ? inStock : product.variants
   return [...pool].sort((a, b) => a.price_cents - b.price_cents)[0] ?? null
 }
 
 export function compareProductPrices(a: ProductDetail, b: ProductDetail, descending: boolean): number {
-  if (a.product_type === 'affiliate') return b.product_type === 'affiliate' ? 0 : 1
-  if (b.product_type === 'affiliate') return -1
+  const aPrice = a.product_type === 'affiliate' ? cheapestVariant(a)?.price_cents : undefined
+  const bPrice = b.product_type === 'affiliate' ? cheapestVariant(b)?.price_cents : undefined
+  const aUnpriced = a.product_type === 'affiliate' && aPrice == null
+  const bUnpriced = b.product_type === 'affiliate' && bPrice == null
+  if (aUnpriced && bUnpriced) return 0
+  if (aUnpriced) return 1
+  if (bUnpriced) return -1
   const difference = (cheapestVariant(a)?.price_cents ?? 0) - (cheapestVariant(b)?.price_cents ?? 0)
   return descending ? -difference : difference
 }

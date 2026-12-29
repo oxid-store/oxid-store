@@ -94,7 +94,7 @@ expect_status "without oauth_callback the webhook does not answer GET" 404
 
 api_upload /api/v1/admin/plugins/inspect "$BUILD/harness-erp.oxid" || true
 expect_jq "the update asks for the invoice data as a grant of its own" \
-  '(.new_permissions|sort)==["data:invoice","inbound:oauth_callback"] and .will_deactivate'
+  '(.new_permissions|sort)==["action:upsert_product","data:invoice","inbound:oauth_callback"] and .will_deactivate'
 api_upload /api/v1/admin/plugins/upload "$BUILD/harness-erp.oxid" || true
 expect_status "new version installed" "2??"
 api GET /api/v1/admin/plugins/harness-erp
@@ -158,6 +158,27 @@ ok "still one invoice e-mail" test "$(invoice_mails "$ERP_NUMBER")" = 1
 
 api_as "$ADMIN_TOKEN" POST /api/v1/mcp "$(jq -nc '{jsonrpc:"2.0",id:1,method:"tools/list"}')"
 if [ "$STATUS" = 200 ]; then expect_jq "the MCP lists record_order_invoice" '[..|.name?]|index("record_order_invoice")!=null'; fi
+
+# --- upsert_product with product_id ---------------------------------------------------------------
+api POST /api/v1/admin/products "$(jq -nc --arg t "Affiliate ERP $SUF" '{title:$t,description:"Affiliate listing",status:"active",product_type:"affiliate",affiliate_url:"https://marketplace.example/item/erp?ref=loja"}')"
+expect_status "the affiliate product is created" "2??"
+AFF_ID="$(jqb '.id')"; AFF_SLUG="$(jqb '.slug')"
+upsert() { erp "$(jq -nc --argjson a "$1" '{actions:[$a]}')"; }
+upsert "$(jq -nc --arg p "$AFF_ID" --arg s "SHOPEE-$SUF" '{type:"upsert_product",sku:$s,product_id:$p,price_cents:1234,variant_title:"Shopee"}')"
+expect_jq "an unknown SKU joins the product_id, even an affiliate" '.refused_actions==0'
+api_as "" GET "/api/v1/storefront/products/$AFF_SLUG"
+expect_jq "the variant is created there with the price" "(.variants|length)==1 and .variants[0].price_cents==1234"
+upsert "$(jq -nc --arg p "$PRODUCT_ID" --arg s "SHOPEE-$SUF" '{type:"upsert_product",sku:$s,product_id:$p,price_cents:9999}')"
+expect_jq "a known SKU with another product's id is refused" '.refused_actions==1'
+api_as "" GET "/api/v1/storefront/products/$AFF_SLUG"
+expect_jq "and its price is not changed by the other product" '.variants[0].price_cents==1234'
+upsert "$(jq -nc --arg s "NOSHOP-$SUF" '{type:"upsert_product",sku:$s,product_id:"00000000-0000-0000-0000-000000000099",price_cents:100,variant_title:"None"}')"
+expect_jq "an unknown product_id is refused" '.refused_actions==1'
+ok "and no product is created for it" test "$(sql "SELECT COUNT(*) FROM product_variants WHERE sku='NOSHOP-$SUF'")" = 0
+upsert "$(jq -nc --arg p "$AFF_ID" --arg s "SHOPEE-$SUF" '{type:"upsert_product",sku:$s,product_id:$p,price_cents:2222}')"
+expect_jq "the same SKU with its own product updates the price" '.refused_actions==0'
+api_as "" GET "/api/v1/storefront/products/$AFF_SLUG"
+expect_jq "the new price shows" '.variants[0].price_cents==2222'
 
 # --- OAuth return -------------------------------------------------------------------------------
 api_as "" GET "/api/v1/webhooks/plugins/harness-erp?code=abc&state=wrong"

@@ -201,12 +201,13 @@ SELECT p.id::text AS id,
            'status', p.status,
            'product_type', p.product_type,
            'price_on_request', p.price_on_request,
+           'affiliate_url', p.affiliate_url,
            'created_at', to_char(p.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
            'updated_at', to_char(p.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
            'variant_count', (SELECT COUNT(*) FROM product_variants v WHERE v.product_id = p.id),
            'variants', COALESCE((SELECT json_agg(line) FROM (
                SELECT v.id AS variant_id, v.sku, v.title, v.gtin, v.price_cents,
-                      v.compare_at_price_cents, v.stock_quantity
+                      v.compare_at_price_cents, v.stock_quantity, v.affiliate_url
                FROM product_variants v
                WHERE v.product_id = p.id
                ORDER BY v.created_at, v.id

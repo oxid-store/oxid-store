@@ -15,6 +15,7 @@ Segurança em uma plataforma de e-commerce é inegociável. Este documento expli
   - `X-Content-Type-Options: nosniff` (bloqueia XSS por MIME-sniffing)
   - `Referrer-Policy: strict-origin-when-cross-origin`
   - `X-Frame-Options: SAMEORIGIN` nas respostas HTML (bloqueia clickjacking)
+- **Cabeçalhos do Admin:** o Admin se recusa a abrir dentro de qualquer frame (`X-Frame-Options: DENY` e `frame-ancestors 'none'`), então outro site não consegue induzir o dono, já conectado, a clicar. Os arquivos do Admin e de `/media` também levam `nosniff`.
 
 ### Limite de confiança importante para storefronts personalizadas {#important-trust-boundary-for-custom-storefronts}
 > **Aviso:** um `.zip` de Storefront servido na **mesma origem** que `/admin` executa JavaScript na mesma origem do navegador. **Nunca envie um tema `.zip` de terceiros não confiável** sem antes revisar o código-fonte. Se você quer isolamento estrito de origem entre a Storefront e o `/admin`, hospede a Storefront em um domínio separado (por exemplo, `shop.seudominio.com`) apontando para `api.seudominio.com`. O token de sessão do Admin fica no `localStorage` do navegador, então um script do tema consegue lê-lo. O núcleo se recusa a servir um arquivo do tema como service worker, mas só um domínio separado elimina o risco.
@@ -207,7 +208,7 @@ Antes de abrir a sua loja para clientes reais:
    - `ENCRYPTION_KEY=$(openssl rand -hex 24)`
    - `POSTGRES_PASSWORD=$(openssl rand -hex 24)`
 3. **Termine o TLS/HTTPS em um proxy reverso** (Caddy, Traefik, Nginx, Coolify ou Cloudflare): nunca sirva o Admin ou o checkout em HTTP puro.
-4. **Restrinja o CORS em `core/config/production.yaml`** (ou no seu proxy reverso) ao domínio exato da(s) sua(s) storefront(s), em vez de `*`, quando usar um frontend externo.
+4. **Deixe `CORS_ALLOW_ORIGINS` vazio**, a não ser que sua storefront rode em outro domínio: por padrão, nenhum outro site consegue ler a API pelo navegador. Quando precisar, liste os domínios exatos, nunca `*`.
 5. **Mantenha o PostgreSQL privado**: não exponha a porta `5432` para a internet pública (o `docker-compose.yml` padrão já mantém o Postgres estritamente na rede interna do Docker).
 6. **Revise os plugins `.oxid` e as storefronts `.zip`** antes de instalá-los em produção.
 7. **Conceda escopos MCP mínimos**: por exemplo, dê a um agente de IA que escreve no catálogo apenas o escopo `catalog`, não `orders` nem `plugins`.

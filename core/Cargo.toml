@@ -27,9 +27,9 @@ axum = { version = "0.8", features = ["multipart"] }
 async-trait = "0.1"
 base64 = "0.22"
 chrono = { version = "0.4", features = ["serde"] }
-extism = "1"
+extism = "1.42"
 glob = "0.3"
-lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls", "hostname"] }
+lettre = { version = "0.11.26", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls", "hostname"] }
 mime_guess = "2"
 rand = "0.8"
 ring = "0.17"
@@ -44,7 +44,7 @@ sea-orm = { version = "2.0", features = [
 ] }
 serde = { version = "1", features = ["derive"] }
 semver = "1"
-serde_json = "1"
+serde_json = "1.0.157"
 sha2 = "0.10"
 tokio-util = { version = "0.7", features = ["io"] }
 tokio = { version = "1", features = ["full"] }
@@ -52,7 +52,7 @@ tracing = "0.1"
 ureq = { version = "3", features = ["json"] }
 url = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 schemars = { version = "1", features = ["chrono04", "uuid1"] }
 # Backups: tar.gz encrypted with age
 age = "0.11"

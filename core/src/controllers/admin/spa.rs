@@ -16,6 +16,14 @@ use rust_embed::RustEmbed;
 #[folder = "../admin/dist"]
 struct AdminAssets;
 
+/// The Admin never opens inside another page: a frame could trick a signed-in owner into clicking.
+const SECURITY_HEADERS: [(&str, &str); 4] = [
+    ("x-frame-options", "DENY"),
+    ("content-security-policy", "frame-ancestors 'none'"),
+    ("x-content-type-options", "nosniff"),
+    ("referrer-policy", "strict-origin-when-cross-origin"),
+];
+
 fn serve_asset(path: &str) -> Response {
     let trimmed = path.trim_start_matches('/');
     let target = if trimmed.is_empty() {
@@ -38,6 +46,7 @@ fn serve_asset(path: &str) -> Response {
                 (header::CONTENT_TYPE, mime.as_ref().to_string()),
                 (header::CACHE_CONTROL, cache.to_string()),
             ],
+            SECURITY_HEADERS,
             file.data.into_owned(),
         )
             .into_response();
@@ -50,6 +59,7 @@ fn serve_asset(path: &str) -> Response {
                 (header::CONTENT_TYPE, "text/html; charset=utf-8".to_string()),
                 (header::CACHE_CONTROL, "no-cache".to_string()),
             ],
+            SECURITY_HEADERS,
             index.data.into_owned(),
         )
             .into_response();
@@ -82,5 +92,24 @@ impl Initializer for AdminTrailingSlashInitializer {
 
     async fn after_routes(&self, router: AxumRouter, _ctx: &AppContext) -> Result<AxumRouter> {
         Ok(router.route("/admin/", axum_get(admin_index)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn admin_pages_refuse_to_be_framed() {
+        let res = serve_asset("index.html");
+        if res.status() == StatusCode::NOT_FOUND {
+            return; // Admin not built
+        }
+        for page in ["index.html", "orders/123"] {
+            let res = serve_asset(page);
+            for (name, value) in SECURITY_HEADERS {
+                assert_eq!(res.headers().get(name).unwrap(), value, "{page}: {name}");
+            }
+        }
     }
 }

@@ -2,6 +2,13 @@
 
 Notable changes to OxidStore. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased
+
+### Security
+
+- The Admin refuses to open inside a frame on any site, so a page elsewhere cannot trick a signed-in owner into clicking. Admin and media files also tell the browser not to guess their type.
+- Dependencies with published advisories were updated: the engine that runs plugins, the e-mail client, the ZIP and JSON readers, and the front-end build tools. One advisory remains, in SQLite, which comes with a library and is never opened: the store only uses PostgreSQL.
+
 ## 0.0.26-beta · 2026-12-29
 
 ### Added

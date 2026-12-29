@@ -15,6 +15,7 @@ Security in an e-commerce platform is non-negotiable. This document explains how
   - `X-Content-Type-Options: nosniff` (blocks MIME-sniffing XSS)
   - `Referrer-Policy: strict-origin-when-cross-origin`
   - `X-Frame-Options: SAMEORIGIN` on HTML responses (blocks clickjacking)
+- **Admin Headers:** the Admin refuses to open inside any frame (`X-Frame-Options: DENY` and `frame-ancestors 'none'`), so another site cannot trick a signed-in owner into clicking. Admin and `/media` files also carry `nosniff`.
 
 ### Important Trust Boundary for Custom Storefronts
 > **Warning:** A Storefront `.zip` served on the **same origin** as `/admin` runs JavaScript in the same browser origin. **Never upload an untrusted third-party `.zip` theme** without reviewing its source code first. If you want strict origin isolation between your Storefront and `/admin`, host your Storefront on a separate domain (e.g., `shop.yourdomain.com`) pointing to `api.yourdomain.com`. The Admin session token lives in the browser's `localStorage`, so a theme script can read it. The core refuses to serve a theme file as a service worker, but only a separate domain removes the risk.
@@ -206,7 +207,7 @@ Before opening your store to real customers:
    - `ENCRYPTION_KEY=$(openssl rand -hex 24)`
    - `POSTGRES_PASSWORD=$(openssl rand -hex 24)`
 3. **Terminate TLS/HTTPS at a reverse proxy** (Caddy, Traefik, Nginx, Coolify, or Cloudflare) — never serve Admin or checkout over plain HTTP.
-4. **Restrict CORS in `core/config/production.yaml`** (or at your reverse proxy) to your exact storefront domain(s) instead of `*` when running an external frontend.
+4. **Leave `CORS_ALLOW_ORIGINS` empty** unless your storefront runs on another domain: by default no other site can read the API from a browser. When you need it, list the exact domains, never `*`.
 5. **Keep PostgreSQL private** — do not expose port `5432` to the public internet (the default `docker-compose.yml` already keeps Postgres strictly on the internal Docker network).
 6. **Review `.oxid` plugins and `.zip` storefronts** before installing them in production.
 7. **Grant minimal MCP scopes** — e.g., give a catalog-writing AI agent only the `catalog` scope, not `orders` or `plugins`.

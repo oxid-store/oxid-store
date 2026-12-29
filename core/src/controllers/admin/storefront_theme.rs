@@ -139,7 +139,10 @@ fn extract_theme_zip(zip_bytes: Vec<u8>, target_dir: &Path) -> std::result::Resu
         if file.is_dir() {
             continue;
         }
-        if let Some(rel) = safe_zip_relpath(file.name()) {
+        let name = file
+            .name()
+            .map_err(|e| format!("failed reading ZIP entry: {e}"))?;
+        if let Some(rel) = safe_zip_relpath(&name) {
             entries.push((i, rel));
         }
     }

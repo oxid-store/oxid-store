@@ -35,6 +35,34 @@ editor, add the description under **General & SEO** and the photos under **Photo
 Set the product to **Active** to publish it. The marketplace handles the purchase, payment, shipping,
 and affiliate commission. An affiliate listing needs no SKU, price, stock, or payment plugin.
 
+To show the marketplace price in your store, add a variant with the price. A variant can have its own
+link; empty uses the product link. The button always leads to the marketplace, never to your cart.
+
+#### Shopee prices, kept up to date
+
+The [Shopee affiliate plugin](https://github.com/oxid-store/oxid-store-plugin-affiliate-shopee/releases)
+fills in the price for you. Creating the variant from the link needs OxidStore 0.0.26-beta or newer and
+plugin 0.3.0 or newer. You also need access to the Shopee Affiliate Open API (App ID and secret key).
+
+1. Under **Plugins**, install `affiliate-shopee.oxid`, review what it asks for and approve it.
+2. Paste the **App ID** and the **Secret key** in the plugin settings and activate it.
+3. Create an **Affiliate (marketplace)** product, paste the Shopee link (the short
+   `s.shopee.com.br` link works) and save it without variants.
+4. On its next hourly run the plugin creates one variant with the listing's price. Each run
+   handles up to 10 listings, at most 5 of them new, so a long list takes a few hours.
+
+Good to know:
+
+- Shopee reports only the lowest and the highest price of a listing, not the price of each option.
+  The variant the plugin creates shows the **lowest** price.
+- If you create several variants for the same listing, the plugin updates them only when the lowest
+  and the highest price are the same. Otherwise their prices are yours to set.
+- For variants you create by hand, use the SKU `SHOPEE-<item number>` or
+  `SHOPEE-<item number>-<option>`. Other SKUs are left alone.
+- The plugin only changes affiliate products. Your own stock and prices are not touched.
+- If you used version 0.1.0, update it: that version could overwrite the price and stock of regular
+  products. Check **Audit Log** for changes made by `affiliate-shopee`.
+
 ### From a Spreadsheet
 
 Connect an AI under **AI / MCP** and ask it to import your file. It shows a preview, you confirm,

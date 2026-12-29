@@ -10,6 +10,7 @@ GitHub. This page says what each one is for and how they connect.
 | `oxid-store-plugin-asaas` | public | Payment plugin (Pix, boleto, card, installments). Released as `asaas.oxid`. |
 | `oxid-store-plugin-s3-storage` | public | Storage plugin: media and product files in S3, Cloudflare R2, Hetzner Object Storage, DigitalOcean Spaces or MinIO. Released as `s3-storage.oxid`. |
 | `oxid-store-plugin-mercadopago` | public | Payment plugin (Pix, boleto, card in Mercado Pago's own secure fields). Beta, tested on a test account. Released as `mercadopago.oxid`; needs OxidStore 0.0.19-beta. |
+| `oxid-store-plugin-affiliate-shopee` | public | Integration plugin: creates and updates the prices of Shopee affiliate products. Released as `affiliate-shopee.oxid`; creating the variant from the link needs OxidStore 0.0.26-beta. |
 | `oxid-store-plugin-superfrete` | private for now | Shipping plugin (quotes). Released as `superfrete.oxid`. |
 | `oxid-cloud` | private | Control plane to manage several OxidStore instances. Only a README so far. |
 | `oxid-store-site` | private | The institutional site. Only a README so far. |

@@ -35,6 +35,35 @@ descrição em **Geral & SEO** e as fotos em **Fotos / Galeria**. Defina o statu
 publicar. O marketplace cuida da compra, do pagamento, do frete e da comissão. O produto afiliado
 dispensa SKU, preço, estoque e plugin de pagamento.
 
+Para mostrar o preço do marketplace na sua loja, adicione uma variante com o preço. A variante pode ter
+um link próprio; vazio usa o link do produto. O botão sempre leva ao marketplace, nunca ao seu carrinho.
+
+#### Preços da Shopee sempre atualizados {#shopee-prices-kept-up-to-date}
+
+O [plugin de afiliados da Shopee](https://github.com/oxid-store/oxid-store-plugin-affiliate-shopee/releases)
+preenche o preço para você. Criar a variante a partir do link exige o OxidStore 0.0.26-beta ou mais novo
+e o plugin 0.3.0 ou mais novo. Também é preciso ter acesso à API de afiliados da Shopee (App ID e Secret key).
+
+1. Em **Plugins**, instale o `affiliate-shopee.oxid`, revise o que ele pede e aprove.
+2. Cole o **App ID** e a **Secret key** nas configurações do plugin e ative.
+3. Crie um produto **Afiliado (marketplace)**, cole o link da Shopee (o link curto
+   `s.shopee.com.br` funciona) e salve sem variantes.
+4. Na próxima execução, que acontece a cada hora, o plugin cria uma variante com o preço do anúncio.
+   Cada execução cuida de até 10 anúncios, no máximo 5 deles novos, então uma lista longa leva
+   algumas horas.
+
+Bom saber:
+
+- A Shopee informa só o menor e o maior preço do anúncio, não o preço de cada opção. A variante
+  criada pelo plugin mostra o **menor** preço.
+- Se você criar várias variantes para o mesmo anúncio, o plugin só as atualiza quando o menor e o
+  maior preço são iguais. Se forem diferentes, os preços ficam por sua conta.
+- Nas variantes criadas à mão, use o SKU `SHOPEE-<número do item>` ou
+  `SHOPEE-<número do item>-<opção>`. Outros SKUs não são alterados.
+- O plugin só altera produtos afiliados. Seu estoque e seus preços próprios não mudam.
+- Se você usou a versão 0.1.0, atualize: ela podia sobrescrever o preço e o estoque de produtos comuns.
+  Procure em **Auditoria** as mudanças feitas por `affiliate-shopee`.
+
 ### A partir de uma planilha {#from-a-spreadsheet}
 
 Conecte uma IA em **IA / MCP** e peça para ela importar seu arquivo. Ela mostra uma prévia, você confirma

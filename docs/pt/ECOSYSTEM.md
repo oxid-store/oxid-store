@@ -10,6 +10,7 @@ GitHub. Esta página diz para que serve cada um e como eles se conectam.
 | `oxid-store-plugin-asaas` | público | Plugin de pagamento (Pix, boleto, cartão, parcelamento). Publicado como `asaas.oxid`. |
 | `oxid-store-plugin-s3-storage` | público | Plugin de armazenamento: mídia e arquivos de produtos em S3, Cloudflare R2, Hetzner Object Storage, DigitalOcean Spaces ou MinIO. Publicado como `s3-storage.oxid`. |
 | `oxid-store-plugin-mercadopago` | público | Plugin de pagamento (Pix, boleto, cartão nos campos seguros do Mercado Pago). Beta, testado em conta de teste. Publicado como `mercadopago.oxid`; exige a OxidStore 0.0.19-beta. |
+| `oxid-store-plugin-affiliate-shopee` | público | Plugin de integração: cria e atualiza os preços de produtos afiliados da Shopee. Publicado como `affiliate-shopee.oxid`; criar a variante a partir do link exige o OxidStore 0.0.26-beta. |
 | `oxid-store-plugin-superfrete` | privado por enquanto | Plugin de frete (cotações). Publicado como `superfrete.oxid`. |
 | `oxid-cloud` | privado | Plano de controle para gerenciar várias instâncias do OxidStore. Por enquanto, só um README. |
 | `oxid-store-site` | privado | O site institucional. Por enquanto, só um README. |

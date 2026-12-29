@@ -647,7 +647,11 @@ pub fn parse_plugin_zip(bytes: Vec<u8>) -> Result<ExtractedPluginPackage> {
             .by_index(i)
             .map_err(|e| Error::BadRequest(format!("failed to read archive entry: {e}")))?;
 
-        let name = file.name().trim_start_matches("./").to_string();
+        let name = file
+            .name()
+            .map_err(|e| Error::BadRequest(format!("failed to read archive entry: {e}")))?
+            .trim_start_matches("./")
+            .to_string();
         if name.contains("..") {
             return Err(Error::BadRequest(
                 "archive contains unsafe path traversal".to_string(),

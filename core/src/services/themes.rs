@@ -162,6 +162,7 @@ fn manifest_from_zip(path: &Path) -> Option<ThemeManifest> {
     let mut archive = zip::ZipArchive::new(fs::File::open(path).ok()?).ok()?;
     let name = archive
         .file_names()
+        .filter_map(|n| n.ok())
         .filter(|n| *n == THEME_FILE || n.ends_with("/theme.json"))
         .min_by_key(|n| n.len())?
         .to_string();

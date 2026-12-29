@@ -57,6 +57,7 @@ expect_jq "nothing new keeps the same cursor" "(.orders|length)==0 and .next_cur
 read_fn read_products '{"limit":100}'
 expect_jq "products are listed" ".ok and ([.products[].title]|index(\"Read A $SUF\"))!=null"
 expect_jq "variants have the price and never the cost" '[.products[].variants[]] | length>0 and all(has("price_cents") and (has("cost_cents")|not))'
+expect_jq "products and variants carry affiliate_url" '(.products | all(has("affiliate_url"))) and ([.products[].variants[]] | all(has("affiliate_url")))'
 
 read_fn read_orders '{"limit":101}'
 expect_jq "a limit over 100 is refused" '.ok==false and (.error|contains("limit"))'

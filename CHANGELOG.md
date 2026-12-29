@@ -2,6 +2,15 @@
 
 Notable changes to OxidStore. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased
+
+### Added
+
+- The embedded storefront shows the marketplace price of affiliate listings (product page, catalog cards and search), with the buy link following the selected or cheapest variant.
+- The plugin `read_products` function now also returns `affiliate_url` on the product and on each variant.
+- The `upsert_product` integration action accepts a `product_id`: an unknown SKU then joins that product (never a new one), and a SKU belonging to another product is refused.
+- A plugin redirect to a host that is not allowed is no longer an error: the plugin receives the `3xx` response itself, and the refused destination is logged as blocked.
+
 ## 0.0.25-beta · 2026-12-22
 
 ### Changed

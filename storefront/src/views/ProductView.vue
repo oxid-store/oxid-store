@@ -10,6 +10,7 @@ import SubscribeBox from '../components/SubscribeBox.vue'
 import ProductReviews from '../components/reviews/ProductReviews.vue'
 import {
   addToCart,
+  cheapestVariant,
   discountPercent,
   formatCents,
   getProduct,
@@ -51,7 +52,11 @@ const selectedVariant = computed(
   () => product.value?.variants.find((v) => v.id === selectedVariantId.value) ?? null,
 )
 const affiliate = computed(() => product.value?.product_type === 'affiliate')
-const affiliateUrl = computed(() => affiliate.value ? product.value?.affiliate_url : null)
+const affiliateUrl = computed(() => {
+  if (!affiliate.value) return null
+  const variantUrl = selectedVariant.value?.affiliate_url
+  return variantUrl && isWebLink(variantUrl) ? variantUrl : (product.value?.affiliate_url ?? null)
+})
 
 const galleryImages = computed(() => {
   if (!product.value) return []
@@ -106,7 +111,10 @@ async function loadProduct(slug: string) {
     if (!previewToken.value) rememberViewed(p.slug)
     product.value = p
     setPageTitle(p.seo_title || p.title)
-    const firstInStock = p.variants.find((v) => v.available_stock > 0) ?? p.variants[0]
+    const firstInStock =
+      p.product_type === 'affiliate'
+        ? (cheapestVariant(p) ?? p.variants[0])
+        : (p.variants.find((v) => v.available_stock > 0) ?? p.variants[0])
     selectedVariantId.value = firstInStock?.id ?? ''
     selectedImageUrl.value = resolveMediaUrl(firstInStock?.image_url || p.images[0]?.url || '')
 
@@ -177,7 +185,7 @@ watch(
   async () => {
     const v = selectedVariant.value
     hint.value = ''
-    if (!v || product.value?.price_on_request || product.value?.subscription_only || v.available_stock <= 0) return
+    if (!v || affiliate.value || product.value?.price_on_request || product.value?.subscription_only || v.available_stock <= 0) return
     const mine = ++hintFor
     try {
       const text = installmentHint(await quoteInstallments(v.price_cents))
@@ -360,11 +368,21 @@ onBeforeUnmount(() => {
           <p v-if="hint" class="text-sm text-stone-600">{{ hint }}</p>
         </div>
 
+        <div v-if="affiliate && selectedVariant && selectedVariant.price_cents > 0 && !product.price_on_request" class="pt-5 border-t border-stone-200 space-y-2">
+          <div class="flex flex-wrap items-baseline gap-2.5">
+            <span class="text-3xl font-mono font-bold text-stone-900 tabular-nums">{{ formatCents(selectedVariant.price_cents) }}</span>
+            <span v-if="onSale(selectedVariant) && selectedVariant.compare_at_price_cents" class="text-sm font-mono text-stone-400 line-through tabular-nums">
+              {{ formatCents(selectedVariant.compare_at_price_cents) }}
+            </span>
+          </div>
+          <p class="text-sm text-stone-600">{{ product.variants.length > 1 ? 'Preço no marketplace, pode mudar. Confira antes de finalizar.' : 'Menor preço no marketplace. Muda conforme a opção escolhida lá.' }}</p>
+        </div>
+
         <!-- Options -->
         <fieldset v-if="product.variants.length > 1" class="space-y-2.5">
           <div class="flex items-center justify-between text-xs font-mono">
             <legend class="uppercase tracking-wider text-stone-500">Opção</legend>
-            <span v-if="selectedVariant" class="text-stone-400">
+            <span v-if="selectedVariant && !affiliate" class="text-stone-400">
               SKU: {{ selectedVariant.sku }}<template v-if="selectedVariant.gtin"> · EAN: {{ selectedVariant.gtin }}</template>
             </span>
           </div>
@@ -376,7 +394,7 @@ onBeforeUnmount(() => {
               class="inline-flex items-center gap-2 px-3.5 min-h-11 rounded border text-sm font-medium transition-colors cursor-pointer"
               :class="[
                 selectedVariantId === v.id ? 'border-stone-900 bg-stone-900 text-white' : 'border-stone-300 bg-white text-stone-700 hover:border-stone-900',
-                v.available_stock <= 0 ? 'opacity-60 line-through' : '',
+                !affiliate && v.available_stock <= 0 ? 'opacity-60 line-through' : '',
               ]"
               :aria-pressed="selectedVariantId === v.id"
               @click="selectVariant(v.id)"
@@ -386,7 +404,7 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </fieldset>
-        <p v-else-if="selectedVariant && (selectedVariant.sku || selectedVariant.gtin)" class="text-xs font-mono text-stone-400">
+        <p v-else-if="!affiliate && selectedVariant && (selectedVariant.sku || selectedVariant.gtin)" class="text-xs font-mono text-stone-400">
           SKU: {{ selectedVariant.sku }}<template v-if="selectedVariant.gtin"> · EAN: {{ selectedVariant.gtin }}</template>
         </p>
 

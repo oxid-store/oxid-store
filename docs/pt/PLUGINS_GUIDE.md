@@ -318,7 +318,7 @@ Ações (no máximo 50 por chamada; cada uma é validada e gravada no log de aud
 | `update_return` | `return_id`, `return_code?`, `return_url?`, `status?` | Adiciona dados de logística reversa. O único status que um plugin pode definir é `received`. |
 | `set_order_external_id` | `order_id`, `external_id` | Guarda o id do pedido no seu sistema. |
 | `set_variant_stock` | `sku`, `stock_quantity` | Define o estoque físico. |
-| `upsert_product` | `sku`, `title?`, `parent_sku?`, `variant_title?`, `price_cents?`, `cost_cents?`, `ncm?`, `gtin?`, `weight_grams?`, `length_cm?`, `width_cm?`, `height_cm?` | SKU conhecido: atualiza preço, custo, GTIN, peso, medidas e o NCM do produto; títulos, descrição e situação ficam como estão na loja. SKU novo (exige `price_cents`): entra no produto do seu `parent_sku`, ainda sem estoque; senão cria um produto em **rascunho** (exige `title`). Preço zero é recusado; medida zero é ignorada. |
+| `upsert_product` | `sku`, `title?`, `parent_sku?`, `product_id?`, `variant_title?`, `price_cents?`, `cost_cents?`, `ncm?`, `gtin?`, `weight_grams?`, `length_cm?`, `width_cm?`, `height_cm?` | SKU conhecido: atualiza preço, custo, GTIN, peso, medidas e o NCM do produto; títulos, descrição e situação ficam como estão na loja. SKU novo (exige `price_cents`): entra no produto do seu `product_id` quando enviado (que tem prioridade sobre o `parent_sku` e nunca cria produto; um id desconhecido é recusado), ou do seu `parent_sku`, ainda sem estoque; senão cria um produto em **rascunho** (exige `title`). Um SKU conhecido enviado com o `product_id` de outro produto é recusado. Preço zero é recusado; medida zero é ignorada. |
 | `record_invoice` | `order_id`, `status`, `number?`, `series?`, `access_key?`, `danfe_url?`, `xml_url?` | Grava a nota fiscal do pedido (veja abaixo). |
 
 Não existe ação que movimente dinheiro, aprove uma devolução ou publique um produto. Uma variante nova de um
@@ -479,8 +479,11 @@ passam de 256 KB, então confie em `has_more`, não na quantidade de registros.
   documento, código de cupom nem dados de pagamento. Se você precisa do endereço de um pedido sobre o
   qual é avisado, use `order_details` nos eventos, que o dono da loja aprova à parte.
 - Um produto tem `product_id`, `title`, `slug`, `brand`, `status`, `product_type`, `price_on_request`,
-  `created_at`, `updated_at`, `variant_count` e `variants` (no máximo 200: `variant_id`, `sku`,
-  `title`, `gtin`, `price_cents`, `compare_at_price_cents`, `stock_quantity`). O custo nunca vai.
+  `affiliate_url`, `created_at`, `updated_at`, `variant_count` e `variants` (no máximo 200: `variant_id`,
+  `sku`, `title`, `gtin`, `price_cents`, `compare_at_price_cents`, `stock_quantity`, `affiliate_url`).
+  O custo nunca vai. `affiliate_url` é o link do marketplace: no produto, é nulo fora dos anúncios de
+  afiliado; na variante, é o valor cru (nulo significa que a variante usa o link do produto). O estoque
+  de uma variante de afiliado não tem significado.
 - Todos os valores são centavos inteiros.
 
 ```rust
@@ -522,8 +525,10 @@ seu código) e aplica estas regras:
 
 - Só os hosts de `permissions` (e, em plugins `storage`, `email` e `ai`, o host de
   `config.endpoint`). Endereços de metadata de nuvem são sempre recusados.
-- Um redirecionamento só é seguido para um host liberado. Um `307` ou `308` de uma requisição com
-  corpo não é seguido: o plugin recebe essa resposta.
+- Um redirecionamento só é seguido para um host liberado. Quando o destino não é liberado, o
+  redirecionamento não é seguido nem vira erro: o plugin recebe a própria resposta `3xx` (status e
+  corpo), e o destino recusado é registrado como bloqueado. Um `307` ou `308` de uma requisição com
+  corpo também não é seguido: o plugin recebe essa resposta.
 - Um plugin com `capabilities.read` só alcança hosts que o dono aprovou. Ligar o plugin aprova os
   hosts do manifest, e uma atualização que acrescenta um host o desliga até o dono ligar de novo.
   Esse plugin precisa escrever cada host: padrões como `*.example.com` são recusados.

@@ -10,7 +10,7 @@
   "integration": {
     "events": ["order.paid", "invoice.updated"],
     "webhooks": true,
-    "actions": ["record_invoice", "set_order_external_id"],
+    "actions": ["record_invoice", "set_order_external_id", "upsert_product"],
     "order_details": true,
     "invoice_data": true,
     "oauth_callback": true

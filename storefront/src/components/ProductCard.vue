@@ -8,6 +8,7 @@ import {
   discountPercent,
   formatCents,
   isSoldOut,
+  isWebLink,
   onSale,
   secondaryImage,
   swatchColor,
@@ -32,6 +33,19 @@ const affiliate = computed(() => props.product.product_type === 'affiliate')
 const soldOut = computed(() => !affiliate.value && !props.product.price_on_request && isSoldOut(props.product))
 const stock = computed(() => totalStock(props.product))
 const salePct = computed(() => discountPercent(primary.value))
+const affiliatePrice = computed(() =>
+  affiliate.value && primary.value && primary.value.price_cents > 0 && !props.product.price_on_request
+    ? primary.value
+    : null,
+)
+const affiliateFrom = computed(
+  () =>
+    new Set(props.product.variants.filter((v) => v.price_cents > 0).map((v) => v.price_cents)).size > 1,
+)
+const affiliateLink = computed(() => {
+  const variantUrl = primary.value?.affiliate_url
+  return variantUrl && isWebLink(variantUrl) ? variantUrl : (props.product.affiliate_url ?? null)
+})
 const hasMultipleOptions = computed(() => props.product.variants.length > 1)
 
 const swatches = computed(() => {
@@ -121,7 +135,7 @@ async function handleQuickAction(e: Event) {
           Esgotado
         </span>
         <span
-          v-else-if="salePct > 0"
+          v-else-if="salePct > 0 && !(affiliate && product.price_on_request)"
           class="px-2.5 py-1 rounded-full bg-red-700 text-on-primary text-[11px] font-mono font-semibold tracking-wide"
         >
           -{{ salePct }}%
@@ -185,10 +199,20 @@ async function handleQuickAction(e: Event) {
         </div>
       </div>
 
-      <div v-if="affiliate" class="pt-3 border-t border-stone-100">
+      <div v-if="affiliate" class="pt-3 border-t border-stone-100 space-y-2.5">
+        <div v-if="affiliatePrice" class="flex items-baseline gap-2">
+          <span v-if="affiliateFrom" class="text-sm text-stone-500">a partir de</span>
+          <span class="font-mono font-semibold text-stone-900 tabular-nums">{{ formatCents(affiliatePrice.price_cents) }}</span>
+          <span
+            v-if="onSale(affiliatePrice) && affiliatePrice.compare_at_price_cents"
+            class="text-xs font-mono text-stone-400 line-through tabular-nums"
+          >
+            {{ formatCents(affiliatePrice.compare_at_price_cents) }}
+          </span>
+        </div>
         <a
-          v-if="product.affiliate_url"
-          :href="product.affiliate_url"
+          v-if="affiliateLink"
+          :href="affiliateLink"
           target="_blank"
           rel="sponsored nofollow noopener"
           class="btn btn--primary btn--block relative z-20"

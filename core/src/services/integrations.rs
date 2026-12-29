@@ -190,6 +190,9 @@ struct ProductSync {
     title: Option<String>,
     /// Code the variants of one product share. It becomes the product's `external_id`.
     parent_sku: Option<String>,
+    /// The product an unknown SKU joins, by id; takes priority over `parent_sku` and never
+    /// creates a product. A known SKU that belongs to another product is refused.
+    product_id: Option<Uuid>,
     /// The variant's name ("M", "Blue"), used only to create it.
     variant_title: Option<String>,
     price_cents: Option<i64>,
@@ -363,8 +366,8 @@ async fn run_action(ctx: &AppContext, action: Action, actor: &AuditActor) -> Res
 
 /// A known SKU gets the ERP's price, cost, GTIN, weight and size, and its product the NCM; the
 /// store's titles, description and status are left alone. An unknown SKU joins the product of its
-/// `parent_sku`, or becomes a draft product, so no new product goes on sale without the owner
-/// publishing it.
+/// `product_id` (when sent) or `parent_sku`, or becomes a draft product, so no new product goes on
+/// sale without the owner publishing it.
 async fn upsert_product(ctx: &AppContext, sync: ProductSync, actor: &AuditActor) -> Result<()> {
     let sku = sync.sku.trim().to_uppercase();
     if sku.is_empty() {
@@ -391,6 +394,11 @@ async fn upsert_product(ctx: &AppContext, sync: ProductSync, actor: &AuditActor)
         .one(&ctx.db)
         .await?;
     if let Some(variant) = existing {
+        if sync.product_id.is_some_and(|id| id != variant.product_id) {
+            return Err(Error::BadRequest(format!(
+                "sku '{sku}' belongs to another product"
+            )));
+        }
         if let Some(ncm) = ncm {
             let product = products::Entity::find_by_id(variant.product_id)
                 .one(&ctx.db)
@@ -437,6 +445,19 @@ async fn upsert_product(ctx: &AppContext, sync: ProductSync, actor: &AuditActor)
     }
     let input = serde_json::from_value(variant)?;
 
+    if let Some(product_id) = sync.product_id {
+        let known = products::Entity::find_by_id(product_id)
+            .one(&ctx.db)
+            .await?
+            .is_some();
+        if !known {
+            return Err(Error::BadRequest(format!(
+                "unknown product_id '{product_id}'"
+            )));
+        }
+        catalog::create_variant(ctx, product_id, input, actor).await?;
+        return Ok(());
+    }
     if let Some(parent) = parent.as_deref() {
         if let Some(product_id) = parent_product(ctx, parent).await? {
             catalog::create_variant(ctx, product_id, input, actor).await?;
@@ -798,6 +819,24 @@ mod tests {
             ..Default::default()
         };
         assert!(parse_action(&declared, product).is_ok());
+    }
+
+    #[test]
+    fn upsert_product_accepts_product_id() {
+        let declared = IntegrationSpec {
+            actions: vec!["upsert_product".into()],
+            ..Default::default()
+        };
+        let id = Uuid::new_v4();
+        let product = json!({
+            "type": "upsert_product", "sku": "A", "price_cents": 100, "product_id": id.to_string()
+        });
+        match parse_action(&declared, product).expect("a product_id belongs to the action") {
+            Action::UpsertProduct(sync) => assert_eq!(sync.product_id, Some(id)),
+            other => panic!("unexpected action {}", other.name()),
+        }
+        let bad = json!({ "type": "upsert_product", "sku": "A", "price_cents": 100, "product_id": 42 });
+        assert!(parse_action(&declared, bad).is_err(), "product_id must be a UUID");
     }
 
     #[test]

@@ -325,19 +325,42 @@ fn perform(state: &mut HttpState, request: Request, body: Vec<u8>) -> Result<Vec
             307 | 308 => body.is_empty(),
             _ => false,
         };
+        // Um redirecionamento para host não liberado não é seguido nem é erro: o plugin recebe a
+        // própria resposta 3xx (o destino recusado fica no registro como blocked). Destino que nem
+        // se lê como URL http(s) continua erro.
+        let mut blocked: Option<Entry> = None;
         if let Some(next) = location.filter(|_| follow) {
-            state.entries.push(entry);
-            if next.host_str() != Some(host.as_str()) {
-                headers.retain(|k, _| {
-                    !["authorization", "cookie", "host"].iter().any(|s| k.eq_ignore_ascii_case(s))
+            let Some((next_host, next_port)) = destination(&next.to_string()) else {
+                state.entries.push(entry);
+                return Err(extism::Error::msg("invalid or unsupported URL"));
+            };
+            if next_host != host && !state.egress.allows(&next_host) {
+                blocked = Some(Entry {
+                    method: if status <= 303 && method != "HEAD" { "GET".to_string() } else { method.clone() }
+                        .chars()
+                        .take(10)
+                        .collect(),
+                    host: next_host.chars().take(255).collect(),
+                    port: next_port,
+                    request_bytes: 0,
+                    response_bytes: 0,
+                    status: None,
+                    outcome: "blocked",
                 });
+            } else if state.egress.allows(&next_host) {
+                state.entries.push(entry);
+                if next.host_str() != Some(host.as_str()) {
+                    headers.retain(|k, _| {
+                        !["authorization", "cookie", "host"].iter().any(|s| k.eq_ignore_ascii_case(s))
+                    });
+                }
+                if status <= 303 && method != "HEAD" {
+                    method = "GET".to_string();
+                    body.clear();
+                }
+                url = next.to_string();
+                continue;
             }
-            if status <= 303 && method != "HEAD" {
-                method = "GET".to_string();
-                body.clear();
-            }
-            url = next.to_string();
-            continue;
         }
 
         let mut buf = Vec::new();
@@ -348,6 +371,9 @@ fn perform(state: &mut HttpState, request: Request, body: Vec<u8>) -> Result<Vec
             .read_to_end(&mut buf);
         entry.response_bytes = buf.len() as i64;
         state.entries.push(entry);
+        if let Some(blocked) = blocked {
+            state.entries.push(blocked);
+        }
         read?;
         if buf.len() as u64 > MAX_RESPONSE_BYTES {
             return Err(extism::Error::msg("HTTP response is too large"));
@@ -551,6 +577,95 @@ mod tests {
     fn ipv6_literals_are_compared_without_brackets() {
         assert_eq!(destination("http://[fd00:ec2::254]/x").map(|d| d.0), Some("fd00:ec2::254".into()));
         assert!(!egress(&["*"], false).allows_at("fd00:ec2::254", false));
+    }
+
+    /// A tiny HTTP server for `perform`: fixed answers per path, one connection each.
+    fn redirect_server() -> u16 {
+        use std::io::Write as _;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind the test server");
+        let port = listener.local_addr().expect("the test port").port();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let mut buf = [0u8; 8192];
+                let read = stream.read(&mut buf).unwrap_or(0);
+                let request = String::from_utf8_lossy(&buf[..read]);
+                let path = request.split_whitespace().nth(1).unwrap_or("/");
+                let (status, headers, body) = match path {
+                    "/blocked" => (301, "Location: http://other.invalid/landing\r\n", "go elsewhere"),
+                    "/invalid" => (301, "Location: ftp://127.0.0.1/landing\r\n", "go elsewhere"),
+                    "/ok" => (302, "Location: /final\r\n", ""),
+                    "/final" => (200, "", "final body"),
+                    _ => (404, "", ""),
+                };
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status} X\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        port
+    }
+
+    fn http_state() -> HttpState {
+        HttpState {
+            egress: egress(&["127.0.0.1"], false),
+            deadline: Instant::now() + Duration::from_secs(30),
+            status: 0,
+            entries: Vec::new(),
+        }
+    }
+
+    fn request(url: String) -> Request {
+        Request { url, method: None, headers: std::collections::BTreeMap::new() }
+    }
+
+    // A redirect to a host outside the list is not followed and is not an error: the plugin
+    // gets the 3xx response itself (status and body), and the refused destination is logged.
+    #[test]
+    fn a_redirect_to_an_unallowed_host_delivers_the_3xx_response() {
+        let port = redirect_server();
+        let mut state = http_state();
+        let body = perform(&mut state, request(format!("http://127.0.0.1:{port}/blocked")), Vec::new())
+            .expect("the 3xx response is delivered, not an error");
+        assert_eq!(body, b"go elsewhere");
+        assert_eq!(state.status, 301);
+        assert_eq!(state.entries.len(), 2);
+        assert_eq!(state.entries[0].outcome, "sent");
+        assert_eq!(state.entries[0].status, Some(301));
+        assert_eq!(state.entries[1].outcome, "blocked");
+        assert_eq!(state.entries[1].host, "other.invalid");
+        assert_eq!(state.entries[1].request_bytes, 0);
+    }
+
+    #[test]
+    fn a_redirect_to_an_allowed_host_is_followed() {
+        let port = redirect_server();
+        let mut state = http_state();
+        let body = perform(&mut state, request(format!("http://127.0.0.1:{port}/ok")), Vec::new())
+            .expect("an allowed redirect is followed");
+        assert_eq!(body, b"final body");
+        assert_eq!(state.status, 200);
+        assert!(state.entries.iter().all(|e| e.outcome == "sent"));
+    }
+
+    #[test]
+    fn a_redirect_to_an_invalid_destination_is_still_an_error() {
+        let port = redirect_server();
+        let mut state = http_state();
+        let err = perform(&mut state, request(format!("http://127.0.0.1:{port}/invalid")), Vec::new())
+            .expect_err("a non-http(s) destination is refused");
+        assert!(err.to_string().contains("invalid or unsupported URL"), "{err}");
+    }
+
+    #[test]
+    fn a_first_request_to_an_unallowed_host_is_refused() {
+        let mut state = http_state();
+        let err = perform(&mut state, request("http://other.invalid/x".to_string()), Vec::new())
+            .expect_err("the first request is never sent");
+        assert!(err.to_string().contains("not allowed"), "{err}");
+        assert_eq!(state.entries[0].outcome, "blocked");
     }
 
     #[test]
